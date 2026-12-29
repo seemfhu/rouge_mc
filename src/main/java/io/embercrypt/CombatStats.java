@@ -17,7 +17,7 @@ public record CombatStats(Weapon weapon,Doctrine style,int normal,int reach,int 
         int mult=(kit.style==Doctrine.HAWK?200:150)+(kit.has(FANG)?50:0);
         int drain=(kit.style==Doctrine.BLOOD?10:0)+(kit.has(LEECH)?6:0);
         int reach=!w.enabled()?0:!kit.has(EMBER)?w.reach:ranged?1800:700;
-        float shock=(13+5*kit.magic)*(kit.has(THUNDER)?1.5f:1);
+        float shock=kit.shockPower();
         float base=ranged?9f:(float)max(5,attack);
         int power=w.enabled()?round(100*boost(base,kit.smith,kit.relics,kit.style)):0;
         return new CombatStats(w,kit.style,power,reach,interval,critical,mult,drain,ammo,kit.attack,round(shock*100),focused);

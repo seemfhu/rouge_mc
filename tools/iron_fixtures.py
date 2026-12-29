@@ -78,3 +78,21 @@ public class SpellOnCastEvent extends PlayerEvent{
  public String getSpellId(){return id;}
  public CastSource getCastSource(){return CastSource.SPELLBOOK;}
 }''')
+api('entity.spells.AbstractMagicProjectile','''import net.minecraft.world.entity.*;
+import net.minecraft.world.entity.projectile.Projectile;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.Vec3;
+public abstract class AbstractMagicProjectile extends Projectile{
+ private LivingEntity caster;private float damage;public Vec3 direction;
+ public AbstractMagicProjectile(Level world,LivingEntity caster){this.caster=caster;}
+ public Entity m_19749_(){return caster;}
+ public void shoot(Vec3 v){direction=v;}
+ public void setDamage(float n){damage=n;} public float getDamage(){return damage;}
+}''')
+for path,proj in [('firebolt','FireboltProjectile'),('icicle','IcicleProjectile'),('magic_missile','MagicMissileProjectile')]:
+    api('entity.spells.'+path+'.'+proj,'''import io.redspace.ironsspellbooks.entity.spells.AbstractMagicProjectile;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.level.Level;
+public class '''+proj+''' extends AbstractMagicProjectile {
+ public '''+proj+'''(Level w,LivingEntity p){super(w,p);}
+}''')

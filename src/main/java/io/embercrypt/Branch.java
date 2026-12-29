@@ -9,7 +9,7 @@ public enum Branch {
     HUNT("猎场","精英战 · 额外秘宝","red_stained_glass",0xffff8865),
     FORGE("铁砧坊","本局基础伤害 +2","orange_stained_glass",0xffffb363),
     SHOP("行商","用金币选购补给","yellow_stained_glass",0xffffda83),
-    STORM("雷殿","震击强化 · 缩短冷却","blue_stained_glass",0xff81ccff),
+    STORM("雷殿","雷印 +1 · 技能三选一","blue_stained_glass",0xff81ccff),
     BOSS("首领厅","击败本层首领","purple_stained_glass",0xffdc9dff);
     public final String title,info,gem;
     public final int color;

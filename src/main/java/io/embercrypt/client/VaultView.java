@@ -209,7 +209,10 @@ public final class VaultView {
     }
     private static void choose(int slot){
         var f=VaultNet.frame();
-        if(f!=null&&f.offer()!=0&&slot>=0&&slot<=3)VaultNet.act(slot,f.offer());
+        if(f!=null&&f.offer()!=0&&slot>=0&&slot<=3){
+            if(slot==3&&Rune.draft(f.offer())&&Rune.refreshed(f.offer()))return;
+            VaultNet.act(slot,f.offer());
+        }
     }
     @SubscribeEvent public static void mouse(InputEvent.MouseButton.Pre e){
         if(e.getButton()==0&&e.getAction()==0){

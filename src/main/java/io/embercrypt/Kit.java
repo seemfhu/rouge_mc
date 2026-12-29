@@ -7,7 +7,7 @@ import static io.embercrypt.Relics.*;
 /** Player-specific run ledger. Reward and choice bits are committed before the next frame. */
 final class Kit {
     int gold,potions=2,relics,kills,chests,vaults,springs,awards,offer,shock,dash,attack;
-    int services,smith,magic;
+    int services,smith,magic,runes,runeRooms;
     Doctrine style=Doctrine.NONE;
     Skill skill=Skill.SHOCK;
     boolean automatic;
@@ -15,6 +15,7 @@ final class Kit {
     Kit(CompoundTag data){
         this.data=data;
         if(data==null)return;
+        runes=read("runes")&0xfff;runeRooms=read("runeRooms");
         int saved=read("skill");
         skill=Skill.read(saved);
         automatic=read("skillAuto")==1&&skill.ordinal()==saved&&skill!=Skill.HEAL;
@@ -28,6 +29,7 @@ final class Kit {
     int read(String k){return data.m_128451_(k);}
     void save(){
         if(data==null)return;
+        data.m_128405_("runes",runes);data.m_128405_("runeRooms",runeRooms);
         data.m_128405_("skill",skill.ordinal());data.m_128405_("skillAuto",automatic?1:0);
         data.m_128405_("style",style.ordinal());
         data.m_128405_("services",services);data.m_128405_("smith",smith);data.m_128405_("magic",magic);
@@ -90,7 +92,27 @@ final class Kit {
         if(room<0||room>=Arena.COUNT-1||room%3!=2||offer!=0||(awards&(1<<room))!=0)return false;
         awards|=1<<room;offer=Relics.draw(relics,0,rng);save();return true;
     }
+    int rankBonus(){return magic+Rune.MASTERY.rank(runes);}
+    float shockPower(){return (13+5*rankBonus())*(has(THUNDER)?1.5f:1);}
+    boolean offerRune(int room,Branch branch,RandomGenerator rng){
+        if(room<0||room>=Arena.COUNT||offer!=0||style==Doctrine.NONE||(runeRooms&(1<<room))!=0)return false;
+        if(!(room%3==0&&branch==Branch.HALL||room%3==1&&branch==Branch.STORM))return false;
+        int draft=Rune.draw(room,runes,0,rng);
+        if(draft==0)return false;
+        runeRooms|=1<<room;offer=draft;save();return true;
+    }
+    Rune pickRune(int slot){
+        Rune choice=Rune.card(offer,slot);
+        if(choice==null||choice.rank(runes)>=3)return null;
+        runes=choice.raise(runes);offer=0;save();return choice;
+    }
     boolean reroll(RandomGenerator rng){
+        if(Rune.draft(offer)){
+            if(gold<8||Rune.refreshed(offer))return false;
+            int next=Rune.draw((offer>>>12)&15,runes,offer,rng);
+            if(next==0)return false;
+            gold-=8;offer=next;save();return true;
+        }
         if(gold<8||offer==0||offer==VaultNet.SHOP||offer==VaultNet.STYLE)return false;
         gold-=8;offer=Relics.draw(relics,offer,rng);save();return true;
     }

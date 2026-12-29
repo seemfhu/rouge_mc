@@ -39,20 +39,20 @@ public class SkillTest {
         data.m_128405_("skill",-64);
         check(new Kit(data).skill==Skill.SHOCK&&!new Kit(data).automatic,"unknown id");
         var panel=new Skill.Panel(Skill.FIRE,31,4,101,16,12,true,false);
-        var frame=new VaultNet.Frame(6,1,3,4,11,0,44,15,20,0,0,0,-512,5,8,1,2,1,CombatStats.EMPTY,panel);
+        var frame=new VaultNet.Frame(6,1,3,4,11,0,44,15,20,0,0,0,-512,5,8,1,2,1,CombatStats.EMPTY,panel,Rune.RESONANCE.raise(0),218);
         var b=new FriendlyByteBuf(){
             final ArrayDeque<Integer> q=new ArrayDeque<>();
             public FriendlyByteBuf m_130130_(int v){q.add(v);return this;}
             public int m_130242_(){return q.remove();}
         };
-        frame.encode(b);check(frame.equals(VaultNet.Frame.read(b))&&b.q.isEmpty(),"protocol 6 roundtrip");
+        frame.encode(b);check(frame.equals(VaultNet.Frame.read(b))&&b.q.isEmpty(),"protocol 7 roundtrip");
         var state=VaultNet.class.getDeclaredField("latest");state.setAccessible(true);
         var client=net.minecraft.client.Minecraft.m_91087_();
         client.f_91073_=new AimTest.Ground();client.f_91074_=new ClientTest.Hero();
         state.set(null,frame);
         var hud=new AimTest.Hud();hud.draw();
-        check(hud.has("火焰箭")&&hud.has("法力 101")&&hud.has("自动开"),"HUD");
-        AimTest.tab(1);hud.draw();check(hud.has("魔法飞弹")&&hud.has("治疗"),"spell list");
-        System.out.println("Pass (no Iron classes): standalone startup, manual fallback, auto shock, save, stale inputs, HUD, protocol 6.");
+        check(hud.has("火焰箭")&&hud.has("法力 101")&&hud.has("自动开"),"HUD");check(hud.has("共鸣")&&hud.has("8s"),"resonance HUD");
+        AimTest.tab(1);hud.draw();check(hud.has("魔法飞弹")&&hud.has("治疗"),"spell list");check(hud.has("元素共鸣")&&hud.has("1/3"),"upgrade sheet");
+        System.out.println("Pass (no Iron classes): standalone startup, manual fallback, auto shock, save, stale inputs, HUD, protocol 7.");
     }
 }

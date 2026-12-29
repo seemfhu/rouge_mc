@@ -48,12 +48,44 @@ final class VaultHud {
         if(w<1||h<1)return -1;
         int a=card(w),left=(w-a*3)/2,y=h/2-37;
         int px=sx(w,VaultView.u),py=sy(h,VaultView.v);
-        if(abs(px-w/2)<56&&py>=y+82&&py<y+101)return VaultNet.frame()!=null&&VaultNet.frame().offer()==VaultNet.STYLE?-1:3;
+        if(abs(px-w/2)<56&&py>=y+82&&py<y+101){
+            int offer=VaultNet.frame()==null?0:VaultNet.frame().offer();
+            return offer==VaultNet.STYLE||Rune.draft(offer)&&Rune.refreshed(offer)?-1:3;
+        }
         for(int i=0;i<3;i++)
             if(px>=left+a*i+2&&px<left+a*(i+1)-2&&py>=y&&py<y+75)return i;
         return -1;
     }
+    private static void runeChoices(GuiGraphics g,int w,int h,VaultNet.Frame f){
+        int active=hover(w,h),a=card(w),left=(w-3*a)/2,y=h/2-37;
+        box(g,0,0,w,h,0xbf070c16);
+        label(g,w/2-49,y-30,"技能强化  ·  三选一",GOLD);
+        Rune preview=Rune.card(f.offer(),active);
+        String hint=preview==null?"按 1 / 2 / 3 或点击卡片  ·  本局有效":preview.hint();
+        label(g,w/2-87,y-15,hint,preview==null?DIM:preview.color);
+        for(int i=0;i<3;i++){
+            Rune rune=Rune.card(f.offer(),i);
+            if(rune==null)continue;
+            int x=left+i*a+2,b=a-4,c=x+b/2,hue=rune.color,n=rune.rank(f.runes());
+            boolean hot=i==active;
+            box(g,x,y,b,75,hot?hue:0xff475968);
+            box(g,x+1,y+1,b-2,73,hot?0xff24394c:0xff101b2a);
+            box(g,x,y,b,2,hue);
+            label(g,x+6,y+6,""+(i+1),hot?WHITE:DIM);
+            for(int row=0;row<7;row++)for(int col=0;col<7;col++)
+                if(((rune.icon>>>(8*(6-row)+6-col))&1)!=0)box(g,c-7+2*col,y+6+2*row,2,2,hue);
+            label(g,c-18,y+24,rune.title,hue);
+            for(int j=0;j<3;j++)box(g,c-17+12*j,y+36,10,2,j<n?hue:j==n?WHITE:0xff40516b);
+            label(g,x+6,y+44,rune.detail,DIM);
+            label(g,x+6,y+58,rune.benefit(n+1),WHITE);
+            label(g,x+b-21,y+6,(n+1)+"级",hue);
+        }
+        box(g,w/2-56,y+82,112,19,active==3?0xff385060:INK);
+        boolean used=Rune.refreshed(f.offer());
+        label(g,w/2-50,y+87,(used?"已重抽  ·  余额 ":VaultKeys.REROLL_NAME+" 重抽 8 金  ·  余 ")+f.coins(),used||f.coins()<8?DIM:GOLD);
+    }
     private static void choices(GuiGraphics g,int w,int h,VaultNet.Frame f){
+        if(Rune.draft(f.offer())){runeChoices(g,w,h,f);return;}
         int active=hover(w,h),a=card(w),left=(w-3*a)/2,y=h/2-37;
         box(g,0,0,w,h,0x9c080c14);
         boolean shop=f.offer()==VaultNet.SHOP,style=f.offer()==VaultNet.STYLE;
@@ -221,7 +253,18 @@ final class VaultHud {
         box(g,x+6,46,115,1,0xff414d63);
         label(g,x+7,51,VaultKeys.DASH_NAME+" 闪避 "+cd(f.dash()),f.dash()>0?DIM:WHITE);
         label(g,x+72,51,"H 药水 "+f.potions(),0xffff9cb5);
-        if(!VaultView.sheet)return;
+        if(!VaultView.sheet){
+            if(f.phase()==1&&Rune.RESONANCE.rank(f.runes())>0){
+                int meter=f.meter(),id=meter/100-1,stacks=meter/10%10;
+                box(g,x,68,128,19,INK);
+                if(id>=0&&id<Skill.values().length){
+                    var element=Skill.values()[id];
+                    label(g,x+6,72,"共鸣  "+element.title+" ×"+stacks+"   "+meter%10+"s",element.color);
+                    box(g,x+5,84,118*(meter%10)/8,1,element.color);
+                }else label(g,x+6,72,"共鸣  异系 2 次  同系 3 次",DIM);
+            }
+            return;
+        }
         int y=71;
         box(g,x,y,128,30+13*Integer.bitCount(slot.mask()),INK);
         label(g,x+7,y+5,slot.expanded()?"Z  依次切换技能":"基础技能",GOLD);
@@ -232,6 +275,15 @@ final class VaultHud {
             label(g,x+17,y,other.title,other.color);
             label(g,x+68,y,other.missile()?"14 格":other==Skill.HEAL?"自身":"范围",DIM);
             y+=13;
+        }
+        y+=5;
+        box(g,x,y,128,54,INK);
+        label(g,x+7,y+3,"本局技能强化",GOLD);
+        for(Rune rune:Rune.values()){
+            int col=rune.ordinal()%2,row=rune.ordinal()/2,n=rune.rank(f.runes());
+            int tx=x+6+col*61,ty=y+16+row*12;
+            label(g,tx,ty,rune.title,n>0?rune.color:0xff798797);
+            label(g,tx+43,ty,n>0?n+"/3":"-",n>0?WHITE:DIM);
         }
     }
     static void render(GuiGraphics g,VaultNet.Frame f){

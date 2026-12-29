@@ -29,13 +29,13 @@ else:
     compile_dir('classes','src/main/java',os.pathsep.join(['build/api','build/iron-mock']))
 compile_dir('tests','tests',os.pathsep.join(['build/classes','build/api','build/iron-mock']))
 subprocess.run(['java','-Xverify:all','-cp',os.pathsep.join(['build/tests','build/classes','build/api']),'io.embercrypt.RouteTest'],check=True)
-for t in ['io.embercrypt.NavigationTest','io.embercrypt.RaidTest','io.embercrypt.ClientTest','io.embercrypt.ReplayTest','io.embercrypt.ExpansionTest','io.embercrypt.TierTest','io.embercrypt.CombatTest','io.embercrypt.AimTest','io.embercrypt.SkillTest']:
+for t in ['io.embercrypt.NavigationTest','io.embercrypt.RaidTest','io.embercrypt.ClientTest','io.embercrypt.ReplayTest','io.embercrypt.ExpansionTest','io.embercrypt.TierTest','io.embercrypt.CombatTest','io.embercrypt.AimTest','io.embercrypt.SkillTest','io.embercrypt.RuneTest']:
     subprocess.run(['java','-Xverify:all','-cp',os.pathsep.join(['build/tests','build/classes','build/api']),t],check=True)
 subprocess.run(['java','-Dtest.iron=true','-Xverify:all','-cp',
     os.pathsep.join(['build/tests','build/classes','build/api','build/iron-mock']),'io.embercrypt.IronTest'],check=True)
-artifact=out/'EmberCrypt-0.6.0-Forge-1.20.1.jar'
+artifact=out/'EmberCrypt-0.6.1-Forge-1.20.1.jar'
 with ZipFile(artifact,'w',ZIP_DEFLATED,compresslevel=9) as z:
-    z.writestr('META-INF/MANIFEST.MF','Manifest-Version: 1.0\r\nImplementation-Title: EmberCrypt\r\nImplementation-Version: 0.6.0\r\nMixinConfigs: embercrypt.mixins.json\r\n\r\n')
+    z.writestr('META-INF/MANIFEST.MF','Manifest-Version: 1.0\r\nImplementation-Title: EmberCrypt\r\nImplementation-Version: 0.6.1\r\nMixinConfigs: embercrypt.mixins.json\r\n\r\n')
     for folder in [out/'classes',Path('src/main/resources')]:
         for p in sorted(folder.rglob('*')):
             if p.is_file():z.write(p,p.relative_to(folder).as_posix())
@@ -43,9 +43,9 @@ with ZipFile(artifact,'w',ZIP_DEFLATED,compresslevel=9) as z:
         if Path(n).exists():z.write(n)
 with ZipFile(artifact) as z:
     assert z.testzip()==None
-    assert b'version="0.6.0"' in z.read('META-INF/mods.toml')
-    assert b'Implementation-Version: 0.6.0' in z.read('META-INF/MANIFEST.MF')
-    for name in ['Combat','Weapon','DamageRules','CombatStats','Doctrine','EmberCrypt','SkillBook','IronSchool','Skill']:
+    assert b'version="0.6.1"' in z.read('META-INF/mods.toml')
+    assert b'Implementation-Version: 0.6.1' in z.read('META-INF/MANIFEST.MF')
+    for name in ['Combat','Weapon','DamageRules','CombatStats','Doctrine','EmberCrypt','SkillBook','IronSchool','Skill','Rune','RuneEffects']:
         assert 'io/embercrypt/'+name+'.class' in z.namelist()
     for name in z.namelist():
         data=z.read(name)

@@ -8,5 +8,6 @@ interface MagicSchool {
     record Info(int rank,int mana,int cost,int remaining,boolean casting){}
     boolean enabled(Skill skill);
     Info inspect(ServerPlayer p,Skill skill,int base);
+    void bolt(ServerPlayer p,Skill skill,Mob target,float damage,Journey run);
     boolean start(ServerPlayer p,Skill skill,int base,Mob target,Journey run);
 }

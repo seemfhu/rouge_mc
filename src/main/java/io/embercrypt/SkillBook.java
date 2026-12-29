@@ -20,6 +20,7 @@ final class SkillBook {
             }
         }
     }
+    final RuneEffects effects=new RuneEffects();
     private MagicSchool school;
     private int mask=1;
     private long refreshAt=Long.MIN_VALUE,attemptAt=Long.MIN_VALUE,readyAt=Long.MIN_VALUE;
@@ -43,7 +44,7 @@ final class SkillBook {
             EmberCrypt.say(p,"原技能不可用，已恢复手动震击。");
         }
     }
-    private int rank(Journey run,Kit kit){return 1+run.id()/3+kit.magic;}
+    private int rank(Journey run,Kit kit){return 1+run.id()/3+kit.rankBonus();}
     private Skill.Panel read(ServerPlayer p,Journey run,Kit kit,long now){
         available(p,kit,now);
         int wait=now<readyAt?(int)min(8,readyAt-now):0;
@@ -56,7 +57,7 @@ final class SkillBook {
             }catch(LinkageError|RuntimeException ex){disable(ex);}
             available(p,kit,now);
         }
-        return new Skill.Panel(Skill.SHOCK,mask,1+kit.magic,-1,0,max(kit.shock,wait),kit.automatic,false);
+        return new Skill.Panel(Skill.SHOCK,mask,1+kit.rankBonus(),-1,0,max(kit.shock,wait),kit.automatic,false);
     }
     void change(ServerPlayer p,Kit kit,boolean toggle){
         available(p,kit,p.m_284548_().m_46467_());
@@ -72,6 +73,8 @@ final class SkillBook {
     }
     Skill.Panel tick(ServerPlayer p,Journey run,Kit kit,Combat combat){
         long now=p.m_284548_().m_46467_();
+        try{effects.tick(p,run,kit,school);}
+        catch(LinkageError ex){disable(ex);}
         var panel=read(p,run,kit,now);
         if(panel.automatic()&&now>=attemptAt&&run.phase()==Journey.Phase.COMBAT&&panel.skill()!=Skill.HEAL){
             attemptAt=now+4;
@@ -114,7 +117,7 @@ final class SkillBook {
         readyAt=now+8;attemptAt=readyAt;
         return true;
     }
-    private static boolean shock(ServerPlayer p,Journey run,Kit k){
+    private boolean shock(ServerPlayer p,Journey run,Kit k){
         var targets=Raid.guards(p,run.id(),k.radius());
         if(targets.isEmpty())return false;
         k.shock=k.shockTime();k.save();
@@ -124,7 +127,11 @@ final class SkillBook {
             p.m_284548_().m_8767_(ParticleTypes.f_175830_,p.m_20185_()+k.radius()*sin(a),p.m_20186_()+.4,
                     p.m_20189_()+k.radius()*cos(a),3,.08,.22,.08,.02);
         }
-        for(Mob m:targets)m.m_6469_(source,(13f+5*k.magic)*(k.has(Relics.THUNDER)?1.5f:1f));
+        float power=k.shockPower();
+        effects.launch(p,run,k.runes,Skill.SHOCK,targets.get(0).m_19879_(),power,k.radius());
+        Mob first=null;
+        for(Mob m:targets)if(m.m_6469_(source,power)&&first==null)first=m;
+        if(first!=null)effects.impact(p,run,k.runes,Skill.SHOCK,first,power);
         return true;
     }
 }

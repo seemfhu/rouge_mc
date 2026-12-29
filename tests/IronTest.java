@@ -5,12 +5,83 @@ import io.redspace.ironsspellbooks.api.registry.SpellRegistry;
 import io.redspace.ironsspellbooks.capabilities.magic.CooldownInstance;
 import net.minecraftforge.common.MinecraftForge;
 import static io.embercrypt.CombatTest.*;
+import io.redspace.ironsspellbooks.entity.spells.AbstractMagicProjectile;
+import io.redspace.ironsspellbooks.entity.spells.firebolt.FireboltProjectile;
+import io.redspace.ironsspellbooks.entity.spells.icicle.IcicleProjectile;
+import io.redspace.ironsspellbooks.entity.spells.magic_missile.MagicMissileProjectile;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraftforge.event.entity.EntityJoinLevelEvent;
+import net.minecraftforge.event.entity.living.*;
+import java.util.*;
 
 public class IronTest {
     private static IronSchool school;
     static class Caster extends User{
         float aim;
         public void m_146922_(float value){aim=value;}
+    }
+    static class ArenaField extends CombatTest.Field{
+        List<AbstractMagicProjectile> shots=new ArrayList<>();
+        public boolean m_7967_(Entity e){
+            var q=(AbstractMagicProjectile)e;
+            school.spawned(new EntityJoinLevelEvent(q));shots.add(q);
+            return true;
+        }
+    }
+    static DamageSource from(AbstractMagicProjectile q){
+        return new DamageSource(){
+            public Entity m_7640_(){return q;}
+            public Entity m_7639_(){return q.m_19749_();}
+        };
+    }
+    static void projectileTest(Skill s){
+        var world=new ArenaField();world.id=RuntimeTest.vault.id;
+        var p=new Caster();p.place=world;p.x=.5;p.y=97;p.z=.5;
+        var raid=Raid.of(p);var k=raid.kit;var book=raid.skills;var fx=book.effects;
+        var run=EmberCrypt.session(world);run.tick(new VaultWorld(world),true,false);
+        var magic=MagicData.test;
+        magic.busy=false;magic.bonus=0;magic.mana=100;
+        int starts=magic.starts;
+        k.skill=s;for(Rune rune:Rune.values())k.runes=rune.raise(k.runes);
+        var near=world.foe(20,2,0,true);
+        var far=world.foe(21,-3,0,true);
+        var wrong=world.foe(22,1,1,true);
+        book.manual(p,run,k,raid.combat,s.ordinal());
+        check(magic.starts==starts+1&&magic.rank==2&&magic.mana==88,"native mastery cost");
+        school.aimAtRelease(new SpellOnCastEvent(p,magic.last));
+        AbstractMagicProjectile q=s==Skill.FIRE?new FireboltProjectile(world,p):
+            s==Skill.ICE?new IcicleProjectile(world,p):new MagicMissileProjectile(world,p);
+        q.setDamage(20);
+        check(fx.pending()==0,"only a spawned projectile produces copies");
+        world.m_7967_(q);
+        check(fx.pending()==2,"split and echo scheduled");
+        school.impact(new LivingDamageEvent(near,from(q),0));
+        school.impact(new LivingDamageEvent(wrong,from(q),20));
+        check(p.hp==10&&fx.meter(0)==0,"zero and wrong room");
+        var disallowed=new LivingAttackEvent(wrong,from(q),20);
+        school.protect(disallowed);check(disallowed.isCanceled(),"no cross-room hits");
+        var untracked=new LivingAttackEvent(wrong,from(new FireboltProjectile(world,p)),20);
+        school.protect(untracked);check(!untracked.isCanceled(),"unrelated spell untouched");
+        school.impact(new LivingDamageEvent(near,from(q),20));
+        school.impact(new LivingDamageEvent(near,from(q),20));
+        check(fx.pending()==3&&p.hp==11&&fx.meter(0)==(s.ordinal()+1)*100+18,"credit once");
+        world.time=1;book.tick(p,run,k,raid.combat);
+        var split=world.shots.get(1);
+        check(split.getClass()==q.getClass()&&split.direction.f_82479_<0,"same family, second target");
+        approx(split.getDamage(),11);
+        school.impact(new LivingDamageEvent(far,from(split),11));
+        world.time=3;book.tick(p,run,k,raid.combat);
+        approx(far.damage,12);
+        world.time=12;book.tick(p,run,k,raid.combat);
+        var echo=world.shots.get(2);
+        check(echo.getClass()==q.getClass()&&echo.direction.f_82479_>0,"repeat original");
+        approx(echo.getDamage(),9);
+        school.impact(new LivingDamageEvent(near,from(echo),9));
+        check(fx.pending()==0&&p.hp==11&&magic.starts==starts+1&&magic.mana==88,"no recursion or extra cost");
+        world.time=80;
+        var old=new LivingAttackEvent(near,from(echo),9);
+        school.protect(old);check(old.isCanceled(),"expired shot");
     }
     public static void main(String[] args)throws Exception{
         MinecraftForge.EVENT_BUS=listener->school=(IronSchool)listener;
@@ -57,6 +128,9 @@ public class IronTest {
         world.time+=9;p.hp=20;book.manual(p,run,k,combat,4);check(magic.starts==4,"skip full HP");
         p.hp=8;book.manual(p,run,k,combat,4);check(magic.starts==5&&magic.last.endsWith(":heal"),"heal");
         magic.busy=false;book.change(p,k,false);
+        for(Skill attack:List.of(Skill.FIRE,Skill.ICE,Skill.ARCANE))projectileTest(attack);
+        magic.busy=false;
+        System.out.println("Pass (Iron API doubles): three projectile families, native split and repeat, primary-only impact, target checks, no recursive casts or extra costs.");
         SpellRegistry.test.get("irons_spellbooks:firebolt").enabled=false;
         world.time+=50;book.change(p,k,false);check(k.skill==Skill.ICE,"disabled spell skipped");
         panel=book.tick(p,new Journey(14,Journey.Phase.COMBAT),k,combat);check(panel.rank()==6,"floor scaling");

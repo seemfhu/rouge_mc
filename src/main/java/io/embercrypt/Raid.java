@@ -100,14 +100,17 @@ public final class Raid {
             EmberCrypt.say(p,"§6"+run.role().title+"  §f"+run.role().info);
         }
         // Let old saves collect pending services, shops and boss offers first.
-        if(nearby&&run.phase()==Journey.Phase.OPEN)kit.offerStyle();
+        if(nearby&&run.phase()==Journey.Phase.OPEN){
+            kit.offerStyle();
+            kit.offerRune(run.id(),run.role(),ThreadLocalRandom.current());
+        }
         treasure.visit(p,run,kit);
         var state=combat.tick(p,run,kit);
         var panel=skills.tick(p,run,kit,combat);
         Mob target=state.target();
         var frame=new VaultNet.Frame(run.id(),run.phase().ordinal(),kit.gold,kit.potions,kit.relics,kit.offer,
             target==null?0:target.m_19879_(),target==null?0:(int)ceil(target.m_21223_()),
-            target==null?0:(int)ceil(target.m_21233_()),kit.dash,kit.shock,kit.kills,run.origin,kit.springs,kit.vaults,run.side(),kit.smith,kit.magic,state.stats(),panel);
+            target==null?0:(int)ceil(target.m_21233_()),kit.dash,kit.shock,kit.kills,run.origin,kit.springs,kit.vaults,run.side(),kit.smith,kit.magic,state.stats(),panel,kit.runes,skills.effects.meter(p.m_284548_().m_46467_()));
         if(!frame.equals(last)||p.m_284548_().m_46467_()%40==0){
             VaultNet.sync(p,frame);last=frame;
         }
@@ -127,6 +130,15 @@ public final class Raid {
         r.lastAction=now;
         if(k.offer!=0){
             if(msg.argument()!=k.offer)return;
+            if(Rune.draft(k.offer)){
+                if(msg.key()==VaultNet.REROLL){
+                    if(!k.reroll(ThreadLocalRandom.current()))EmberCrypt.say(p,"每次强化可重抽一次，需要 8 金币。");
+                }else{
+                    Rune rune=k.pickRune(msg.key());
+                    if(rune!=null)EmberCrypt.say(p,"§b"+rune.title+" "+rune.rank(k.runes)+" 级   §f"+rune.benefit(rune.rank(k.runes)));
+                }
+                return;
+            }
             if(k.offer==VaultNet.STYLE){
                 if(k.chooseStyle(msg.key()))EmberCrypt.say(p,"§6本局战法 · "+k.style.title+"  §f"+k.style.detail);
                 return;

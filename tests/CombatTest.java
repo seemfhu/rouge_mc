@@ -155,7 +155,11 @@ public class CombatTest {
         var cleared=new Journey(0,Journey.Phase.OPEN);
         check(!raid.update(p,cleared,true)&&k.offer==VaultNet.STYLE,"style blocks route");
         field.time++;Raid.action(p,new VaultNet.Action(2,VaultNet.STYLE));
-        check(raid.update(p,cleared,true)&&k.style==Doctrine.BLOOD,"unlocks route");
+        check(!raid.update(p,cleared,true)&&k.style==Doctrine.BLOOD&&Rune.draft(k.offer),"style then upgrades");
+        field.time++;Raid.action(p,new VaultNet.Action(1,VaultNet.STYLE));
+        check(k.runes==0&&Rune.draft(k.offer),"outdated style click ignored");
+        field.time++;Raid.action(p,new VaultNet.Action(0,k.offer));
+        check(k.runes!=0&&raid.update(p,cleared,true),"upgrade unlocks route");
     }
     public static void main(String[] args)throws Exception{
         weapons();stats();integration();
