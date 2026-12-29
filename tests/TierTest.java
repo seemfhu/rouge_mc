@@ -52,6 +52,7 @@ public final class TierTest {
         int dx=id%3==1?side*ISLE:0;
         p.x=dx+.5;p.z=center(id)+1.5;
         room(id).forEach(level::build);
+        if(id%3!=2)transition(id).forEach(level::build);
         mc.f_91073_=level;mc.f_91074_=p;VaultView.tick(tick);
         var f=frame(id,OPEN,id%3==1?side:0,0);state.set(null,f);
         VaultView.anchor(p.x,level.y+2.16,p.z);
@@ -59,28 +60,24 @@ public final class TierTest {
         VaultView.draw(new RenderGuiEvent.Post(){public ClientTest.Canvas getGuiGraphics(){return canvas;}});
         if(gui){
             int sx=200+(id%3==0?side*63:0);
-            VaultView.pointer(((sx/200d-1)-.18)*800,((165/120d-1)-.14)*450);
+            VaultView.pointer(((sx/200d-1)-.18)*800,((144/120d-1)-.14)*450);
             var click=new InputEvent.MouseButton.Pre(){public int getAction(){return 1;}};
             VaultView.mouse(click);check(click.isCanceled(),"HUD click consumed");ExpansionTest.release();
         }else{
             VaultView.key(new InputEvent.Key(){public int getKey(){return side==1&&id%3==0?77:78;}public int getAction(){return 1;}});
         }
         int age=-1,to=id+1;
-        var route=transition(id);
-        int last=route.stream().mapToInt(Column::launch).max().orElseThrow()+Journey.LAND;
+        int last=-1;
         boolean arrived=false;
         for(int i=0;i<560;i++){
             if(age<0&&atExit(p.x-.5-dx,p.z-center(id)-.5)){
-                age=0;state.set(null,frame(id,RISE,id%3==1?side:0,0));
-            }
-            if(age>=0){
-                for(var c:route)if(c.launch()+Journey.LAND==age)level.build(c);
-                if(age==Journey.OPEN_AT&&id%3!=2)level.open(id,dx);
-                if(age==last+1){
-                    if(id%3==2){p.x=.5;p.z=center(to)+5.5;p.vx=p.vz=0;level.y=height(to);}
-                    state.set(null,frame(to,READY,0,0));
+                age=1;
+                if(id%3!=2)level.open(id,dx);
+                else{
+                    room(to).forEach(level::build);
+                    p.x=.5;p.z=center(to)+5.5;p.vx=p.vz=0;level.y=height(to);
                 }
-                age++;
+                state.set(null,frame(to,READY,0,0));
             }
             VaultView.anchor(p.x,level.y+2.16,p.z);
             VaultView.tick(tick);p.step();level.safe(p,i);
@@ -125,6 +122,6 @@ public final class TierTest {
         state=VaultNet.class.getDeclaredField("latest");state.setAccessible(true);
         kits();
         for(int i=0;i<14;i++)for(int side:new int[]{-1,1})walk(i,side,i%2==0);
-        System.out.println("Pass (test doubles): 28 automatic trips with progressive floors and inertial input, 320 branch builds, shop, draft, no duplication.");
+        System.out.println("Pass (test doubles): 28 automatic trips with prebuilt floors and inertial input, 320 branch builds, shop, draft, no duplication.");
     }
 }

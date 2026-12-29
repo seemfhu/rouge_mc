@@ -1,0 +1,15 @@
+{
+  "GUN": ["tacz:bullet", "tacz:bullet_ignore_armor"],
+  "FIRE": ["embercrypt:flame", "irons_spellbooks:fire_magic", "irons_spellbooks:fire_field", "minecraft:fireball", "minecraft:unattributed_fireball", "#minecraft:is_fire"],
+  "FROST": ["embercrypt:frost", "irons_spellbooks:ice_magic", "minecraft:freeze", "#minecraft:is_freezing"],
+  "BLOOD": ["irons_spellbooks:blood_magic", "irons_spellbooks:blood_cauldron", "irons_spellbooks:heartstop"],
+  "ENDER": ["embercrypt:arcane", "irons_spellbooks:ender_magic", "irons_spellbooks:dragon_breath_pool", "minecraft:dragon_breath"],
+  "NATURE": ["irons_spellbooks:nature_magic", "irons_spellbooks:poison_cloud", "minecraft:sweet_berry_bush"],
+  "PHYSICAL": ["minecraft:player_attack", "minecraft:arrow", "minecraft:trident"],
+  "LIGHTNING": ["embercrypt:shock", "irons_spellbooks:lightning_magic", "minecraft:lightning_bolt", "#minecraft:is_lightning"],
+  "MAGIC": ["minecraft:magic", "minecraft:indirect_magic"],
+  "EVOCATION": ["irons_spellbooks:evocation_magic"],
+  "OCCULT": ["irons_spellbooks:eldritch_magic", "minecraft:wither", "minecraft:wither_skull"],
+  "SONIC": ["minecraft:sonic_boom"],
+  "HOLY": ["irons_spellbooks:holy_magic"]
+}

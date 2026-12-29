@@ -26,7 +26,7 @@ public record CombatStats(Weapon weapon,Doctrine style,int normal,int reach,int 
         return new CombatStats(weapon,style,normal,reach,interval,chance,damage,drain,ammo,recovery,shockPower,focused,true);
     }
     static float boost(float raw,int smith,int relics,Doctrine style){
-        return (raw+smith)*(EDGE.owned(relics)?1.4f:1)*(style==Doctrine.MIGHT?1.2f:1);
+        return (raw+smith)*(EDGE.owned(relics)?1.4f:1)*(style==Doctrine.MIGHT?1.2f:1)*(1+.15f*RelicSet.FORGE.level(relics));
     }
     public boolean emptyBow(){return weapon==Weapon.BOW&&ammo==0;}
     public double radius(){return reach/100d;}

@@ -48,6 +48,7 @@ public final class EmberCrypt {
             }));
     }
     static void say(ServerPlayer p,String s){p.m_213846_(Component.m_237113_("§6[烬石地牢] §r"+s));}
+    static void tip(ServerPlayer p,String s){p.m_5661_(Component.m_237113_(s),true);}
     private static void travel(ServerPlayer p,ServerLevel level,double x,double y,double z,float yaw,float pitch){
         p.f_19789_=0;
         p.m_20334_(0,0,0);
@@ -68,14 +69,14 @@ public final class EmberCrypt {
         if(dest==null){
             say(p,"维度未加载，请确认安装版本并用新世界测试。");return 0;
         }
+        NumberRules.ensure();
         var home=p.getPersistentData();
         home.m_128347_(KEY+"x",p.m_20185_());home.m_128347_(KEY+"y",p.m_20186_());
         home.m_128347_(KEY+"z",p.m_20189_());home.m_128347_(KEY+"yaw",p.m_146908_());
         home.m_128347_(KEY+"pitch",p.m_146909_());
         var run=session(dest);
         land(p,dest,run.checkpoint());
-        say(p,title(run.id())+"  §b"+VaultKeys.CAMERA_NAME+" §f切换视角，§b[ ] §f缩放，§b/ember leave §f返回。");
-        if(run.phase()==Journey.Phase.READY)say(p,"按住左键拖动，靠近箱子自动拾取。O 选法术，Z 轮换，右键施放，G 自动，Tab 查看属性。");
+        tip(p,"§6"+title(run.id())+"  §f左键移动  ·  I 图鉴  ·  B 自动战斗  ·  O 选术");
         return 1;
     }
     private static int again(CommandContext<CommandSourceStack> context)throws CommandSyntaxException{
@@ -89,10 +90,10 @@ public final class EmberCrypt {
         if(origin< -29000000){say(p,"路线已到达世界边界。");return 0;}
         // A separate stretch of void preserves every previous chest and platform.
         var port=new VaultWorld(level,origin);
-        port.room(0);port.save(0,Journey.Phase.READY);
+        port.floor(0);port.save(0,Journey.Phase.READY);
         RUNS.put(level,new Journey(0,Journey.Phase.READY,origin));
         Raid.reset(p);land(p,level,0);
-        say(p,"新一局已开启。战法、金币、药水和秘宝重新计算，原版背包保留。");return 1;
+        tip(p,"新一局已开启。战法、金币、药水和秘宝重新计算，原版背包保留。");return 1;
     }
     private static int rescue(CommandContext<CommandSourceStack> context)throws CommandSyntaxException{
         var p=context.getSource().m_81375_();var level=p.m_284548_();
@@ -136,7 +137,6 @@ public final class EmberCrypt {
             boolean chosen=Raid.of(p).update(p,run,x<=10&&abs(z)<12);
             if(chosen&&(id%3==0?atExit(x,z):x<=2.9&&z<=-4.5&&z>=-10.5))near=true;
         }
-        if(run.phase()!=Journey.Phase.RISE&&level.m_46467_()%100==0)port.removeRemnants();
         run.tick(port,inside,near);
         if(id!=run.id()&&id%3==2){
             for(ServerPlayer p:List.copyOf(level.m_6907_()))if(Raid.valid(p))land(p,level,run.id());

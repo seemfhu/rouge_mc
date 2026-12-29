@@ -104,7 +104,8 @@ final class RuneEffects {
         queue.removeIf(e->{if(e.tick>now)return false;if(e.tick+3>=now)due.add(e);return true;});
         if(due.isEmpty()||p.f_36096_!=p.f_36095_)return;
         // Same-tick area effects share a single damage call to respect vanilla invulnerability.
-        Map<Mob,Float> damage=new LinkedHashMap<>();
+        record Hit(Mob mob,Skill element){}
+        Map<Hit,Float> damage=new LinkedHashMap<>();
         var pool=Raid.guards(p,run.id(),Skill.RANGE);
         for(Effect e:due){
             Mob target=null;
@@ -112,22 +113,23 @@ final class RuneEffects {
             if(e.kind==Kind.PULSE||e.kind==Kind.REPEAT&&e.skill==Skill.SHOCK){
                 var center=e.kind==Kind.PULSE?(target==null?e.source:Point.at(target)):Point.at(p);
                 ring(p,center,e.radius,24);
-                for(Mob m:pool)if(center.distance(m)<=e.radius*e.radius)damage.merge(m,e.power,Float::sum);
+                for(Mob m:pool)if(center.distance(m)<=e.radius*e.radius)damage.merge(new Hit(m,e.skill),e.power,Float::sum);
             }else if(e.kind==Kind.ARC){
                 if(target==null||e.source.distance(target)>e.radius*e.radius)continue;
-                ray(p,e.source,Point.at(target));damage.merge(target,e.power,Float::sum);
+                ray(p,e.source,Point.at(target));damage.merge(new Hit(target,e.skill),e.power,Float::sum);
             }else{
                 if(target==null&&e.kind==Kind.REPEAT&&!pool.isEmpty())target=pool.get(0);
                 if(target==null)continue;
                 if(e.skill.missile()){
                     if(school!=null)school.bolt(p,e.skill,target,e.power,run);
                 }else{
-                    ray(p,Point.at(p),Point.at(target));damage.merge(target,e.power,Float::sum);
+                    ray(p,Point.at(p),Point.at(target));damage.merge(new Hit(target,e.skill),e.power,Float::sum);
                 }
             }
         }
-        var source=p.m_269291_().m_269075_(p);
-        damage.forEach((m,amount)->{if(m.m_6084_())m.m_6469_(source,amount);});
+        damage.forEach((hit,amount)->{
+            if(hit.mob.m_6084_())hit.mob.m_6469_(Elements.source(p,hit.element),amount);
+        });
     }
     private static void ray(ServerPlayer p,Point a,Point b){
         for(int i=1;i<=12;i++){

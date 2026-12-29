@@ -40,13 +40,25 @@ final class VaultWorld implements Journey.Port {
         });
     }
     private void block(int x,int y,int z,String id){
-        level.m_7731_(new BlockPos(x,y+height(atZ(z))-Y,z+origin),state(id),3);
+        level.m_7731_(new BlockPos(x,y+height(atZ(z))-Y,z+origin),state(id),2);
     }
     public void settle(Column c){
         for(Cell b:c.blocks())if(!b.block().equals("pendant"))block(b.x(),b.y(),b.z(),b.block());
         for(Cell b:c.blocks())if(b.block().equals("pendant"))block(b.x(),b.y(),b.z(),b.block());
     }
-    public void room(int id){
+    // Both wings, their treasure islands and the boss room exist before the first fight.
+    // Only gates change when traversing a tier. Never restock an already built room.
+    public void floor(int first){
+        if(first<0||first>=COUNT||first%3!=0)throw new IllegalArgumentException("Expected tier entrance");
+        room(first);completeFloor(first);
+    }
+    private void completeFloor(int built){
+        for(int n=built;n%3!=2;n++){
+            for(Column c:Arena.bridge(n))settle(c);
+            room(n+1);
+        }
+    }
+    private void room(int id){
         for(Column c:Arena.room(id,origin))settle(c);
         finish(id);
     }
@@ -81,22 +93,6 @@ final class VaultWorld implements Journey.Port {
             block(x,Y+4,z,open?hue(gate):"amethyst_block");
         }
     }
-    private static String transform(int y,int height){
-        return "{translation:[0.0f,"+y+".0f,0.0f],scale:[1.0f,"+height+".0f,1.0f],left_rotation:[0f,0f,0f,1f],right_rotation:[0f,0f,0f,1f]}";
-    }
-    public void show(Column c){
-        Cell b=c.top();
-        int depth=7+Math.floorMod(c.x()*19+c.z()*23,4);
-        run("summon minecraft:block_display "+c.x()+" "+(height(atZ(c.z()))-1)+" "+(origin+c.z())+
-            " {Tags:[\"ec_rise\",\"ec_wave_"+c.launch()+"\"],block_state:{Name:\"minecraft:"+b.block()+
-            "\"},interpolation_duration:"+Journey.ANIMATE+",transformation:"+transform(-depth,2)+"}");
-    }
-    public void fly(int group){
-        run("execute as @e[type=minecraft:block_display,tag=ec_wave_"+group+",distance=0..] run data merge entity @s {start_interpolation:0,transformation:"+transform(0,2)+"}");
-    }
-    public void remove(int group){
-        run("kill @e[type=minecraft:block_display,tag=ec_wave_"+group+",distance=0..]");
-    }
     public void spawn(int id){
         int z=origin+center(id);
         int[][] slots={{-3,-3},{3,-3},{0,-6},{-6,0},{6,0},{0,-2}};
@@ -120,49 +116,54 @@ final class VaultWorld implements Journey.Port {
         return run("execute positioned "+(side*ISLE)+" "+(height(room)+1)+" "+(origin+center(room))+" if entity @e[tag=ec_guard_"+room+",distance=..32,limit=1]")>0;
     }
     public void message(String s){
-        for(var p:level.m_6907_())p.m_213846_(Component.m_237113_("§6[烬石地牢] §r"+s));
+        for(var p:level.m_6907_())EmberCrypt.tip(p,s);
     }
     public void chime(int id){
         run("execute positioned "+(side*ISLE)+" "+(height(id)+2)+" "+(origin+center(id)-8)+" run playsound minecraft:block.amethyst_block.chime master @a[distance=..36] ~ ~ ~ 1.3 0.85");
     }
     public void save(int id,Journey.Phase phase){
         var tag=new CompoundTag();
-        tag.m_128405_("layout",4);tag.m_128405_("side",id%3==1?side:0);
+        tag.m_128405_("layout",5);tag.m_128405_("side",id%3==1?side:0);
         tag.m_128405_("origin",origin);tag.m_128405_("room",id);tag.m_128405_("phase",phase.ordinal());
         level.m_7654_().m_129897_().m_78046_(STORE,tag);
     }
     public Journey restore(){
+        NumberRules.ensure();
         var tag=level.m_7654_().m_129897_().m_78044_(STORE);
         if(!tag.m_128441_("room")){
-            room(0);save(0,Journey.Phase.READY);
+            floor(0);save(0,Journey.Phase.READY);
             return new Journey(0,Journey.Phase.READY);
         }
         origin=tag.m_128451_("origin");
         int id=Math.max(0,Math.min(COUNT-1,tag.m_128451_("room")));
         var modes=Journey.Phase.values();
         Journey.Phase mode=modes[Math.floorMod(tag.m_128451_("phase"),modes.length)];
-        if(tag.m_128451_("layout")<4){
-            // Keep the old structures intact, migrate the same stage into a free band.
+        int layout=tag.m_128451_("layout");
+        if(layout<4){
             level.m_7654_().m_129897_().m_78046_(new ResourceLocation("embercrypt","pre_fork_route"),tag);
             origin-=512;
             if(mode==Journey.Phase.RISE&&id<COUNT-1){id++;mode=Journey.Phase.READY;}
             if(mode==Journey.Phase.COMBAT)mode=Journey.Phase.READY;
-            if(id%3==1){
-                room(id-1);
-                for(Column c:Arena.bridge(id-1))settle(c);
-                seal(id-1,true);
+            int first=id-id%3;
+            floor(first);
+            if(id>first)seal(first,true);
+            if(id>first+1||id%3==1&&mode==Journey.Phase.OPEN){
+                select(first+1,-1);
+                if(id>first+1){seal(first+1,true);side=0;}
             }
-            room(id);
-            if(id%3==1&&mode==Journey.Phase.OPEN)select(id,-1);
             save(id,mode);
-        }
-        if(id%3==1&&side==0)side=Integer.signum(tag.m_128451_("side"));
-        if(mode==Journey.Phase.RISE&&id<COUNT-1){
-            // Finish a partially assembled passage after a save/restart.
-            for(Column col:Arena.transition(id,origin))settle(col);
-            if(id%3!=2)seal(id,true);
-            side=0;finish(++id);
-            mode=Journey.Phase.READY;save(id,mode);
+        }else{
+            side=id%3==1?Integer.signum(tag.m_128451_("side")):0;
+            if(layout==4||mode==Journey.Phase.RISE){
+                removeRemnants();
+                if(layout==4)completeFloor(id);
+                if(mode==Journey.Phase.RISE&&id<COUNT-1){
+                    if(id%3==2)floor(id+1);
+                    else seal(id,true);
+                    side=0;id++;mode=Journey.Phase.READY;
+                }
+                save(id,mode);
+            }
         }
         return new Journey(id,mode,origin,side);
     }

@@ -35,13 +35,22 @@ public final class ReplayTest {
         check(RuntimeTest.invoke("enter")==1&&RuntimeTest.player.z==-512+Arena.center(14)+5.5&&RuntimeTest.player.y>144);
         rows.clear();
         check(RuntimeTest.invoke("again")==1&&RuntimeTest.player.z==-1018.5);
-        check(Collections.max(rows)==-1015&&Collections.min(rows)==-1033);
+        check(Collections.max(rows)==-1015&&Collections.min(rows)==-1024+Arena.center(2)-9);
         check(RuntimeTest.invoke("again")==0);
         var port=new VaultWorld(RuntimeTest.vault,-1024);
         port.save(2,Journey.Phase.RISE);
         Journey restored=new VaultWorld(RuntimeTest.vault).restore();
         check(restored.id()==3&&restored.origin==-1024&&restored.phase()==Journey.Phase.READY);
-        check(Collections.min(rows)==-1024+Arena.center(3)-9&&Collections.max(rows)==-1015);
+        check(Collections.min(rows)==-1024+Arena.center(5)-9&&Collections.max(rows)==-1015);
+        rows.clear();
+        new VaultWorld(RuntimeTest.vault).restore();
+        check(rows.isEmpty());
+        var v4=new RaidTest.Data();v4.m_128405_("layout",4);v4.m_128405_("room",1);
+        v4.m_128405_("phase",Journey.Phase.OPEN.ordinal());v4.m_128405_("side",1);storage.current=v4;
+        var upgraded=new VaultWorld(RuntimeTest.vault).restore();
+        check(upgraded.side()==1&&upgraded.phase()==Journey.Phase.OPEN);
+        check(!rows.isEmpty()&&!rows.contains(Arena.center(1)+5)&&rows.contains(Arena.center(2)+5));
+        rows.clear();new VaultWorld(RuntimeTest.vault).restore();check(rows.isEmpty());
         check(RuntimeTest.invoke("leave")==1&&RuntimeTest.player.place==RuntimeTest.over);
         System.out.println("Pass (test doubles): read legacy progress, restart on separate terrain, recover interrupted rise, original return point.");
     }

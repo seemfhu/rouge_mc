@@ -73,10 +73,10 @@ public class CombatTest {
         kit=new Kit(data);check(kit.style==Doctrine.HAWK&&!kit.offerStyle()&&!kit.chooseStyle(0),"once");
         kit.relics=FOCUS.bit()|FANG.bit()|LEECH.bit()|EMBER.bit()|FEATHER.bit()|FINISH.bit()|EDGE.bit();
         var s=CombatStats.of(kit,SWORD,6,1.9,0,true);
-        check(s.normal()==1120&&s.crit()==40&&s.multiplier()==250&&s.drain()==6&&s.interval()==11&&s.reach()==700,"stacked");
+        check(s.normal()==1456&&s.crit()==40&&s.multiplier()==250&&s.drain()==6&&s.interval()==11&&s.reach()==700,"stacked");
         var run=new Journey(0,Journey.Phase.COMBAT);
         var hit=DamageRules.Hit.roll(s,kit,run,39);var plain=DamageRules.Hit.roll(s,kit,run,40);
-        approx(hit.damage(6,.5f),42);approx(plain.damage(6,1),11.2f);
+        approx(hit.damage(6,.5f),54.6f);approx(plain.damage(6,1),14.56f);
         approx(hit.heal(100,90),2);approx(hit.heal(55,3),.18f);
         check(CombatStats.of(kit,BOW,6,4,4,false).reach()==1800,"ember bow");
         check(CombatStats.of(kit,AXE,9,.8,0,false).interval()==25,"native delay");

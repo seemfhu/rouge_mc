@@ -76,7 +76,10 @@ public final class Raid {
         if(!EmberCrypt.vault(p.m_284548_())||m.m_9236_()!=p.m_284548_())return;
         var run=EmberCrypt.session(p.m_284548_());
         if(run.phase()==Journey.Phase.COMBAT&&m.m_19880_().contains("ec_guard_"+run.id())){
-            if(of(p).kit.kill(ThreadLocalRandom.current()))p.m_5634_(2);
+            var k=of(p).kit;
+            int heal=k.kill(ThreadLocalRandom.current())?2:0;
+            if(k.kills%3==0)heal+=2*RelicSet.BLOOM.level(k.relics);
+            if(heal>0)p.m_5634_(heal);
         }
     }
     static boolean valid(ServerPlayer p){
@@ -93,12 +96,34 @@ public final class Raid {
         result.sort(Comparator.comparingDouble(p::m_20280_));
         return result;
     }
+    private long scanAt;
+    private int prey,preyRoom=-1;
+    // The client never supplies a chase target. A blocked guard may be pursued but
+    // remains ineligible for actual damage until the regular sight and range checks pass.
+    int pursuit(ServerPlayer p,Journey run,Mob visible){
+        if(!kit.hunt)return -1;
+        if(run.phase()!=Journey.Phase.COMBAT||kit.offer!=0)return 0;
+        if(visible!=null)return visible.m_19879_();
+        long now=p.m_284548_().m_46467_();
+        if(preyRoom!=run.id()||now>=scanAt){
+            preyRoom=run.id();scanAt=now+5;prey=0;
+            double x=run.x()+.5,y=height(run.id())+1,z=run.origin+center(run.id())+.5,best=32*32;
+            String tag="ec_guard_"+run.id();
+            var box=new AABB(x-14,y-3,z-14,x+14,y+5,z+14);
+            for(Mob m:p.m_284548_().m_45976_(Mob.class,box)){
+                if(!m.m_6084_()||!m.m_19880_().contains(tag))continue;
+                double d=p.m_20280_(m);
+                if(d<best){prey=m.m_19879_();best=d;}
+            }
+        }
+        return prey;
+    }
     boolean update(ServerPlayer p,Journey run,boolean nearby){
         kit.step();apply(p,true);
         if(run.phase()==Journey.Phase.OPEN&&nearby)kit.award(run.id(),ThreadLocalRandom.current());
         if(run.phase()==Journey.Phase.OPEN&&nearby&&kit.service(run.id(),run.role(),ThreadLocalRandom.current())){
             if(run.role()==Branch.CAMP)p.m_5634_(p.m_21233_());
-            EmberCrypt.say(p,"§6"+run.role().title+"  §f"+run.role().info);
+            EmberCrypt.tip(p,"§6"+run.role().title+"  §f"+run.role().info);
         }
         // Let old saves collect pending services, shops and boss offers first.
         if(nearby&&run.phase()==Journey.Phase.OPEN){
@@ -111,7 +136,7 @@ public final class Raid {
         Mob target=state.target();
         var frame=new VaultNet.Frame(run.id(),run.phase().ordinal(),kit.gold,kit.potions,kit.relics,kit.offer,
             target==null?0:target.m_19879_(),target==null?0:(int)ceil(target.m_21223_()),
-            target==null?0:(int)ceil(target.m_21233_()),kit.dash,kit.shock,kit.kills,run.origin,kit.springs,kit.vaults,run.side(),kit.smith,kit.magic,state.stats(),panel,kit.runes,skills.effects.meter(p.m_284548_().m_46467_()));
+            target==null?0:(int)ceil(target.m_21233_()),kit.dash,kit.shock,kit.kills,run.origin,kit.springs,kit.vaults,run.side(),kit.smith,kit.magic,state.stats(),panel,kit.runes,skills.effects.meter(p.m_284548_().m_46467_()),pursuit(p,run,target));
         if(!frame.equals(last)||p.m_284548_().m_46467_()%40==0){
             VaultNet.sync(p,frame);last=frame;
         }
@@ -122,6 +147,10 @@ public final class Raid {
         var level=p.m_284548_();
         Raid r=of(p);Kit k=r.kit;
         long now=level.m_46467_();
+        if(msg.key()==VaultNet.HUNT){
+            if(msg.argument()==0||msg.argument()==1&&k.offer==0)k.hunt=msg.argument()==1;
+            return;
+        }
         if(msg.key()==VaultNet.FOCUS){
             Journey run=EmberCrypt.session(level);
             if(k.offer==0&&run.phase()==Journey.Phase.COMBAT)r.combat.focus(msg.argument(),run.id(),now);
@@ -133,30 +162,32 @@ public final class Raid {
             if(msg.argument()!=k.offer)return;
             if(Rune.draft(k.offer)){
                 if(msg.key()==VaultNet.REROLL){
-                    if(!k.reroll(ThreadLocalRandom.current()))EmberCrypt.say(p,"每次强化可重抽一次，需要 8 金币。");
+                    if(!k.reroll(ThreadLocalRandom.current()))EmberCrypt.tip(p,"每次强化可重抽一次，需要 8 金币。");
                 }else{
                     Rune rune=k.pickRune(msg.key());
-                    if(rune!=null)EmberCrypt.say(p,"§b"+rune.title+" "+rune.rank(k.runes)+" 级   §f"+rune.benefit(rune.rank(k.runes)));
+                    if(rune!=null)EmberCrypt.tip(p,"§b"+rune.title+" "+rune.rank(k.runes)+" 级   §f"+rune.benefit(rune.rank(k.runes)));
                 }
                 return;
             }
             if(k.offer==VaultNet.STYLE){
-                if(k.chooseStyle(msg.key()))EmberCrypt.say(p,"§6本局战法 · "+k.style.title+"  §f"+k.style.detail);
+                if(k.chooseStyle(msg.key()))EmberCrypt.tip(p,"§6本局战法 · "+k.style.title+"  §f"+k.style.detail);
                 return;
             }
             if(k.offer==VaultNet.SHOP){
-                if(!k.trade(msg.key(),ThreadLocalRandom.current()))EmberCrypt.say(p,"金币不足，可选择离开。");
-                else if(msg.key()<3)EmberCrypt.say(p,"已成交。");
+                if(!k.trade(msg.key(),ThreadLocalRandom.current()))EmberCrypt.tip(p,"金币不足，可选择离开。");
+                else if(msg.key()<3)EmberCrypt.tip(p,"已成交。");
                 return;
             }
             if(msg.key()==VaultNet.REROLL){
-                if(!k.reroll(ThreadLocalRandom.current()))EmberCrypt.say(p,"重抽需要 8 金币");
+                if(!k.reroll(ThreadLocalRandom.current()))EmberCrypt.tip(p,"重抽需要 8 金币");
                 return;
             }
             Relics relic=k.pick(msg.key());
             if(relic==null)return;
             r.apply(p,true);p.m_5634_(relic==HEART?p.m_21233_():2);
-            EmberCrypt.say(p,"§6获得「"+relic.name+"」  §f"+relic.detail);
+            RelicSet set=RelicSet.of(relic);
+            EmberCrypt.tip(p,"§6获得「"+relic.name+"」  §f"+(set.level(k.relics)>0?
+                set.title+" "+set.count(k.relics)+" 件生效":relic.detail));
             return;
         }
         switch(msg.key()){

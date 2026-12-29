@@ -162,3 +162,14 @@ extend('AttributeModifier','public java.util.UUID m_22209_(){return id;} public 
 path,body,decl,inheritance=classes['AttributeModifier']
 classes['AttributeModifier']=(path,'private java.util.UUID id; private double amount; '+body.replace('Operation op){}','Operation op){this.id=id;amount=v;}'),decl,inheritance)
 forge('registries.RegistryObject','private final java.util.function.Supplier<T> source; public RegistryObject(java.util.function.Supplier<T> s){source=s;} public boolean isPresent(){return source.get()!=null;} public T get(){return source.get();}','class','<T>')
+extend('Player','public void m_5661_(Component c,boolean bar){}')
+mc('world.damagesource.DamageType','')
+mc('core.Holder','class Reference<T> implements Holder<T>{public final ResourceKey<T> key; public Reference(ResourceKey<T> k){key=k;}}','interface','<T>')
+extend('Registry','default Holder.Reference<T> m_246971_(ResourceKey<T> key){return new Holder.Reference<>(key);}')
+extend('Registries','public static ResourceKey<Registry<DamageType>> f_268580_;')
+mc('core.RegistryAccess','default <E> Registry<E> m_175515_(ResourceKey<? extends Registry<? extends E>> k){return key->null;}','interface')
+extend('Level','public RegistryAccess m_9598_(){return new RegistryAccess(){};}')
+extend('DamageSource','public DamageSource(){} public Holder<DamageType> type;public DamageSource(Holder<DamageType> t,Entity attacker){type=t;}')
+api('com.mojang.blaze3d.vertex.PoseStack','public void m_85836_(){} public void m_85849_(){} public void m_85837_(double x,double y,double z){}')
+extend('GuiGraphics','''public PoseStack m_280168_(){return new PoseStack();}public void m_280262_(){}
+public void m_280411_(ResourceLocation key,int x,int y,int width,int height,float u,float v,int rw,int rh,int tw,int th){}''')

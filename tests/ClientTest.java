@@ -51,7 +51,10 @@ public class ClientTest {
         VaultView.mouse(e);check(e.isCanceled()==expected);
     }
     static class Canvas extends GuiGraphics{
-        int boxes,labels;
+        int boxes,labels,icons;
+        public void m_280411_(net.minecraft.resources.ResourceLocation key,int x,int y,int w,int h,float u,float v,int rw,int rh,int tw,int th){
+            check(u>=0&&v>=0&&u+rw<=tw&&v+rh<=th&&w>0&&h>0);icons++;
+        }
         public void m_280509_(int x,int y,int r,int b,int c){check(x<r&&y<b);boxes++;}
         public int m_280488_(net.minecraft.client.gui.Font f,String s,int x,int y,int c){labels++;return 0;}
     }
@@ -75,7 +78,7 @@ public class ClientTest {
         var field=VaultNet.class.getDeclaredField("latest");field.setAccessible(true);
         field.set(null,new VaultNet.Frame(2,2,18,3,0,0x321,0,0,0,0,0,6,0,0,0));
         var g=new Canvas();VaultView.draw(new RenderGuiEvent.Post(){public GuiGraphics getGuiGraphics(){return g;}});
-        check(g.boxes>40&&g.labels>=19);
+        check(g.icons==3&&g.labels>=14&&g.boxes>=10);
         VaultNet.clear();
         Class.forName("io.embercrypt.mixin.VaultMouse");
         System.out.println("Pass (test doubles): pointer to floor, walk around pillar with inertia, reject void, menu pass-through and relic HUD draw calls.");

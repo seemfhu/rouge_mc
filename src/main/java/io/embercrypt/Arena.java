@@ -9,7 +9,7 @@ public final class Arena {
     private Arena(){}
     public static final int Y=96,GAP=32,COUNT=15,ISLE=16,WIDTH=30;
     public record Cell(int x,int y,int z,String block){}
-    public record Column(int launch,int x,int z,List<Cell> blocks){
+    public record Column(int x,int z,List<Cell> blocks){
         public Cell top(){return blocks.get(1);}
     }
     private record Palette(String title,String base,String stone,String tile,String tarnish,String trim,
@@ -59,7 +59,7 @@ public final class Arena {
                 put(height+1,p.peak);
             }
         }
-        Column build(int delay){return new Column(delay,x,z,List.copyOf(parts));}
+        Column build(){return new Column(x,z,List.copyOf(parts));}
     }
     private static String mosaic(Palette p,int i,int x,int z,int noise){
         int a=abs(x),b=abs(z),r=max(a,b),d=a+b,q=x*x+z*z;
@@ -172,8 +172,7 @@ public final class Arena {
                     col.put(1,p.crest);col.put(2,"lantern");
                 }
             }
-            int delay=(i%3==0?0:32)+(int)round(hypot(x,9-z)*2.65)+(seed%5)+(direction>0?17:0);
-            cols.add(col.build(delay));
+            cols.add(col.build());
         }
         return Scenery.dress(cols,i,direction,role);
     }
@@ -199,12 +198,6 @@ public final class Arena {
     private static boolean touches(int id,int x,int d){
         // Preserve only the side of the railing that actually borders a walkable path.
         return road(id,x-1,d)||road(id,x+1,d)||road(id,x,d-1)||road(id,x,d+1);
-    }
-    private static int wave(int i,int x,int d){
-        int a=abs(x),dist=abs(a-10)+abs(d-4);
-        if(a<=2&&d>=10)return (d-10)*2+(a==2?1:0);
-        if(i%3!=1&&abs(d-16)<=2)dist=min(dist,6+a+abs(d-16));
-        return max(0,dist*2+floorMod(x*3+d*7,4)-1);
     }
     public static List<Column> bridge(int from){
         if(from%3==2)return List.of();
@@ -251,7 +244,7 @@ public final class Arena {
                 }
             }
             if(!island&&!floor&&(a+d)%4==1){col.put(-2,"chain");col.put(-3,p.light);}
-            result.add(col.build(from%3==1?min(61,(d-10)*2+abs(a-16)/2):wave(from,x,d)));
+            result.add(col.build());
         }
         return List.copyOf(result);
     }

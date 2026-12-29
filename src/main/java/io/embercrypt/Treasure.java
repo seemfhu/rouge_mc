@@ -87,7 +87,7 @@ final class Treasure {
             if(!level.m_8055_(new BlockPos(-ISLE,deck+1,run.origin+center(crossing)-16)).m_60795_()&&kit.spring(crossing)){
                 p.m_5634_(8);
                 level.m_8767_(ParticleTypes.f_175830_,p.m_20185_(),deck+2,p.m_20189_(),40,.7,.9,.7,.03);
-                EmberCrypt.say(p,"§a翡翠泉庭  §f恢复至多 4 颗心  §d药水 +1");
+                EmberCrypt.tip(p,"§a翡翠泉庭  §f恢复至多 4 颗心  §d药水 +1");
             }
         }
         int id=(int)round((5-z)/GAP);
@@ -114,8 +114,8 @@ final class Treasure {
             level.m_8767_(ParticleTypes.f_175830_,pos.m_123341_()+.5,deck+2.25,pos.m_123343_()+.5,24,.45,.55,.45,.035);
             new VaultWorld(level,run.origin).run("execute positioned "+pos.m_123341_()+" "+(deck+2)+" "+pos.m_123343_()+
                 " run playsound minecraft:entity.item.pickup players @a[distance=..10] ~ ~ ~ 0.6 1.2");
-            if(reward)EmberCrypt.say(p,treasury?"§6琥珀宝库  金币 +12":"§6金币 +7  §d药水 +1");
+            if(reward)EmberCrypt.tip(p,treasury?"§6琥珀宝库  金币 +12":"§6金币 +7  §d药水 +1");
         }
-        if(approach&&!box.m_7983_())EmberCrypt.say(p,"背包已满，剩余物品留在箱中。腾出空位后靠近即可领取。");
+        if(approach&&!box.m_7983_())EmberCrypt.tip(p,"背包已满，剩余物品留在箱中。腾出空位后靠近即可领取。");
     }
 }

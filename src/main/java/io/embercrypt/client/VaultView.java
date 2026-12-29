@@ -40,7 +40,58 @@ public final class VaultView {
     private static Point rejected,lastGoal;
     private static boolean held;
     private static int holdTicks;
-    static boolean sheet,spellMenu;
+    static boolean sheet,spellMenu,book;
+    private static boolean pursuing,manual;
+    private static int chaseTicks,lastPrey=-1;
+    private static void manualControl(){
+        var f=VaultNet.frame();
+        if(!manual&&f!=null&&f.hunt()>=0){
+            manual=true;VaultNet.act(VaultNet.HUNT,0);
+        }
+        pursuing=false;
+    }
+    private static void toggleHunt(){
+        var f=VaultNet.frame();
+        if(f==null||f.offer()!=0)return;
+        stop();manual=f.hunt()>=0;
+        VaultNet.act(VaultNet.HUNT,manual?0:1);
+    }
+    private static void pursue(VaultNet.Frame f){
+        if(f==null||f.hunt()<0||manual||f.phase()>1){
+            if(pursuing)stop();
+            return;
+        }
+        Point at=playerPos(),goal;
+        if(f.phase()==0){
+            if(f.room()%3==1&&f.side()==0){if(pursuing)stop();return;}
+            goal=new Point(.5+f.side()*Arena.ISLE,f.origin()+Arena.center(f.room())+2.5);
+            if(at.distance(goal)>18||at.distance(goal)<.45){if(pursuing)stop();return;}
+        }else{
+            var mc=Minecraft.m_91087_();
+            Entity foe=f.hunt()>0?mc.f_91073_.m_6815_(f.hunt()):null;
+            if(foe==null||!foe.m_6084_()){if(pursuing)stop();return;}
+            goal=new Point(foe.m_20185_(),foe.m_20189_());
+            var stats=f.stats();
+            boolean weapon=stats.weapon().enabled()&&!stats.emptyBow();
+            double range=weapon?stats.radius():f.skills().skill().missile()&&!f.skills().low()?Skill.RANGE:
+                    f.skills().skill()==Skill.SHOCK?4:0;
+            if(range<=0||at.distance(goal)<Math.max(1.4,range-.5)&&mc.f_91074_.m_142582_(foe)){
+                if(pursuing)stop();return;
+            }
+        }
+        if(!pursuing){stop();pursuing=true;chaseTicks=0;}
+        if(lastPrey==f.hunt() && chaseTicks-- > 0)return;
+        lastPrey=f.hunt();chaseTicks=4;
+        if(planned!=null&&planned.distance(goal)<.6&&!path.isEmpty())return;
+        // Reuse click-to-walk A*. Never send a player position or hit through cover.
+        var next=Navigation.route(at,goal,VaultView::terrain);
+        path.clear();path.addAll(next);planned=goal;
+        stalled=0;best=Double.MAX_VALUE;
+    }
+    private static void showBook(int id){
+        stop();sheet=spellMenu=false;book=true;
+        CollectionBook.open(id,VaultNet.frame());
+    }
     private static boolean introduced;
     private static int introOrigin=Integer.MAX_VALUE;
     private static int lastFocus,focusAge;
@@ -102,7 +153,7 @@ public final class VaultView {
         planned=goal;path.clear();path.addAll(next);
     }
     private static void stop(){
-        trip=null;planned=null;
+        trip=null;planned=null;pursuing=false;
         held=false;holdTicks=0;lastGoal=null;path.clear();miss=0;
     }
     private static int width,height;
@@ -136,15 +187,16 @@ public final class VaultView {
         if(e.phase!=TickEvent.Phase.END)return;
         var mc=Minecraft.m_91087_();
         if(previous!=mc.f_91073_){
-            previous=mc.f_91073_;stop();camera=null;lastFocus=focusAge=0;sheet=spellMenu=introduced=false;u=.18;v=.14;
+            previous=mc.f_91073_;stop();camera=null;lastFocus=focusAge=0;sheet=spellMenu=book=manual=introduced=false;u=.18;v=.14;
             if(!inside())VaultNet.clear();
         }
         var state=VaultNet.frame();
-        if(state==null||!active()||state.offer()!=0)spellMenu=false;
+        if(state==null||state.hunt()<0)manual=false;
+        if(state==null||!active()||state.offer()!=0)spellMenu=book=false;
         else{
             if(introOrigin!=state.origin()){introOrigin=state.origin();introduced=false;}
-            // Never take over movement in a fight or on a rising bridge.
-            if(!introduced&&ready()&&state.skills().expanded()&&!walking()
+            // Never take over movement in a fight or during a crossing.
+            if(!book&&!introduced&&ready()&&state.skills().expanded()&&!walking()
                     &&(state.phase()==0||state.phase()==2)){
                 introduced=true;
                 if(state.skills().skill()==Skill.SHOCK&&!state.skills().automatic())spellMenu=true;
@@ -162,6 +214,7 @@ public final class VaultView {
                 if(holdTicks%2==0||hypot(u-sampledU,v-sampledV)>.016)steer(true);
             }
         }
+        else pursue(state);
         Spoils.tick(inside());
         if(miss>0)miss--;
     }
@@ -192,7 +245,7 @@ public final class VaultView {
         LocalPlayer p=Minecraft.m_91087_().f_91074_;
         Point from=new Point(p.m_20185_(),p.m_20189_()),goal=hit();
         if(follow&&terrain(goal.tile())==VOID){
-            // Run up to the safe edge while the rest of a bridge is rising.
+            // Run up to the safe edge when the bridge chunks are still loading.
             // Never send the avatar to an unsupported column.
             double len=from.distance(goal);
             int steps=(int)ceil(len*3);
@@ -214,13 +267,13 @@ public final class VaultView {
         if(path.isEmpty()){miss=8;rejected=camera.ray(u,v,ground());}
     }
     private static boolean choosing(){
-        return spellMenu||reward();
+        return book||spellMenu||reward();
     }
     private static boolean reward(){
         return VaultNet.frame()!=null&&VaultNet.frame().offer()!=0;
     }
     private static void openSpells(){
-        stop();sheet=false;introduced=true;spellMenu=true;
+        stop();sheet=book=false;introduced=true;spellMenu=true;
     }
     private static void selectSpell(int id){
         var frame=VaultNet.frame();
@@ -250,16 +303,23 @@ public final class VaultView {
         if(e.getAction()!=1)return; // Allow releases to clear a previously held vanilla key.
         e.setCanceled(true);
         if(reward()){
-            spellMenu=false;stop();if(e.getButton()==0)choose(VaultHud.hover(width,height));
+            book=spellMenu=false;stop();if(e.getButton()==0)choose(VaultHud.hover(width,height));
+        }else if(book){
+            book=e.getButton()==0&&CollectionBook.click(width,height);
         }else if(spellMenu){
             if(e.getButton()==1)spellMenu=false;
             else selectSpell(VaultHud.spellHit(width,height));
+        }else if(e.getButton()==0&&VaultNet.frame()!=null&&CollectionBook.huntHit(width,height)){
+            toggleHunt();
+        }else if(e.getButton()==0&&VaultNet.frame()!=null&&!sheet&&
+                (CollectionBook.bookHit(width,height)||CollectionBook.railHit(width,height,VaultNet.frame())>=0)){
+            showBook(CollectionBook.railHit(width,height,VaultNet.frame()));
         }else if(e.getButton()==0&&VaultNet.frame()!=null&&VaultHud.skillHit(width,height)){
             openSpells();
         }else if(e.getButton()==0&&VaultHud.nextHit(width,height,VaultNet.frame())){
             toggleCrossing(u<0?-1:1);
         }else if(e.getButton()==0){
-            stop();held=true;pressU=u;pressV=v;steer(false);
+            manualControl();stop();held=true;pressU=u;pressV=v;steer(false);
         }
         else skill(VaultNet.SHOCK);
     }
@@ -267,7 +327,7 @@ public final class VaultView {
         if(active()&&(VanillaGuiOverlay.CROSSHAIR.id().equals(e.getOverlay().id())
             ||sheet&&VanillaGuiOverlay.PLAYER_LIST.id().equals(e.getOverlay().id())))e.setCanceled(true);
     }
-    @SubscribeEvent public static void draw(RenderGuiEvent.Post e){
+    @SubscribeEvent(priority=net.minecraftforge.eventbus.api.EventPriority.LOWEST) public static void draw(RenderGuiEvent.Post e){
         if(!ready())return;
         var g=e.getGuiGraphics();width=g.m_280182_();height=g.m_280206_();
         var f=VaultNet.frame();
@@ -279,7 +339,14 @@ public final class VaultView {
                 if(foe!=null&&foe.m_6084_())VaultHud.foe(g,camera,foe,f);
             }
         }
-        VaultHud.render(g,f);
+        g.m_280262_();
+        var pose=g.m_280168_();
+        pose.m_85836_();
+        try{
+            pose.m_85837_(0,0,450);
+            VaultHud.render(g,f);
+            g.m_280262_();
+        }finally{pose.m_85849_();}
     }
     @SubscribeEvent public static void key(InputEvent.Key e){
         if(e.getKey()==258){
@@ -288,18 +355,27 @@ public final class VaultView {
         }
         if(e.getAction()!=1||!inside()||Minecraft.m_91087_().f_91080_!=null)return;
         int key=e.getKey();
-        if(key==VaultKeys.CAMERA){enabled=!enabled;stop();sheet=spellMenu=false;return;}
+        if(key==VaultKeys.CAMERA){manualControl();enabled=!enabled;stop();sheet=spellMenu=book=false;return;}
         if(reward()){
-            spellMenu=false;
+            book=spellMenu=false;
             if(key>=49&&key<=51)choose(key-49);
             if(key==VaultKeys.REROLL)choose(3);
             return;
         }
         if(!active())return;
+        if(key==73&&VaultNet.frame()!=null){
+            if(book)book=false;else showBook(-1);
+            return;
+        }
         if(key==79&&VaultNet.frame()!=null){
             if(spellMenu)spellMenu=false;else openSpells();
             return;
         }
+        if(book){
+            if(key>=49&&key<=51)CollectionBook.page(key-49);
+            return;
+        }
+        if(key==66&&!spellMenu){toggleHunt();return;}
         if(spellMenu){
             if(key>=49&&key<=53)selectSpell(key-49);
             if(key==90){spellMenu=false;skill(VaultNet.CYCLE);}
@@ -343,7 +419,7 @@ public final class VaultView {
         }
         Point move;
         if(abs(f)+abs(l)>.0001f){
-            stop();
+            manualControl();stop();
             double angle=toRadians(YAW)-atan2(l,f),speed=min(1,hypot(f,l));
             move=new Point(-sin(angle)*speed,cos(angle)*speed);
         }else move=drive(p);

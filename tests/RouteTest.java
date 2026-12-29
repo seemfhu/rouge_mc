@@ -6,10 +6,14 @@ import static io.embercrypt.Journey.Phase.*;
 public final class RouteTest implements Journey.Port {
     record Pos(int x,int y,int z){}
     Map<Pos,String> terrain=new HashMap<>();
-    Map<Integer,Set<Column>> live=new HashMap<>();
-    int columns,encounters,gates,peak,clears,side;
-    boolean mobs,started;
-    public void room(int id){for(Column c:Arena.room(id))settle(c);}
+    int tiers,columns,encounters,gates,clears,side;
+    boolean mobs;
+    public void floor(int first){
+        check(first==tiers*3);tiers++;
+        for(Column c:Arena.room(first))settle(c);
+        for(Column c:Arena.transition(first))settle(c);
+        for(Column c:Arena.transition(first+1))settle(c);
+    }
     public void spawn(int id){encounters++;mobs=true;}
     public boolean alive(int room){return mobs;}
     public void select(int id,int side){this.side=side;}
@@ -26,27 +30,20 @@ public final class RouteTest implements Journey.Port {
         }
         gates++;
     }
-    public void show(Column c){
-        check(live.computeIfAbsent(c.launch(),i->new HashSet<>()).add(c));
-        columns++;peak=Math.max(peak,live.values().stream().mapToInt(Set::size).sum());
-    }
-    public void fly(int group){check(live.containsKey(group));}
     public void settle(Column c){
-        if(started)check(live.get(c.launch()).contains(c));
+        columns++;
         check(c.top().y()==Y);
         for(Cell b:c.blocks()){
             check(b.y()>=Y-9&&b.y()<=Y+10&&b.block()!=null);
             if(terrain.put(new Pos(b.x(),b.y(),b.z()),b.block())!=null)throw new AssertionError("overlap "+b);
         }
     }
-    public void remove(int group){live.remove(group);}
-    public void finish(int id){check(live.isEmpty());}
     public void save(int room,Journey.Phase phase){if(phase==OPEN||phase==COMPLETE)clears++;}
     public void message(String text){}
     public void chime(int id){}
     static void check(boolean condition){if(!condition)throw new AssertionError();}
     private void test(int dir){
-        Journey j=new Journey(0,READY);room(0);started=true;
+        Journey j=new Journey(0,READY);floor(0);
         int fights=10;
         for(int n=0;n<COUNT;n++){
             check(j.id()==n&&j.phase()==READY);
@@ -65,12 +62,11 @@ public final class RouteTest implements Journey.Port {
             }
             if(n==COUNT-1){check(j.phase()==COMPLETE);break;}
             check(j.phase()==OPEN);
-            j.tick(this,true,true);check(j.phase()==RISE);
-            for(int age=0;age<155&&j.phase()==RISE;age++)j.tick(this,false,false);
+            int before=columns;j.tick(this,true,true);check(n%3==2?columns>before:columns==before);
             check(j.phase()==READY);
         }
-        check(gates==10&&encounters==fights&&clears==15&&columns>10000);
-        System.out.println("Pass: five tiers, branch "+dir+", "+fights+" fights, four ascents, "+columns+" rising columns, peak "+peak+" models; "+terrain.size()+" blocks.");
+        check(tiers==5&&gates==10&&encounters==fights&&clears==15&&columns>10000);
+        System.out.println("Pass: five tiers, branch "+dir+", "+fights+" fights, four ascents, "+columns+" static columns, no display entities, "+terrain.size()+" blocks.");
     }
     public static void main(String[] args){new RouteTest().test(-1);new RouteTest().test(1);}
 }

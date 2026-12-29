@@ -52,7 +52,7 @@ public class RaidTest {
         kit.relics=255;
         check(kit.kill(rand)==false&&!kit.kill(rand)&&kit.kill(rand));
         var stats=CombatStats.of(kit,Weapon.SWORD,5,2,0,false);
-        check(stats.normal()==700&&stats.interval()==11&&kit.radius()==6&&kit.shockTime()==70&&kit.dashTime()==24);
+        check(stats.normal()==805&&stats.interval()==11&&kit.radius()==6&&kit.shockTime()==60&&kit.dashTime()==18);
         kit.shock=70;for(int i=0;i<80;i++)kit.step();
         check(new Kit(data).shock==0);
     }

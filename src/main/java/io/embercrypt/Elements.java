@@ -1,0 +1,24 @@
+package io.embercrypt;
+
+import java.util.EnumMap;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.damagesource.DamageType;
+
+/** The native projectiles keep their own damage types. Only dungeon pulses use these keys. */
+final class Elements {
+    private static final EnumMap<Skill,ResourceKey<DamageType>> TYPES=new EnumMap<>(Skill.class);
+    private static void add(Skill s,String id){
+        TYPES.put(s,ResourceKey.m_135785_(Registries.f_268580_,new ResourceLocation("embercrypt",id)));
+    }
+    static{
+        add(Skill.SHOCK,"shock");add(Skill.FIRE,"flame");add(Skill.ICE,"frost");add(Skill.ARCANE,"arcane");
+    }
+    static DamageSource source(ServerPlayer p,Skill s){
+        var types=p.m_284548_().m_9598_().m_175515_(Registries.f_268580_);
+        return new DamageSource(types.m_246971_(TYPES.get(s)),p);
+    }
+}

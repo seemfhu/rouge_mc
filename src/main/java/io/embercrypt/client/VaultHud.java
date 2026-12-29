@@ -6,18 +6,19 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.world.entity.Entity;
 import static java.lang.Math.*;
+import static io.embercrypt.client.CollectionBook.*;
 
 /** All measurements are scaled GUI pixels. The overlay never grabs focus from a vanilla screen. */
 final class VaultHud {
     static final int INK=0xe60c131e, GOLD=0xffffc875, MINT=0xff78eddf, WHITE=0xfff2f6fa, DIM=0xffa9bbcd;
-    private static void box(GuiGraphics g,int x,int y,int w,int h,int color){
+    static void box(GuiGraphics g,int x,int y,int w,int h,int color){
         if(h>0&&w>0)g.m_280509_(x,y,x+w,y+h,color);
     }
-    private static void label(GuiGraphics g,int x,int y,String text,int color){
+    static void label(GuiGraphics g,int x,int y,String text,int color){
         g.m_280488_(Minecraft.m_91087_().f_91062_,text,x,y,color);
     }
-    private static int sx(int w,double nx){return (int)round((nx+1)*w/2);}
-    private static int sy(int h,double ny){return (int)round((ny+1)*h/2);}
+    static int sx(int w,double nx){return (int)round((nx+1)*w/2);}
+    static int sy(int h,double ny){return (int)round((ny+1)*h/2);}
     private static void gem(GuiGraphics g,int x,int y,int size,int c){
         for(int j=-size;j<=size;j++){
             int d=size-abs(j);
@@ -46,7 +47,7 @@ final class VaultHud {
     private static int card(int w){return max(70,min(117,(w-24)/3));}
     static int hover(int w,int h){
         if(w<1||h<1)return -1;
-        int a=card(w),left=(w-a*3)/2,y=h/2-37;
+        int a=card(w),left=(w-a*3)/2,y=h/2-56;
         int px=sx(w,VaultView.u),py=sy(h,VaultView.v);
         if(abs(px-w/2)<56&&py>=y+82&&py<y+101){
             int offer=VaultNet.frame()==null?0:VaultNet.frame().offer();
@@ -57,7 +58,7 @@ final class VaultHud {
         return -1;
     }
     private static void runeChoices(GuiGraphics g,int w,int h,VaultNet.Frame f){
-        int active=hover(w,h),a=card(w),left=(w-3*a)/2,y=h/2-37;
+        int active=hover(w,h),a=card(w),left=(w-3*a)/2,y=h/2-56;
         box(g,0,0,w,h,0xbf070c16);
         label(g,w/2-49,y-30,"技能强化  ·  三选一",GOLD);
         Rune preview=Rune.card(f.offer(),active);
@@ -72,8 +73,7 @@ final class VaultHud {
             box(g,x+1,y+1,b-2,73,hot?0xff24394c:0xff101b2a);
             box(g,x,y,b,2,hue);
             label(g,x+6,y+6,""+(i+1),hot?WHITE:DIM);
-            for(int row=0;row<7;row++)for(int col=0;col<7;col++)
-                if(((rune.icon>>>(8*(6-row)+6-col))&1)!=0)box(g,c-7+2*col,y+6+2*row,2,2,hue);
+            icon(g,16+rune.ordinal(),c-10,y+3,20);
             label(g,c-18,y+24,rune.title,hue);
             for(int j=0;j<3;j++)box(g,c-17+12*j,y+36,10,2,j<n?hue:j==n?WHITE:0xff40516b);
             label(g,x+6,y+44,rune.detail,DIM);
@@ -86,7 +86,7 @@ final class VaultHud {
     }
     private static void choices(GuiGraphics g,int w,int h,VaultNet.Frame f){
         if(Rune.draft(f.offer())){runeChoices(g,w,h,f);return;}
-        int active=hover(w,h),a=card(w),left=(w-3*a)/2,y=h/2-37;
+        int active=hover(w,h),a=card(w),left=(w-3*a)/2,y=h/2-56;
         box(g,0,0,w,h,0x9c080c14);
         boolean shop=f.offer()==VaultNet.SHOP,style=f.offer()==VaultNet.STYLE;
         label(g,w/2-48,y-21,style?"本局战法  ·  三选一":shop?"行商  ·  限购一件":"选择一件秘宝",GOLD);
@@ -108,7 +108,7 @@ final class VaultHud {
                     if(cell=='#')box(g,c-7+2*(j%7),y+7+2*(j/7),2,2,hue);
                     j++;
                 }
-            }else{gem(g,c,y+14,7,hue);gem(g,c,y+14,4,INK);gem(g,c,y+14,2,WHITE);}
+            }else{icon(g,shop?new int[]{30,0,27}[i]:r.ordinal(),c-11,y+3,22);}
             label(g,c-(style?8:16),y+27,style?d.title:shop?goods[i]:r.name,hue);
             label(g,x+5,y+44,style?d.detail:shop?benefits[i]:r.detail,WHITE);label(g,x+5,y+58,style?d.extra:shop?VaultNet.PRICES[i]+" 金币":r.extra,DIM);
         }
@@ -154,7 +154,7 @@ final class VaultHud {
         int px=mx(x,a,d),py=my(y,a,d);
         gem(g,px,py,4,INK);gem(g,px,py,2,WHITE);
     }
-    private static int buttonY(int h){return max(52,h-87);}
+    private static int buttonY(int h){return max(64,h-103);}
     static boolean nextHit(int w,int h,VaultNet.Frame f){
         if(VaultView.sheet||w<=0||h<=0||Crossing.next(f)<0)return false;
         int x=sx(w,VaultView.u),y=sy(h,VaultView.v);
@@ -172,7 +172,7 @@ final class VaultHud {
                 int x=cx+63*side-59;
                 boolean over=hot&&((side<0)==(VaultView.u<0));
                 box(g,x,y-9,118,33,over?WHITE:room.color);
-                box(g,x+1,y-8,116,31,over?0xff364254:0xf4111c2a);
+                box(g,x+1,y-8,116,31,over?0xff364254:0xff111c2a);
                 box(g,x+2,y-7,2,29,room.color);
                 label(g,x+9,y-3,(side<0?"N":"M")+"  进入下一间 · "+room.title,room.color);
                 label(g,x+9,y+10,room.info,WHITE);
@@ -199,21 +199,27 @@ final class VaultHud {
         }
     }
     private static String cd(int ticks){return ticks<=0?"就绪":((ticks+19)/20)+"s";}
-    private static String weaponHint(CombatStats s){
-        if(s.emptyBow())return "箭已用尽  ·  请切换武器";
-        if(s.weapon()==Weapon.OTHER)return "装备剑、斧或弓以自动攻击";
-        if(s.weapon()==Weapon.SPELL)return "法术通过技能栏施放";
-        if(!s.weapon().enabled())return s.weapon().title+"  ·  尚未接入";
-        return s.focused()?"手选目标  ·  移开恢复自动":"已锁定  ·  悬停切换目标";
-    }
-    private static void combatBar(GuiGraphics g,CombatStats s){
-        box(g,6,48,132,17,INK);
-        int hue=s.emptyBow()||!s.weapon().enabled()?0xffff917a:s.style()==Doctrine.NONE?GOLD:s.style().color;
-        String ammo=s.weapon()==Weapon.BOW?" ×"+(s.ammo()<0?"∞":s.ammo()):"";
-        String title=s.weapon().title+ammo+"   "+(s.style()==Doctrine.NONE?"":s.style().title);
-        label(g,12,51,title,hue);label(g,94,51,"Tab 属性",DIM);
-        int width=s.interval()==0||s.emptyBow()?0:max(0,124-124*s.recovery()/s.interval());
-        box(g,10,62,124,2,0xff35465d);box(g,10,62,width,2,hue);
+    private static void overview(GuiGraphics g,int w,int h,VaultNet.Frame f){
+        var s=f.stats();
+        frame(g,6,5,128,34,0xf7101927,0xff516074);
+        icon(g,27,9,7,15);
+        label(g,26,10,"I 图鉴",GOLD);
+        label(g,68,10,"第 "+(1+f.room()/3)+" 层",WHITE);
+        icon(g,22,99,7,13);label(g,113,10,""+f.coins(),GOLD);
+        icon(g,0,10,22,13);
+        String name=s.emptyBow()?"缺箭":s.weapon().title;
+        label(g,26,24,name,s.emptyBow()?0xffff817b:WHITE);
+        box(g,11,35,48,1,0xff41506a);
+        if(s.interval()>0)box(g,11,35,max(0,48-48*s.recovery()/s.interval()),1,MINT);
+        boolean on=f.hunt()>=0;
+        frame(g,65,21,67,16,on?0xff17403c:0xff232d40,on?MINT:0xff566178);
+        icon(g,28,67,22,14);label(g,83,25,on?"B 追击中":"B 自动战斗",on?MINT:WHITE);
+        if(!VaultView.sheet)rail(g,w,h,f);
+        if(VaultView.sheet){
+            box(g,6,42,132,24,INK);
+            label(g,12,45,Arena.title(f.room()),GOLD);
+            label(g,12,56,"击杀 "+f.kills()+"   药水 "+f.potions()+"   I 图鉴",DIM);
+        }
     }
     private static void attributes(GuiGraphics g,VaultNet.Frame f){
         var s=f.stats();
@@ -240,7 +246,7 @@ final class VaultHud {
     }
     static boolean skillHit(int w,int h){
         int px=sx(w,VaultView.u),py=sy(h,VaultView.v);
-        return px>=w-134&&px<w-6&&py>=6&&py<46;
+        return px>=w-120&&px<w-6&&py>=5&&py<39;
     }
     static int spellHit(int w,int h){
         int dx=sx(w,VaultView.u)-w/2,dy=sy(h,VaultView.v)-(h/2-85+29);
@@ -262,7 +268,7 @@ final class VaultHud {
             box(g,x+8,ty,224,21,!on?0xff141e2b:hot==id?0xff334a60:current?0xff243b4b:0xff192a39);
             box(g,x+8,ty,2,21,tint);
             label(g,x+15,ty+7,""+(id+1),tint);
-            gem(g,x+32,ty+10,5,tint);gem(g,x+32,ty+10,2,INK);
+            icon(g,spell(s),x+24,ty+2,16);
             label(g,x+44,ty+7,s.title,tint);
             String detail=switch(s){
                 case SHOCK -> "近身范围 · 免法力";
@@ -278,33 +284,31 @@ final class VaultHud {
                 "/ember status 查看接入状态  ·  右键关闭",DIM);
     }
     private static void skillPanel(GuiGraphics g,int w,VaultNet.Frame f){
-        int x=w-134;var slot=f.skills();Skill s=slot.skill();
+        int x=w-120;var slot=f.skills();Skill s=slot.skill();
         int hue=s.color;
-        box(g,x,6,128,59,INK);box(g,w-8,6,2,59,hue);
-        gem(g,x+9,14,4,hue);gem(g,x+9,14,2,INK);
-        label(g,x+17,10,"右键  "+s.title+" "+slot.rank()+"级",hue);
-        String state=slot.busy()?"施法中":slot.cooldown()>0?cd(slot.cooldown()):slot.low()?"缺蓝":"就绪";
-        label(g,x+97,10,state,slot.low()?0xffff8a78:slot.cooldown()>0?DIM:MINT);
-        label(g,x+7,22,s==Skill.SHOCK?"震击  "+CombatStats.decimal(f.stats().shockPower())+"  ·  "+cd(f.shock()):
-            "法力 "+slot.mana()+"   消耗 "+slot.cost(),WHITE);
-        label(g,x+7,34,slot.expanded()?"O 选法术":slot.status()==Skill.Status.OFF?"O 轻量":"O 检测",
-                slot.expanded()?GOLD:slot.status()==Skill.Status.OFF?DIM:0xffff9975);
-        label(g,x+60,34,s==Skill.HEAL?"仅手动":slot.automatic()?"G  自动开":"G  自动关",slot.automatic()?MINT:DIM);
-        box(g,x+6,46,115,1,0xff414d63);
-        label(g,x+7,51,VaultKeys.DASH_NAME+" 闪避 "+cd(f.dash()),f.dash()>0?DIM:WHITE);
-        label(g,x+72,51,"H 药水 "+f.potions(),0xffff9cb5);
+        frame(g,x,5,114,34,0xf7101927,0xff516074);
+        icon(g,spell(s),x+3,9,24);
+        label(g,x+29,10,s.title,hue);
+        label(g,x+77,10,slot.busy()?"施法中":slot.cooldown()>0?cd(slot.cooldown()):slot.low()?"缺蓝":"O 选术",slot.low()?0xffff8581:DIM);
+        boolean auto=slot.automatic()||f.hunt()>=0;
+        label(g,x+29,24,s==Skill.HEAL?"手动":f.hunt()>=0?"随战施法":auto?"G 自动开":"G 手动",auto?MINT:DIM);
+        icon(g,30,x+75,21,14);label(g,x+90,24,""+f.potions(),WHITE);
         if(!VaultView.sheet){
-            if(f.phase()==1&&Rune.RESONANCE.rank(f.runes())>0){
+            if(f.phase()==1&&Rune.RESONANCE.rank(f.runes())>0&&f.meter()>0){
                 int meter=f.meter(),id=meter/100-1,stacks=meter/10%10;
-                box(g,x,68,128,19,INK);
                 if(id>=0&&id<Skill.values().length){
                     var element=Skill.values()[id];
-                    label(g,x+6,72,"共鸣  "+element.title+" ×"+stacks+"   "+meter%10+"s",element.color);
-                    box(g,x+5,84,118*(meter%10)/8,1,element.color);
-                }else label(g,x+6,72,"共鸣  异系 2 次  同系 3 次",DIM);
+                    frame(g,x,42,114,17,INK,0xff45576d);
+                    label(g,x+5,46,"共鸣 "+element.title+" ×"+stacks+"   "+meter%10+"s",element.color);
+                    box(g,x+4,56,106*(meter%10)/8,1,element.color);
+                }
             }
             return;
         }
+        x=w-134;
+        box(g,x,42,128,24,INK);
+        label(g,x+6,45,s==Skill.SHOCK?"震击 "+CombatStats.decimal(f.stats().shockPower()):"法力 "+slot.mana()+"   消耗 "+slot.cost(),WHITE);
+        label(g,x+6,56,VaultKeys.DASH_NAME+" 闪避 "+cd(f.dash())+"   H 药水",DIM);
         int y=71;
         box(g,x,y,128,30+13*Integer.bitCount(slot.mask()),INK);
         label(g,x+7,y+5,slot.expanded()?"Z 轮换 · "+slot.status().title:slot.status().title,GOLD);
@@ -329,35 +333,20 @@ final class VaultHud {
     static void render(GuiGraphics g,VaultNet.Frame f){
         int w=g.m_280182_(),h=g.m_280206_();
         if(f!=null&&f.room()>=0&&f.room()<Arena.COUNT){
-            box(g,6,6,132,40,INK);box(g,6,6,2,40,GOLD);
-            label(g,13,11,Arena.title(f.room()),GOLD);
-            label(g,13,23,"金币 "+f.coins()+"   药水 "+f.potions()+"   击杀 "+f.kills(),WHITE);
-            String objective=switch(f.phase()){
-                case 0 -> Crossing.fork(f)?"踏入门厅后锁定路线":"走入大厅";
-                case 1 -> f.skills().skill().missile()&&(!f.stats().weapon().enabled()||f.stats().emptyBow())?
-                    (f.target()==0?"法术索敌  ·  14 格":"法术已锁定  ·  右键施放"):f.target()==0&&f.stats().weapon().enabled()&&!f.stats().emptyBow()?
-                    "靠近守卫，自动锁定":weaponHint(f.stats());
-                case 2 -> f.room()%3==0?"选择下一间，或手动探索":"已完成  ·  可以继续前进";
-                case 3 -> "沿升起的石桥向前";
-                default -> "已通关  /ember leave";
-            };
-            label(g,13,35,VaultView.walking()?"自动前进  ·  点击地面接管":objective,MINT);
-            combatBar(g,f.stats());
-            int row=70;
-            if(!VaultView.sheet&&f.smith()+f.magic()>0){
-                box(g,6,row-2,81,12,INK);
-                label(g,10,row,"锻造 +"+f.smith()+"  雷印 "+f.magic(),GOLD);row+=13;
-            }
-            for(var r:Relics.values())if(!VaultView.sheet&&r.owned(f.relics())&&row<h-40){
-                box(g,6,row-2,52,12,INK);gem(g,12,row+2,3,r.color);
-                label(g,19,row,r.name,r.color);row+=13;
-            }
-            skillPanel(g,w,f);
-            if(!VaultView.sheet&&!VaultView.spellMenu&&h>=178)map(g,w,f);
             if(f.offer()!=0)choices(g,w,h,f);
+            else if(VaultView.book)CollectionBook.render(g,w,h,f);
             else if(VaultView.spellMenu)spellPicker(g,w,h,f.skills());
-            else if(VaultView.sheet)attributes(g,f);
-            else nextButton(g,w,h,f);
+            else{
+                overview(g,w,h,f);skillPanel(g,w,f);
+                if(VaultView.sheet)attributes(g,f);
+                else{
+                    if(h>=220&&(!Crossing.fork(f)||w>=460||h>=268))map(g,w,f);
+                    if(f.phase()==4){
+                        box(g,w/2-79,buttonY(h),158,23,0xff14202c);
+                        label(g,w/2-69,buttonY(h)+7,"通关  ·  /ember again 重开",GOLD);
+                    }else nextButton(g,w,h,f);
+                }
+            }
         }
         // The hollow movable pointer is the only aiming glyph. No reticle at screen centre.
         int x=sx(w,VaultView.u),y=sy(h,VaultView.v);

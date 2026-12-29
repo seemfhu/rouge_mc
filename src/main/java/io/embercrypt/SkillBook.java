@@ -63,8 +63,8 @@ final class SkillBook {
                 list.append(" §7").append(s.title).append("(").append(reason==null?"不可用":reason).append(")");
             }
         }
-        EmberCrypt.say(p,"0.6.2  ·  "+status().title+"  "+(Integer.bitCount(mask)-1)+"/4  ·  "+
-            (Criticals.present(p)?"神化暴击":"地牢暴击"));
+        EmberCrypt.say(p,"0.7.0  ·  "+status().title+"  "+(Integer.bitCount(mask)-1)+"/4  ·  "+
+            (Criticals.present(p)?"神化暴击":"地牢暴击")+"  ·  "+NumberRules.ensure());
         if(Provider.INSTALLED)EmberCrypt.say(p,list.toString());
         if(status()==Skill.Status.ERROR||errors!=0||status()==Skill.Status.BASIC)
             EmberCrypt.say(p,"请查看 logs/latest.log 中的 EmberCrypt 警告。");
@@ -74,7 +74,7 @@ final class SkillBook {
         scan(now);
         if((mask&kit.skill.bit())==0){
             kit.skill=Skill.SHOCK;kit.automatic=false;kit.save();
-            EmberCrypt.say(p,"原技能不可用，已恢复手动震击。输入 /ember status 查原因。");
+            EmberCrypt.tip(p,"原技能不可用，已恢复手动震击。输入 /ember status 查原因。");
         }
     }
     void select(ServerPlayer p,Kit kit,int argument){
@@ -84,11 +84,11 @@ final class SkillBook {
         if((argument>>>8)!=kit.skill.ordinal())return;
         Skill choice=Skill.read(id);
         if((mask&choice.bit())==0){
-            EmberCrypt.say(p,"该法术暂不可用。输入 /ember status 查看接入状态。");return;
+            EmberCrypt.tip(p,"该法术暂不可用。输入 /ember status 查看接入状态。");return;
         }
         if(kit.skill!=choice)kit.automatic=false;
         kit.skill=choice;kit.save();
-        EmberCrypt.say(p,"§b"+choice.title+(kit.automatic?"  §a自动施放":"  §f右键或 K 施放"));
+        EmberCrypt.tip(p,"§b"+choice.title+(kit.automatic||kit.hunt&&choice!=Skill.HEAL?"  §a自动施放":"  §f右键或 K 施放"));
     }
     private int rank(Journey run,Kit kit){return 1+run.id()/3+kit.rankBonus();}
     private Skill.Panel read(ServerPlayer p,Journey run,Kit kit,long now){
@@ -109,20 +109,24 @@ final class SkillBook {
     void change(ServerPlayer p,Kit kit,boolean toggle){
         available(p,kit,p.m_284548_().m_46467_());
         if(toggle){
-            if(kit.skill==Skill.HEAL){EmberCrypt.say(p,"治疗仅手动施放，避免误用法力。");return;}
+            if(kit.skill==Skill.HEAL){EmberCrypt.tip(p,"治疗仅手动施放，避免误用法力。");return;}
             kit.automatic=!kit.automatic;
         }else{
-            if(mask==1){report(p);return;}
+            if(mask==1){EmberCrypt.tip(p,"仅震击可用，按 O 查看法术。");return;}
             kit.skill=kit.skill.next(mask);kit.automatic=false;
         }
         kit.save();
-        EmberCrypt.say(p,"§b"+kit.skill.title+(kit.automatic?"  §a自动施放":"  §f手动施放"));
+        if(kit.hunt&&kit.skill!=Skill.HEAL){
+            EmberCrypt.tip(p,"追击中自动施法，停止追击后"+(kit.automatic?"继续自动施法":"恢复手动施法"));
+            return;
+        }
+        EmberCrypt.tip(p,"§b"+kit.skill.title+(kit.automatic?"  §a自动施放":"  §f手动施放"));
     }
     Skill.Panel tick(ServerPlayer p,Journey run,Kit kit,Combat combat){
         long now=p.m_284548_().m_46467_();
         effects.tick(p,run,kit,school);
         var panel=read(p,run,kit,now);
-        if(panel.automatic()&&now>=attemptAt&&run.phase()==Journey.Phase.COMBAT&&panel.skill()!=Skill.HEAL){
+        if((panel.automatic()||kit.hunt)&&now>=attemptAt&&run.phase()==Journey.Phase.COMBAT&&panel.skill()!=Skill.HEAL){
             attemptAt=now+4;
             if(cast(p,run,kit,combat,panel,true,now))return read(p,run,kit,now);
         }
@@ -140,21 +144,21 @@ final class SkillBook {
         }else if(run.phase()!=Journey.Phase.COMBAT)return false;
         if(kit.skill==Skill.SHOCK)return shock(p,run,kit);
         if(panel.low()&&!p.m_7500_()){
-            if(!auto)EmberCrypt.say(p,"法力不足");
+            if(!auto)EmberCrypt.tip(p,"法力不足");
             return false;
         }
         Mob target=null;
         if(kit.skill.missile()){
             target=combat.spellTarget(p,run);
             if(target==null){
-                if(!auto)EmberCrypt.say(p,"14 格内没有可见的本房守卫。");
+                if(!auto)EmberCrypt.tip(p,"14 格内没有可见的本房守卫。");
                 return false;
             }
         }
         try{
             if(!school.start(p,kit.skill,rank(run,kit),target,run)){
                 attemptAt=now+20;
-                if(!auto)EmberCrypt.say(p,"铁魔法未开始施放，请检查法力与施法条件。");
+                if(!auto)EmberCrypt.tip(p,"铁魔法未开始施放，请检查法力与施法条件。");
                 return false;
             }
         }catch(LinkageError|RuntimeException ex){
@@ -167,7 +171,7 @@ final class SkillBook {
         var targets=Raid.guards(p,run.id(),k.radius());
         if(targets.isEmpty())return false;
         k.shock=k.shockTime();k.save();
-        var source=p.m_269291_().m_269075_(p);
+        var source=Elements.source(p,Skill.SHOCK);
         for(int i=0;i<32;i++){
             double a=2*PI*i/32;
             p.m_284548_().m_8767_(ParticleTypes.f_175830_,p.m_20185_()+k.radius()*sin(a),p.m_20186_()+.4,

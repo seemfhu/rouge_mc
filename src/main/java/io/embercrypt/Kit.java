@@ -10,7 +10,7 @@ final class Kit {
     int services,smith,magic,runes,runeRooms;
     Doctrine style=Doctrine.NONE;
     Skill skill=Skill.SHOCK;
-    boolean automatic;
+    boolean automatic,hunt; // hunt only lasts until the player leaves
     private final CompoundTag data;
     Kit(CompoundTag data){
         this.data=data;
@@ -53,7 +53,7 @@ final class Kit {
         springs|=1<<id;potions++;save();return true;
     }
     boolean kill(RandomGenerator rng){
-        gold+=2+rng.nextInt(2)+(has(LUCK)?2:0);kills++;if(has(STEP))dash=0;save();
+        gold+=2+rng.nextInt(2)+(has(LUCK)?2:0)+RelicSet.GOLD.level(relics);kills++;if(has(STEP))dash=0;save();
         return has(PACT)&&kills%3==0;
     }
     boolean service(int room,Branch branch,RandomGenerator rng){
@@ -129,6 +129,6 @@ final class Kit {
         save();
     }
     double radius(){return has(THUNDER)?6:4;}
-    int shockTime(){return Math.max(30,(has(CORE)?70:100)-magic*15);}
-    int dashTime(){return has(VOID)?24:36;}
+    int shockTime(){return Math.max(30,(has(CORE)?70:100)-magic*15-10*RelicSet.STORM.level(relics));}
+    int dashTime(){return (has(VOID)?24:36)-6*RelicSet.WIND.level(relics);}
 }

@@ -110,7 +110,7 @@ final class Scenery {
             List<Cell> parts=new ArrayList<>();
             for(int k:new int[]{-1,0})parts.add(new Cell(c.x(),Y+k,c.z(),stack.remove(k)));
             stack.forEach((h,b)->parts.add(new Cell(c.x(),Y+h,c.z(),b)));
-            result.add(new Column(c.launch(),c.x(),c.z(),List.copyOf(parts)));
+            result.add(new Column(c.x(),c.z(),List.copyOf(parts)));
         }
         return List.copyOf(result);
     }
