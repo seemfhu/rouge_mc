@@ -23,8 +23,12 @@ public class ExpansionTest {
         for(int i=0;i<COUNT;i++){
             ArrayList<Column> joins=new ArrayList<>(room(i));
             if(i<COUNT-1)joins.addAll(bridge(i));
-            for(Column c:joins)if(c.blocks().stream().noneMatch(b->b.y()==Y+1&&!b.block().equals("purple_stained_glass")))
-                ground.add(new Tile(c.x(),c.z()));
+            for(Column c:joins){
+                int dx=abs(c.x()),z=c.z()-center(i);
+                boolean exit=i%3==0&&(z==arch(0)&&dx<=1||dx==9&&abs(z-arch(1))<=1)
+                        ||i%3==1&&z==arch(0)&&abs(dx-ISLE)<=1;
+                if(exit||!NavigationTest.blocked(c))ground.add(new Tile(c.x(),c.z()));
+            }
         }
         int n=ground.size();
         var q=new ArrayDeque<Tile>();for(int i=0;i<COUNT;i+=3)q.add(new Tile(0,center(i)));
@@ -35,7 +39,7 @@ public class ExpansionTest {
             }
         }
         check(ground.isEmpty(),"Isolated walkable tiles: "+ground.stream().limit(16).toList());
-        System.out.println("Pass: all "+n+" unsealed walkable tiles connected, across five independent tiers.");
+        System.out.println("Pass: all "+n+" unsealed walkable tiles connected, across "+TIERS+" independent tiers.");
     }
     static void transfer(){
         var bag=new Inventory();
@@ -51,13 +55,22 @@ public class ExpansionTest {
         check(Treasure.transfer(box,bag).isEmpty()&&bag.items[4].count==6,"No double collect");
         var d=new RaidTest.Data();
         Kit k=new Kit(d);
-        for(int i=0;i<14;i++){
+        for(int i=0;i<COUNT;i++){
             if(i%3==2)continue;
             check(k.vault(i)&&k.spring(i),"New rewards");
             k=new Kit(d);
             check(!k.vault(i)&&!k.spring(i),"Rewards reloaded without duplication");
         }
-        check(k.gold==120&&k.potions==12,"Totals");
+        int bridges=2*TIERS;
+        check(k.gold==12*bridges&&k.potions==2+bridges,"Totals");
+        check(!k.spring(COUNT-1)&&!k.vault(COUNT-1),"No side rewards beyond the end");
+        int prior=k.gold;
+        for(int room=0;room<COUNT;room++){
+            check(k.chest(room),"Fresh main chest in room "+room);
+            k=new Kit(d);
+            check(!k.chest(room),"Duplicate chest in room "+room);
+        }
+        check(k.gold==prior+7*COUNT&&k.potions==2+bridges+COUNT,"Main chest totals");
         var buf=new FriendlyByteBuf(){
             ArrayDeque<Integer> ints=new ArrayDeque<>();
             ArrayDeque<ItemStack> items=new ArrayDeque<>();
@@ -68,7 +81,7 @@ public class ExpansionTest {
         };
         var burst=new VaultNet.Burst(-3,97,-523,partial);
         burst.encode(buf);check(VaultNet.Burst.read(buf).equals(burst),"Burst data");
-        System.out.println("Pass (test doubles): full bag, partial transfer, retry, 20 stored side rewards, burst payload.");
+        System.out.println("Pass (test doubles): full bag, partial transfer, retry, "+(bridges*2)+" stored side rewards and "+COUNT+" main chests, burst payload.");
     }
     static class Walkway extends ClientTest.Terrain {
         int limit=7,spawned;

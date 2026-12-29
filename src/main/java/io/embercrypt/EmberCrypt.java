@@ -86,7 +86,7 @@ public final class EmberCrypt {
         if(old.phase()!=Journey.Phase.COMPLETE||level.m_6907_().size()!=1||p.f_36096_!=p.f_36095_){
             say(p,"通关后，独自在地牢内并关闭物品栏才能开始下一局。");return 0;
         }
-        int origin=old.origin-512;
+        int origin=old.origin-1024;
         if(origin< -29000000){say(p,"路线已到达世界边界。");return 0;}
         // A separate stretch of void preserves every previous chest and platform.
         var port=new VaultWorld(level,origin);

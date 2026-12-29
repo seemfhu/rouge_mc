@@ -8,6 +8,9 @@ import io.redspace.ironsspellbooks.entity.spells.AbstractMagicProjectile;
 import io.redspace.ironsspellbooks.entity.spells.firebolt.FireboltProjectile;
 import io.redspace.ironsspellbooks.entity.spells.icicle.IcicleProjectile;
 import io.redspace.ironsspellbooks.entity.spells.magic_missile.MagicMissileProjectile;
+import io.redspace.ironsspellbooks.entity.spells.blood_slash.BloodSlashProjectile;
+import io.redspace.ironsspellbooks.entity.spells.guiding_bolt.GuidingBoltProjectile;
+import io.redspace.ironsspellbooks.entity.spells.ball_lightning.BallLightning;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.event.entity.EntityJoinLevelEvent;
 import net.minecraftforge.event.entity.living.LivingAttackEvent;
@@ -56,6 +59,9 @@ public final class IronSchoolHooks {
             case FIRE -> q instanceof FireboltProjectile;
             case ICE -> q instanceof IcicleProjectile;
             case ARCANE -> q instanceof MagicMissileProjectile;
+            case BLOOD -> q instanceof BloodSlashProjectile;
+            case HOLY -> q instanceof GuidingBoltProjectile;
+            case LIGHTNING -> q instanceof BallLightning;
             default -> false;
         };
     }
@@ -79,7 +85,7 @@ public final class IronSchoolHooks {
         if(!Raid.valid(p)||mob.m_9236_()!=p.m_284548_()||!mob.m_19880_().contains("ec_guard_"+f.room))return false;
         var run=EmberCrypt.session(p.m_284548_());
         long age=p.m_284548_().m_46467_()-f.time;
-        return age>=0&&age<=60&&run.id()==f.room&&run.origin==f.origin&&run.phase()==Journey.Phase.COMBAT;
+        return age>=0&&age<=(f.skill==Skill.LIGHTNING?100:60)&&run.id()==f.room&&run.origin==f.origin&&run.phase()==Journey.Phase.COMBAT;
     }
     @SubscribeEvent public void protect(LivingAttackEvent event){
         if(!(event.getSource().m_7640_() instanceof AbstractMagicProjectile q)
@@ -104,6 +110,9 @@ public final class IronSchoolHooks {
             case FIRE -> new FireboltProjectile(world,p);
             case ICE -> new IcicleProjectile(world,p);
             case ARCANE -> new MagicMissileProjectile(world,p);
+            case BLOOD -> new BloodSlashProjectile(world,p);
+            case HOLY -> new GuidingBoltProjectile(world,p);
+            case LIGHTNING -> new BallLightning(world,p);
             default -> null;
         };
         if(q==null)return;

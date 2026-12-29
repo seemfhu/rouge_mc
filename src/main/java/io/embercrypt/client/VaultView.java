@@ -40,7 +40,7 @@ public final class VaultView {
     private static Point rejected,lastGoal;
     private static boolean held;
     private static int holdTicks;
-    static boolean sheet,spellMenu,book;
+    static boolean sheet,spellMenu,book,secondSlot;
     private static boolean pursuing,manual;
     private static int chaseTicks,lastPrey=-1;
     private static void manualControl(){
@@ -73,8 +73,8 @@ public final class VaultView {
             goal=new Point(foe.m_20185_(),foe.m_20189_());
             var stats=f.stats();
             boolean weapon=stats.weapon().enabled()&&!stats.emptyBow();
-            double range=weapon?stats.radius():f.skills().skill().missile()&&!f.skills().low()?Skill.RANGE:
-                    f.skills().skill()==Skill.SHOCK?4:0;
+            double range=weapon?stats.radius():f.skills().canAim()&&!f.skills().low()?Skill.RANGE:
+                    f.skills().skill()==Skill.SHOCK||f.skills().reserve()==Skill.SHOCK?4:0;
             if(range<=0||at.distance(goal)<Math.max(1.4,range-.5)&&mc.f_91074_.m_142582_(foe)){
                 if(pursuing)stop();return;
             }
@@ -99,9 +99,9 @@ public final class VaultView {
     private static int hoverTarget(){
         var f=VaultNet.frame();
         if(camera==null||f==null||f.phase()!=Journey.Phase.COMBAT.ordinal()||f.offer()!=0
-           ||(!f.stats().weapon().enabled()||f.stats().emptyBow())&&!f.skills().skill().missile())return 0;
+           ||(!f.stats().weapon().enabled()||f.stats().emptyBow())&&!f.skills().canAim())return 0;
         var mc=Minecraft.m_91087_();var p=mc.f_91074_;
-        double x=p.m_20185_(),y=p.m_20186_(),z=p.m_20189_(),r=max(f.stats().emptyBow()?0:f.stats().radius(),f.skills().skill().missile()?Skill.RANGE:0);
+        double x=p.m_20185_(),y=p.m_20186_(),z=p.m_20189_(),r=max(f.stats().emptyBow()?0:f.stats().radius(),f.skills().canAim()?Skill.RANGE:0);
         double best=Double.POSITIVE_INFINITY;int id=0;
         var zone=new AABB(x-r,y-3,z-r,x+r,y+4,z+r);
         for(var m:mc.f_91073_.m_45976_(Mob.class,zone)){
@@ -199,7 +199,7 @@ public final class VaultView {
             if(!book&&!introduced&&ready()&&state.skills().expanded()&&!walking()
                     &&(state.phase()==0||state.phase()==2)){
                 introduced=true;
-                if(state.skills().skill()==Skill.SHOCK&&!state.skills().automatic())spellMenu=true;
+                if(!state.skills().automatic()&&state.hunt()<0)openSpells();
             }
         }
         boolean can=ready()&&!choosing();
@@ -220,7 +220,7 @@ public final class VaultView {
     }
     private static Surface terrain(Tile t){
         var level=Minecraft.m_91087_().f_91073_;
-        if(level==null||abs(t.x())>Arena.WIDTH||t.z()>12||t.z()< -29000500)return VOID;
+        if(level==null||abs(t.x())>Arena.WIDTH||t.z()>12||t.z()< -29000000-Arena.COUNT*Arena.GAP)return VOID;
         if(level.m_8055_(new BlockPos(t.x(),ground()-1,t.z())).m_60795_())return VOID;
         var feet=level.m_8055_(new BlockPos(t.x(),ground(),t.z()));
         if(!feet.m_60795_()&&!feet.m_60713_(BuiltInRegistries.f_256975_.m_7745_(CARPET)))return BLOCKED;
@@ -273,13 +273,14 @@ public final class VaultView {
         return VaultNet.frame()!=null&&VaultNet.frame().offer()!=0;
     }
     private static void openSpells(){
-        stop();sheet=book=false;introduced=true;spellMenu=true;
+        stop();sheet=book=secondSlot=false;introduced=true;spellMenu=true;
     }
     private static void selectSpell(int id){
         var frame=VaultNet.frame();
         if(frame==null||frame.offer()!=0||id<0||id>=Skill.values().length){spellMenu=false;return;}
         if(!frame.skills().allows(Skill.values()[id]))return;
-        VaultNet.act(VaultNet.SELECT,(frame.skills().skill().ordinal()<<8)|id);
+        if(secondSlot&&id==Skill.HEAL.ordinal())return;
+        VaultNet.act(secondSlot?VaultNet.RESERVE:VaultNet.SELECT,(frame.skills().skill().ordinal()<<8)|id);
         spellMenu=false;
     }
     private static void skill(int action){
@@ -308,6 +309,7 @@ public final class VaultView {
             book=e.getButton()==0&&CollectionBook.click(width,height);
         }else if(spellMenu){
             if(e.getButton()==1)spellMenu=false;
+            else if(VaultHud.secondHit(width,height))secondSlot=!secondSlot;
             else selectSpell(VaultHud.spellHit(width,height));
         }else if(e.getButton()==0&&VaultNet.frame()!=null&&CollectionBook.huntHit(width,height)){
             toggleHunt();
@@ -372,12 +374,13 @@ public final class VaultView {
             return;
         }
         if(book){
-            if(key>=49&&key<=51)CollectionBook.page(key-49);
+            if(key>=49&&key<=52)CollectionBook.page(key-49);
             return;
         }
         if(key==66&&!spellMenu){toggleHunt();return;}
         if(spellMenu){
-            if(key>=49&&key<=53)selectSpell(key-49);
+            if(key>=49&&key<=56&&VaultNet.frame()!=null)
+                selectSpell(Skill.at(key-49,VaultNet.frame().skills().mask()).ordinal());
             if(key==90){spellMenu=false;skill(VaultNet.CYCLE);}
             return;
         }

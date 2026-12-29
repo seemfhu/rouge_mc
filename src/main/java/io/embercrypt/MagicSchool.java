@@ -6,6 +6,7 @@ import net.minecraft.world.entity.Mob;
 /** Optional providers must leave damage, mana, cooldown and vetoes to the spell owner. */
 interface MagicSchool {
     record Info(int rank,int mana,int cost,int remaining,boolean casting){}
+    default boolean tremor(ServerPlayer p,double radius){return false;}
     default boolean projectiles(){return true;}
     /** null means usable. */
     String unavailable(Skill skill);

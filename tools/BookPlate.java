@@ -34,9 +34,12 @@ public class BookPlate extends GuiGraphics {
         int mask=Relics.EDGE.bit()|Relics.EMBER.bit()|Relics.LUCK.bit()|Relics.FOCUS.bit()|Relics.HEART.bit()|Relics.THUNDER.bit();
         var stats=new CombatStats(Weapon.SWORD,Doctrine.HAWK,900,325,12,40,200,0,0,0,1700,false,false);
         var slot=new Skill.Panel(Skill.FIRE,31,4,76,18,0,true,false);
-        var f=new VaultNet.Frame(9,2,51,3,mask,0,0,0,0,0,0,30,0,0,0,0,2,1,stats,slot,0x159,0);
+        var f=new VaultNet.Frame(9,2,51,3,mask,0,0,0,0,0,0,30,0,0,0,0,2,1,stats,slot,0x159,0,-1,0x51);
         VaultView.u=VaultView.v=-1;
-        for(int i=0;i<3;i++){
+        var screen=new BookPlate();
+        VaultHud.spellPicker(screen,W,H,new Skill.Panel(Skill.FIRE,Skill.ALL,4,76,18,0,true,false,Skill.Status.READY,Skill.ICE));
+        ImageIO.write(screen.surface,"png",new File(args[0]+4+".png"));
+        for(int i=0;i<4;i++){
             var draw=new BookPlate();
             CollectionBook.page(i);
             CollectionBook.render(draw,W,H,f);

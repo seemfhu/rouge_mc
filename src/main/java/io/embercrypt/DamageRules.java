@@ -102,6 +102,8 @@ public final class DamageRules {
         var p=(ServerPlayer)s.m_7639_();
         float heal=hit.heal(e.getAmount(),m.m_21223_());
         if(heal>0&&p.m_21223_()<p.m_21233_())p.m_5634_(heal);
+        var raid=Raid.of(p);
+        if(raid.kit.has(Sigil.HUNTER))raid.skills.effects.strike(p,EmberCrypt.session(p.m_284548_()),(Mob)m,raid.kit.shockPower()*.6f);
         if(hit.critical)p.m_284548_().m_8767_(ParticleTypes.f_123797_,m.m_20185_(),m.m_20188_(),m.m_20189_(),13,.28,.26,.28,.09);
         if(s.m_7640_() instanceof Arrow arrow)FLIGHTS.remove(arrow);
     }

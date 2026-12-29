@@ -33,7 +33,10 @@ public enum Rune {
     }
 
     private static final int TAG=0x20000000, AGAIN=0x10000;
-    public static boolean draft(int offer){return (offer&0xffff0000)==TAG||(offer&0xffff0000)==(TAG|AGAIN);}
+    // The old four-bit room field overlaps the reroll flag above room 15.
+    private static final int HIGH=0x20000;
+    public static boolean draft(int offer){return (offer&0xfffc0000)==TAG;}
+    static int room(int offer){return ((offer>>>12)&15)|((offer&HIGH)!=0?16:0);}
     public static boolean refreshed(int offer){return (offer&AGAIN)!=0;}
     public static Rune card(int offer,int slot){
         if(!draft(offer)||slot<0||slot>=3)return null;
@@ -44,7 +47,7 @@ public enum Rune {
         var pool=new ArrayList<Rune>();
         for(var rune:values())if(rune.rank(ranks)<3)pool.add(rune);
         if(pool.size()<3)return 0;
-        int result=TAG|(room<<12)|(previous==0?0:AGAIN);
+        int result=TAG|((room&15)<<12)|(room>=16?HIGH:0)|(previous==0?0:AGAIN);
         // Prefer unseen cards on a reroll. The opening draft always offers a change of play.
         for(int i=0;i<3;i++){
             var candidates=new ArrayList<Rune>();

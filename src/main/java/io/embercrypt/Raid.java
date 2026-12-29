@@ -22,6 +22,7 @@ import net.minecraftforge.fml.common.Mod;
 @Mod.EventBusSubscriber(modid="embercrypt")
 public final class Raid {
     private static final Map<ServerPlayer,Raid> PLAYERS=new WeakHashMap<>();
+    private static final UUID SCAR_ID=UUID.fromString("6d661969-a70c-4794-9d06-490aed3567ab");
     private static final UUID HASTE_ID=UUID.fromString("342c2ca5-c6b0-4481-9231-5cb305a0c503");
     private static final UUID HEART_ID=UUID.fromString("f2530e66-83af-4e7e-ba47-0001514f37e4");
     private static final UUID SPEED_ID=UUID.fromString("06dc4685-90fd-46c3-b8bd-0e9009a92421");
@@ -60,6 +61,7 @@ public final class Raid {
     }
     private void apply(ServerPlayer p,boolean active){
         Criticals.apply(p,kit,active);
+        bonus(p,Attributes.f_22276_,SCAR_ID,-2,AttributeModifier.Operation.ADDITION,active&&(kit.sigils&Sigil.SCAR)!=0);
         bonus(p,Attributes.f_22283_,HASTE_ID,.28,AttributeModifier.Operation.MULTIPLY_TOTAL,active&&kit.has(FEATHER));
         bonus(p,Attributes.f_22276_,HEART_ID,4,AttributeModifier.Operation.ADDITION,active&&kit.has(HEART));
         bonus(p,Attributes.f_22279_,SPEED_ID,.18,AttributeModifier.Operation.MULTIPLY_TOTAL,active&&kit.has(VOID));
@@ -76,7 +78,8 @@ public final class Raid {
         if(!EmberCrypt.vault(p.m_284548_())||m.m_9236_()!=p.m_284548_())return;
         var run=EmberCrypt.session(p.m_284548_());
         if(run.phase()==Journey.Phase.COMBAT&&m.m_19880_().contains("ec_guard_"+run.id())){
-            var k=of(p).kit;
+            var r=of(p);var k=r.kit;
+            if(k.has(Sigil.ASH))r.skills.effects.burst(p,run,m,8+run.id()/3,Skill.FIRE);
             int heal=k.kill(ThreadLocalRandom.current())?2:0;
             if(k.kills%3==0)heal+=2*RelicSet.BLOOM.level(k.relics);
             if(heal>0)p.m_5634_(heal);
@@ -122,13 +125,14 @@ public final class Raid {
         kit.step();apply(p,true);
         if(run.phase()==Journey.Phase.OPEN&&nearby)kit.award(run.id(),ThreadLocalRandom.current());
         if(run.phase()==Journey.Phase.OPEN&&nearby&&kit.service(run.id(),run.role(),ThreadLocalRandom.current())){
-            if(run.role()==Branch.CAMP)p.m_5634_(p.m_21233_());
+            if(run.role()==Branch.CAMP||run.role()==Branch.WELL)p.m_5634_(p.m_21233_());
             EmberCrypt.tip(p,"§6"+run.role().title+"  §f"+run.role().info);
         }
         // Let old saves collect pending services, shops and boss offers first.
         if(nearby&&run.phase()==Journey.Phase.OPEN){
             kit.offerStyle();
             kit.offerRune(run.id(),run.role(),ThreadLocalRandom.current());
+            kit.offerSigil(run.id(),run.role(),ThreadLocalRandom.current());
         }
         treasure.visit(p,run,kit);
         var state=combat.tick(p,run,kit);
@@ -136,7 +140,7 @@ public final class Raid {
         Mob target=state.target();
         var frame=new VaultNet.Frame(run.id(),run.phase().ordinal(),kit.gold,kit.potions,kit.relics,kit.offer,
             target==null?0:target.m_19879_(),target==null?0:(int)ceil(target.m_21223_()),
-            target==null?0:(int)ceil(target.m_21233_()),kit.dash,kit.shock,kit.kills,run.origin,kit.springs,kit.vaults,run.side(),kit.smith,kit.magic,state.stats(),panel,kit.runes,skills.effects.meter(p.m_284548_().m_46467_()),pursuit(p,run,target));
+            target==null?0:(int)ceil(target.m_21233_()),kit.dash,kit.shock,kit.kills,run.origin,kit.springs,kit.vaults,run.side(),kit.smith,kit.magic,state.stats(),panel,kit.runes,skills.effects.meter(p.m_284548_().m_46467_()),pursuit(p,run,target),kit.sigils);
         if(!frame.equals(last)||p.m_284548_().m_46467_()%40==0){
             VaultNet.sync(p,frame);last=frame;
         }
@@ -160,6 +164,15 @@ public final class Raid {
         r.lastAction=now;
         if(k.offer!=0){
             if(msg.argument()!=k.offer)return;
+            if(Sigil.draft(k.offer)){
+                var s=k.pickSigil(msg.key());
+                if(s!=null){
+                    r.apply(p,true);
+                    if(p.m_21223_()>p.m_21233_())p.m_21153_(p.m_21233_());
+                    EmberCrypt.tip(p,"§6契印 · "+s.title+"  §f"+s.first+"  "+s.second);
+                }
+                return;
+            }
             if(Rune.draft(k.offer)){
                 if(msg.key()==VaultNet.REROLL){
                     if(!k.reroll(ThreadLocalRandom.current()))EmberCrypt.tip(p,"每次强化可重抽一次，需要 8 金币。");
@@ -198,6 +211,7 @@ public final class Raid {
             case VaultNet.SHOCK -> {
                 r.skills.manual(p,EmberCrypt.session(level),k,r.combat,msg.argument());return;
             }
+            case VaultNet.RESERVE -> {r.skills.reserve(p,k,msg.argument());return;}
             case VaultNet.SELECT -> {r.skills.select(p,k,msg.argument());return;}
             case VaultNet.CYCLE,VaultNet.AUTO -> {
                 if(msg.argument()==k.skill.ordinal())r.skills.change(p,k,msg.key()==VaultNet.AUTO);
@@ -214,6 +228,7 @@ public final class Raid {
                       ||!level.m_8055_(new BlockPos(bx,deck+1,bz)).m_60795_())return;
                 }
                 k.dash=k.dashTime();
+                if(k.has(Sigil.GALE))r.skills.effects.step(p,EmberCrypt.session(level),k.shockPower()*.7f);
                 p.m_20334_(x*1.18,.04,z*1.18);p.f_19864_=true;
                 level.m_8767_(ParticleTypes.f_123745_,p.m_20185_(),p.m_20186_()+.3,p.m_20189_(),16,.32,.18,.32,.05);
             }

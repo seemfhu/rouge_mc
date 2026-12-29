@@ -4,14 +4,17 @@ import static io.embercrypt.Arena.*;
 import static java.lang.Math.*;
 import java.util.*;
 
-/** Organically clustered landmarks stay on the far rim so the near rim never hides combat. */
+/** Tall landmarks occupy the far rim. Canopies and porticoes leave the combat floor clear. */
 final class Scenery {
     private record Key(int x,int z){}
     private final Map<Key,TreeMap<Integer,String>> blocks=new LinkedHashMap<>();
-    private final int ox,oz;
+    private final int ox,oz,tier;
+    private final boolean boss;
+    private final Palette p;
     private final Random rng;
-    private Scenery(List<Column> cols,int room,int side){
-        ox=side*ISLE;oz=center(room);rng=new Random(1019*room+33*side+532);
+    private Scenery(List<Column> cols,int room,int side,Palette palette){
+        ox=side*ISLE;oz=center(room);tier=room/3;boss=room%3==2;p=palette;
+        rng=new Random(1019*room+33*side+532);
         for(var c:cols){
             var stack=new TreeMap<Integer,String>();
             for(var b:c.blocks())stack.put(b.y()-Y,b.block());
@@ -22,92 +25,211 @@ final class Scenery {
         var col=blocks.get(new Key(x,z));
         if(col!=null)col.putIfAbsent(h,block);
     }
-    private void clear(int x,int z){
-        var c=blocks.get(new Key(x,z));
-        if(c!=null)c.tailMap(1).clear();
+    // Scenery uses only designated plinths. Never clear the gate, spawn pads or chests.
+    private void plinth(int x,int z,String... pieces){
+        var col=blocks.get(new Key(x,z));
+        if(col==null)return;
+        col.tailMap(1).clear();
+        for(int i=0;i<pieces.length;i++)col.put(i+1,pieces[i]);
     }
     private void tree(int x,int z,String log,String leaves,int height){
-        clear(x,z);
-        for(int j=1;j<=height;j++)put(x,j,z,log);
+        plinth(x,z,log);
+        for(int j=2;j<=height;j++)put(x,j,z,log);
         for(int k:new int[]{-1,1}){
             put(x+k,height-1,z,log);put(x+k,height,z,log);
             put(x+k,height,z+1,log);
         }
         for(int u=-3;u<=3;u++)for(int v=-3;v<=3;v++){
             double r=u*u*.86+v*v+rng.nextDouble()*3;
-            if(r>11)continue;
+            if(r>10)continue;
             int top=height+(r<4?2:r<8?1:0);
             for(int h=height-(r>5&&rng.nextBoolean()?1:0);h<=top;h++)put(x+u,h,z+v,leaves);
         }
-        for(int i=0;i<6;i++){
+        for(int i=0;i<5;i++){
             int a=x+rng.nextInt(5)-2,b=z+rng.nextInt(5)-2;
             if(a!=x&&b!=z)put(a,height-1,b,leaves);
         }
     }
     private void crystal(int x,int z,int h,String shaft,String glass,String glow){
-        clear(x,z);
-        for(int j=1;j<=h;j++)put(x,j,z,j==h-1?glow:j==h?glass:shaft);
+        plinth(x,z,shaft);
+        for(int j=2;j<=h;j++)put(x,j,z,j==h-1?glow:j==h?glass:shaft);
         for(int a=-1;a<=1;a++)for(int b=-1;b<=1;b++)if(abs(a)+abs(b)==1){
             int peak=h-1-rng.nextInt(3);
-            for(int y=1;y<=peak;y++)put(x+a,y,z+b,y==peak?glass:shaft);
+            for(int y=4;y<=peak;y++)put(x+a,y,z+b,y==peak?glass:shaft);
         }
     }
-    private void shrine(Branch role){
-        if(role==Branch.HALL||role==Branch.BOSS)return;
-        for(int x=-3;x<=3;x++){
-            if(abs(x)==3){
-                clear(x,-7);
-                for(int y=1;y<=5;y++)put(x,y,-7,y==1?"chiseled_stone_bricks":"stripped_dark_oak_log");
-            }
-            put(x,5,-7,abs(x)==3?"gold_block":"dark_oak_planks");
-            put(x,6,-7,role.gem);
-            if(abs(x)<3)put(x,7,-7,"polished_blackstone_bricks");
-            if(abs(x)==2){put(x,4,-7,"chain");put(x,3,-7,"pendant");}
+    private void flue(int x,int h){
+        plinth(x,-6,"polished_basalt",p.crest(),p.glass());
+        for(int y=4;y<=h;y++)put(x,y,-6,y==h?p.light():y==h-1?p.crest():p.roof());
+        for(int dir:new int[]{-1,1}){
+            put(x+dir,h-1,-6,p.base());
+            put(x,h-1,-6+dir,p.base());
         }
-        for(int x=-1;x<=1;x++){
-            put(x,1,-7,"polished_blackstone_bricks");
-            put(x,2,-7,x==0?"ochre_froglight":role.gem);
+        put(x,h+1,-6,"orange_stained_glass");
+    }
+    private void pillar(int x,int z,int h,String shaft){
+        plinth(x,z,p.trim(),p.crest());
+        for(int y=3;y<h;y++)put(x,y,z,shaft);
+        for(int d=-1;d<=1;d++)put(x+d,h,z,d==0?p.light():p.trim());
+        put(x,h+1,z,"gold_block");
+    }
+    private void coral(int x,int z){
+        plinth(x,z,p.base(),"warped_stem","warped_stem",p.roof(),p.roof(),p.light(),p.glass());
+        for(int side:new int[]{-1,1}){
+            int end=side>0?6:8;
+            put(x+side,4,z,p.roof());put(x+side,5,z,p.roof());
+            for(int j=5;j<end;j++)put(x+side*2,j,z,"warped_wart_block");
+            put(x+side*2,end,z,"sea_lantern");
+            put(x+side,5,z+1,"warped_wart_block");put(x+side,6,z+1,p.glass());
         }
     }
-    static List<Column> dress(List<Column> cols,int room,int side,Branch role){
-        var s=new Scenery(cols,room,side);
-        switch(room/3){
+    private void landmarks(){
+        switch(tier){
             case 0 -> {
-                s.tree(-7,-6,"cherry_log","cherry_leaves",6);
-                s.tree(6,-7,"cherry_log",role==Branch.HUNT?"azalea_leaves":"cherry_leaves",5);
+                tree(-6,-6,"cherry_log","cherry_leaves",boss?7:6);
+                tree(6,-6,"cherry_log","cherry_leaves",5);
+                plinth(-8,0,"mossy_stone_bricks","moss_block","flowering_azalea");
             }
             case 1 -> {
-                s.crystal(-7,-6,8,"packed_ice","light_blue_stained_glass","sea_lantern");
-                s.crystal(6,-7,5,"blue_ice","cyan_stained_glass","sea_lantern");
+                crystal(-6,-6,9,"packed_ice",p.glass(),p.light());
+                crystal(6,-6,6,"blue_ice","cyan_stained_glass",p.light());
+                crystal(-8,0,5,"packed_ice",p.glass(),p.light());
             }
             case 2 -> {
-                s.crystal(-7,-6,7,"polished_basalt","orange_stained_glass","shroomlight");
-                s.tree(6,-7,"crimson_stem","nether_wart_block",5);
+                flue(-6,boss?9:7);flue(6,6);
+                plinth(-8,0,p.trim(),p.gem(),p.light(),p.glass());
             }
             case 3 -> {
-                s.tree(-7,-6,"birch_log","flowering_azalea_leaves",6);
-                s.crystal(6,-7,6,"amethyst_block","pink_stained_glass","pearlescent_froglight");
+                pillar(-6,-6,7,"quartz_pillar");
+                tree(6,-6,"birch_log","flowering_azalea_leaves",5);
+                crystal(-8,0,5,p.gem(),"pink_stained_glass",p.light());
             }
-            default -> {
-                s.crystal(-7,-6,9,"obsidian","purple_stained_glass","crying_obsidian");
-                s.crystal(6,-7,6,"polished_blackstone","red_stained_glass","shroomlight");
+            case 4 -> {
+                crystal(-6,-6,9,"obsidian",p.glass(),p.gem());
+                crystal(6,-6,6,"polished_blackstone","red_stained_glass","shroomlight");
+                plinth(-8,0,p.base(),p.crest(),p.trim(),"soul_lantern");
+            }
+            case 5 -> {
+                coral(-6,-6);coral(6,-6);
+                plinth(-8,0,p.trim(),p.roof(),"sea_lantern",p.glass());
+            }
+            case 6 -> {
+                pillar(-6,-6,boss?9:7,"cut_red_sandstone");
+                pillar(6,-6,6,"cut_red_sandstone");
+                plinth(-8,0,p.trim(),p.crest(),p.gem(),p.light(),"gold_block");
+            }
+            case 7 -> {
+                crystal(-6,-6,8,"obsidian",p.glass(),p.light());
+                crystal(6,-6,6,p.gem(),"magenta_stained_glass",p.light());
+                plinth(-8,0,p.base(),p.gem(),p.light());
+                // Disconnected crystal satellites stay static, with no display entities.
+                for(int x=-7;x<=-3;x+=2){
+                    put(x,8+(x+7)/2,-4,p.glass());put(x,7+(x+7)/2,-4,p.light());
+                }
             }
         }
-        if(room%3==2){
-            s.put(7,1,-8,"chiseled_stone_bricks");s.put(-8,1,-7,"chiseled_stone_bricks");
+    }
+
+    private void service(Branch role){
+        if(role==Branch.HALL||role==Branch.BOSS)return;
+        for(int side:new int[]{-1,1}){
+            int x=side*5,z=-2;
+            switch(role){
+                case CAMP -> plinth(x,z,"mossy_stone_bricks","moss_block","flowering_azalea");
+                case SHOP -> {
+                    plinth(x,z,"barrel","dark_oak_planks","stripped_dark_oak_log");
+                    for(int dx=-1;dx<=1;dx++)for(int dz=-1;dz<=1;dz++)
+                        put(x+dx,4,z+dz,dx==0?"smooth_quartz":"yellow_terracotta");
+                    put(x,5,z,"gold_block");
+                }
+                case ARCHIVE -> {
+                    plinth(x,z,"dark_oak_planks","bookshelf","bookshelf","bookshelf","dark_oak_planks","lantern");
+                    for(int dz:new int[]{-1,1})put(x,4,z+dz,"bookshelf");
+                }
+                case FORGE -> plinth(x,z,"polished_basalt","furnace","shroomlight","iron_block");
+                case BARGAIN -> {
+                    plinth(x,z,"obsidian","crying_obsidian","red_stained_glass");
+                    put(x,5,z,"redstone_block");put(x,6,z,"red_stained_glass");
+                }
+                case WELL -> {
+                    plinth(x,z,"dark_prismarine","sea_lantern",role.gem,role.gem,"pearlescent_froglight");
+                    for(int dx:new int[]{-1,1})put(x+dx,4,z,"cyan_stained_glass");
+                }
+                case STORM -> plinth(x,z,"waxed_cut_copper","lapis_block","sea_lantern","lightning_rod");
+                case HUNT -> plinth(x,z,"polished_blackstone","red_nether_bricks","gilded_blackstone","lantern");
+                default -> plinth(x,z,p.trim(),role.gem,p.light());
+            }
         }
-        s.shrine(role);
-        // Swept copper eaves and suspended lights above the main portal.
+        for(int x=-1;x<=1;x++)put(x,5,-8,x==0?role.gem:p.crest());
+    }
+
+    /** A distinct skyline above the gate. All ornament starts above its three-block seal. */
+    private void portal(Branch role){
         for(int x=-3;x<=3;x++){
-            String roof=room/3<2?"oxidized_cut_copper":"polished_blackstone_bricks";
-            s.put(x,6,-9,roof);s.put(x,6,-8,roof);
-            if(abs(x)==3||x==0)s.put(x,7,-9,x==0?"gold_block":roof);
-            if(abs(x)==2){s.put(x,5,-8,"chain");s.put(x,4,-8,"pendant");}
+            int a=abs(x);
+            put(x,6,-9,p.roof());
+            put(x,6,-8,a==0?(boss?"gold_block":role.gem):p.trim());
+            if(a==2){put(x,5,-8,"chain");put(x,4,-8,"pendant");}
         }
-        ArrayList<Column> result=new ArrayList<>();
+        for(int x=-4;x<=4;x++){
+            int a=abs(x);
+            switch(tier){
+                case 0 -> {
+                    int h=a>=3?8:7;
+                    put(x,h,-8,p.roof());put(x,h,-9,p.roof());
+                    if(a>=3)put(x,h-1,-8,p.crest());
+                    if(a==0)put(x,8,-8,p.light());
+                }
+                case 1 -> {
+                    int h=7+(a%2==0?2:0);
+                    for(int y=7;y<=h;y++)put(x,y,-9,y==h?p.glass():"packed_ice");
+                    if(a==0||a==2)put(x,7,-8,p.light());
+                }
+                case 2 -> {
+                    if(a<=3)put(x,7,-9,a==3?p.crest():p.base());
+                    if(a==2||a==0)put(x,7,-8,p.glass());
+                    if(a==2)put(x,8,-9,p.light());
+                }
+                case 3 -> {
+                    if(a<=3)put(x,7,-9,p.gem());
+                    if(a<=2)put(x,8,-9,a==2?p.light():p.trim());
+                    if(a<=1)put(x,9,-9,p.roof());
+                }
+                case 4 -> {
+                    if(a<=3)put(x,7,-9,a%2==0?p.gem():p.base());
+                    if(a==0||a==3)put(x,8,-9,a==0?p.light():p.base());
+                    if(a==4)put(x,9,-9,p.crest());
+                }
+                case 5 -> {
+                    if(a<=2)put(x,7,-9,a==1?p.glass():p.light());
+                    if(a==0||a==3){put(x,8,-9,p.gem());put(x,9,-9,p.glass());}
+                }
+                case 6 -> {
+                    if(a==0){put(x,7,-8,p.light());put(x,8,-8,"gold_block");}
+                    else if(a<=3){put(x,7,-8,p.roof());put(x,8,-8,a==1?"gold_block":p.crest());}
+                    if(a==3||a==4)put(x,9,-8,"gold_block");
+                }
+                default -> {
+                    int h=10-a;
+                    if(a<=2){put(x,h,-8,p.light());put(x,6+a,-8,p.gem());}
+                    if(a==0)put(x,8,-8,"crying_obsidian");
+                }
+            }
+            if(boss&&a>=3){
+                put(x,6,-8,p.crest());put(x,7,-8,p.roof());
+                if(a==3){put(x,8,-8,p.light());put(x,9,-8,p.glass());}
+            }
+        }
+    }
+    static List<Column> dress(List<Column> cols,int room,int side,Branch role,Palette p){
+        var s=new Scenery(cols,room,side,p);
+        s.portal(role);
+        s.landmarks();
+        s.service(role);
+        ArrayList<Column> result=new ArrayList<>(cols.size());
         for(var c:cols){
             var stack=s.blocks.get(new Key(c.x()-s.ox,c.z()-s.oz));
-            List<Cell> parts=new ArrayList<>();
+            List<Cell> parts=new ArrayList<>(stack.size());
             for(int k:new int[]{-1,0})parts.add(new Cell(c.x(),Y+k,c.z(),stack.remove(k)));
             stack.forEach((h,b)->parts.add(new Cell(c.x(),Y+h,c.z(),b)));
             result.add(new Column(c.x(),c.z(),List.copyOf(parts)));

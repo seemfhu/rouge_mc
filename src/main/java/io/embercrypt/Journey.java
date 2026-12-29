@@ -2,7 +2,7 @@ package io.embercrypt;
 
 import static io.embercrypt.Arena.*;
 
-/** Five independent tiers. One room from each pair can be activated in a run. */
+/** Eight independent tiers. One room from each pair can be activated in a run. */
 public final class Journey {
     public enum Phase { READY, COMBAT, OPEN, RISE, COMPLETE }
     public interface Port {
@@ -55,7 +55,7 @@ public final class Journey {
                 if(age>=10&&age%5==0&&inside&&!world.alive(room)){
                     world.chime(room);
                     if(room==COUNT-1){
-                        world.message("§6熔心石王已败！  §f/ember again 再来一局，/ember leave 返回");
+                        world.message("§6星蚀之王已败！  §f/ember again 再来一局，/ember leave 返回");
                         switchTo(Phase.COMPLETE,world);
                     }else{
                         world.message(room%3==0?"§6前厅已清空  §f选择第二间，踏入门厅后锁定路线":

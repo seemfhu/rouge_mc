@@ -68,7 +68,7 @@ final class Combat {
         CombatStats stats=stats(p,w,kit,arrows,false);
         long now=p.m_284548_().m_46467_();
         boolean armed=w.enabled()&&!stats.emptyBow();
-        boolean missile=kit.skill.missile();
+        boolean missile=kit.skill.missile()||kit.reserve!=null&&kit.reserve.missile();
         if(run.phase()!=Journey.Phase.COMBAT||kit.offer!=0||!armed&&!missile
            ||p.m_6117_()||p.f_36096_!=p.f_36095_){
             preferred=0;return new State(null,stats);

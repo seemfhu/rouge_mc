@@ -65,10 +65,10 @@ import java.util.*;
 import net.minecraftforge.registries.RegistryObject;
 public class SpellRegistry{
  public static boolean miss;
- public static final RegistryObject<AbstractSpell> FIREBOLT_SPELL=ref("firebolt"),ICICLE_SPELL=ref("icicle"),MAGIC_MISSILE_SPELL=ref("magic_missile"),HEAL_SPELL=ref("heal");
+ public static final RegistryObject<AbstractSpell> FIREBOLT_SPELL=ref("firebolt"),ICICLE_SPELL=ref("icicle"),MAGIC_MISSILE_SPELL=ref("magic_missile"),HEAL_SPELL=ref("heal"),BLOOD_SLASH_SPELL=ref("blood_slash"),GUIDING_BOLT_SPELL=ref("guiding_bolt"),BALL_LIGHTNING_SPELL=ref("ball_lightning");
  private static RegistryObject<AbstractSpell> ref(String path){return new RegistryObject<>(()->test.get("irons_spellbooks:"+path));}
  public static final Map<String,AbstractSpell> test=new HashMap<>();
- static{for(String path:List.of("firebolt","icicle","magic_missile","heal")){
+ static{for(String path:List.of("firebolt","icicle","magic_missile","heal","blood_slash","guiding_bolt","ball_lightning")){
  String key="irons_spellbooks:"+path;test.put(key,new AbstractSpell(key));}}
  public static AbstractSpell getSpell(ResourceLocation loc){return miss?null:test.get(loc.toString());}
 }''')
@@ -93,10 +93,19 @@ public abstract class AbstractMagicProjectile extends Projectile{
  public void shoot(Vec3 v){direction=v;}
  public void setDamage(float n){damage=n;} public float getDamage(){return damage;}
 }''')
-for path,proj in [('firebolt','FireboltProjectile'),('icicle','IcicleProjectile'),('magic_missile','MagicMissileProjectile')]:
+for path,proj in [('firebolt','FireboltProjectile'),('icicle','IcicleProjectile'),('magic_missile','MagicMissileProjectile'),('blood_slash','BloodSlashProjectile'),('guiding_bolt','GuidingBoltProjectile'),('ball_lightning','BallLightning')]:
     api('entity.spells.'+path+'.'+proj,'''import io.redspace.ironsspellbooks.entity.spells.AbstractMagicProjectile;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.Level;
 public class '''+proj+''' extends AbstractMagicProjectile {
  public '''+proj+'''(Level w,LivingEntity p){super(w,p);}
+}''')
+
+api('particle.BlastwaveParticleOptions','''public class BlastwaveParticleOptions implements net.minecraft.core.particles.ParticleOptions {
+ public static float radius;
+ public BlastwaveParticleOptions(float r,float g,float b,float reach){radius=reach;}
+}''')
+api('api.util.Utils','''public class Utils {
+ public static int tremors;
+ public static void createTremorBlock(net.minecraft.world.level.Level l,net.minecraft.core.BlockPos p,float speed){tremors++;}
 }''')

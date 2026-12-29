@@ -20,12 +20,12 @@ final class RuneEffects {
     private record Effect(Kind kind,long tick,Skill skill,int target,float power,Point source,double radius){}
     private final List<Effect> queue=new ArrayList<>();
     private int room=-1,origin;
-    private int count;
+    private int count,strikes;
     private Skill element;
     private long expiry;
     private void enter(Journey run){
         if(run.id()!=room||run.origin!=origin||run.phase()!=Journey.Phase.COMBAT){
-            queue.clear();count=0;element=null;
+            queue.clear();strikes=count=0;element=null;
             room=run.id();origin=run.origin;
         }
     }
@@ -38,20 +38,37 @@ final class RuneEffects {
     private static boolean valid(ServerPlayer p,Journey run){
         return run.phase()==Journey.Phase.COMBAT&&Raid.valid(p);
     }
+    void burst(ServerPlayer p,Journey run,Mob target,float power,Skill element){
+        if(!valid(p,run))return;
+        enter(run);
+        add(new Effect(Kind.PULSE,p.m_284548_().m_46467_()+1,element,-1,power,Point.at(target),4));
+    }
+    void strike(ServerPlayer p,Journey run,Mob target,float power){
+        if(!valid(p,run))return;
+        enter(run);
+        if(++strikes>=3){strikes=0;burst(p,run,target,power,Skill.SHOCK);}
+    }
+    void step(ServerPlayer p,Journey run,float power){
+        if(!valid(p,run))return;
+        enter(run);
+        add(new Effect(Kind.REPEAT,p.m_284548_().m_46467_()+4,Skill.SHOCK,-1,power,null,4));
+    }
     /** One confirmed primary release. Child bolts never call this entry point. */
     void launch(ServerPlayer p,Journey run,int ranks,Skill skill,int target,float power,double radius){
         if(!valid(p,run)||skill==Skill.HEAL||!(power>0)||!Float.isFinite(power))return;
         enter(run);
         long tick=p.m_284548_().m_46467_();
-        int left=SPLIT.rank(ranks);
+        Kit k=Raid.of(p).kit;
+        boolean prism=k.has(Sigil.PRISM);
+        int left=SPLIT.rank(ranks)+(prism?1:0);
         if(left>0){
             for(Mob m:Raid.guards(p,run.id(),Skill.RANGE)){
                 if(m.m_19879_()==target||skill==Skill.SHOCK&&p.m_20280_(m)<=radius*radius)continue;
-                add(new Effect(Kind.SPLINTER,tick+1,skill,m.m_19879_(),power*.55f,null,0));
+                add(new Effect(Kind.SPLINTER,tick+1,skill,m.m_19879_(),power*(prism?.75f:.55f),null,0));
                 if(--left==0)break;
             }
         }
-        for(int i=1;i<=ECHO.rank(ranks);i++)
+        for(int i=1;i<=ECHO.rank(ranks)+(k.has(Sigil.MIRROR)?1:0);i++)
             add(new Effect(Kind.REPEAT,tick+i*12,skill,target,power*.45f,null,radius));
     }
     /** Once per successful primary hit, not once per victim in the shock radius. */
@@ -62,14 +79,16 @@ final class RuneEffects {
         long now=p.m_284548_().m_46467_();
         int life=SIPHON.rank(ranks);
         if(life>0&&p.m_21223_()<p.m_21233_())p.m_5634_(life);
-        int hops=CHAIN.rank(ranks);
+        Kit k=Raid.of(p).kit;
+        int reach=k.has(Sigil.ARC)?8:6;
+        int hops=CHAIN.rank(ranks)+(k.has(Sigil.ARC)?1:0);
         if(hops>0){
             var pool=Raid.guards(p,run.id(),Skill.RANGE);
             pool.remove(hit);
             Mob from=hit;
             for(int i=0;i<hops;i++){
                 Mob next=null;
-                double nearest=36;
+                double nearest=reach*reach;
                 for(Mob m:pool){
                     double d=from.m_20280_(m);
                     if(d<=nearest&&from.m_142582_(m)){nearest=d;next=m;}
@@ -77,27 +96,28 @@ final class RuneEffects {
                 if(next==null)break;
                 // Leave a short visual gap between hops, even after an area shock.
                 long wait=3+i*4;
-                add(new Effect(Kind.ARC,now+wait,skill,next.m_19879_(),power*.6f,Point.at(from),6));
+                add(new Effect(Kind.ARC,now+wait,skill,next.m_19879_(),power*.6f,Point.at(from),reach));
                 pool.remove(next);from=next;
             }
         }
-        int rank=RESONANCE.rank(ranks);
+        boolean star=k.has(Sigil.STAR);
+        int rank=max(star?1:0,RESONANCE.rank(ranks));
         if(rank==0)return;
         if(now>=expiry){element=null;count=0;}
-        boolean trigger=element!=null&&(element!=skill||count>=2);
+        boolean trigger=element!=null&&(star||element!=skill||count>=2);
         if(trigger){
             count=0;element=null;
             var point=Point.at(hit);
             ring(p,point,1.1,12);
-            add(new Effect(Kind.PULSE,now+12*(1+ECHO.rank(ranks)),skill,hit.m_19879_(),
-                    power*((30+30*rank)/100f),point,4));
+            add(new Effect(Kind.PULSE,now+12*(1+ECHO.rank(ranks)+(k.has(Sigil.MIRROR)?1:0)),skill,hit.m_19879_(),
+                    power*((30+30*rank)/100f),point,star?5:4));
         }else{
             element=skill;count++;expiry=now+160;
         }
     }
     void tick(ServerPlayer p,Journey run,Kit kit,MagicSchool school){
         enter(run);
-        if(!valid(p,run)||kit.offer!=0){queue.clear();count=0;element=null;return;}
+        if(!valid(p,run)||kit.offer!=0){queue.clear();strikes=count=0;element=null;return;}
         if(queue.isEmpty())return;
         long now=p.m_284548_().m_46467_();
         List<Effect> due=new ArrayList<>();

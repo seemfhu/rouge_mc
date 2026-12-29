@@ -71,7 +71,9 @@ final class VaultWorld implements Journey.Port {
         }else stock(-3,center(id)+5,contents);
         if(id%3!=0){
             String[] prizes={"iron_boots","experience_bottle","iron_leggings","golden_carrot","iron_helmet","diamond_sword",
-                "experience_bottle","golden_apple","diamond_boots","emerald","diamond_helmet","diamond_leggings","diamond_chestplate","enchanted_golden_apple"};
+                "experience_bottle","golden_apple","diamond_boots","emerald","diamond_helmet","diamond_leggings","diamond_chestplate","enchanted_golden_apple",
+                "amethyst_shard","diamond_axe","golden_apple","prismarine_crystals","diamond","golden_carrot",
+                "emerald","diamond_sword","enchanted_golden_apple"};
             stock(ISLE,center(id-1)-16,new String[]{prizes[id-1]+" 1","gold_ingot 3","cooked_beef 3"});
         }
     }
@@ -96,18 +98,24 @@ final class VaultWorld implements Journey.Port {
     public void spawn(int id){
         int z=origin+center(id);
         int[][] slots={{-3,-3},{3,-3},{0,-6},{-6,0},{6,0},{0,-2}};
-        String[] roster={"zombie","husk","skeleton","stray","wither_skeleton"};
+        String[] roster={"zombie","stray","husk","skeleton","wither_skeleton","drowned","husk","wither_skeleton"};
+        String[] leaders={"husk","stray","vindicator","skeleton","ravager","drowned","wither_skeleton","ravager"};
+        String[] names={"樱庭守将","霜晶猎手","铸庭监工","月白神射","熔心石王","潮汐领主","沙海执刑者","星蚀之王"};
+        int tier=id/3;
+        boolean finale=id==COUNT-1;
         boolean hunt=id%3==1;
-        int count=id==14?3:hunt?3+id/6:2+id/4;
+        int count=Math.min(slots.length,finale?5:id==14?3:hunt?3+id/6:2+id/4);
         int x=id%3==1?side*ISLE:0;
         for(int i=0;i<count;i++){
             boolean boss=i==0&&(id%3==2||hunt);
-            String type=boss?(id==14?"ravager":hunt?"vindicator":"husk"):i==0?roster[id/3]:i==2&&id>4?"skeleton":"zombie";
-            int health=id==14?135:hunt?36+id*2:48+id*3;
-            String name=id==14?"熔心石王":hunt?"巡猎者":"守门人";
+            String type=boss?(hunt?"vindicator":leaders[tier]):i==0||i==3?roster[tier]:i==2&&id>4?"skeleton":"zombie";
+            int health=hunt?36+id*2:finale?225:48+id*3+tier*tier*3;
+            String name=hunt?"巡猎者":names[tier];
             String extra=boss?",CustomName:'{\"text\":\""+name+"\",\"color\":\"gold\"}',CustomNameVisible:1b,Attributes:[{Name:\"minecraft:generic.max_health\",Base:"+health+"d}],Health:"+health+"f":"";
-            if(type.equals("skeleton")||type.equals("stray"))extra=",HandItems:[{id:\"minecraft:bow\",Count:1b},{}]";
-            if(type.equals("wither_skeleton"))extra=",HandItems:[{id:\"minecraft:stone_sword\",Count:1b},{}]";
+            if(type.equals("skeleton")||type.equals("stray"))extra+=",HandItems:[{id:\"minecraft:bow\",Count:1b},{}]";
+            if(type.equals("wither_skeleton"))extra+=",HandItems:[{id:\"minecraft:stone_sword\",Count:1b},{}]";
+            if(type.equals("vindicator"))extra+=",HandItems:[{id:\"minecraft:iron_axe\",Count:1b},{}]";
+            if(type.equals("drowned"))extra+=",HandItems:[{id:\"minecraft:iron_sword\",Count:1b},{}]";
             run("summon minecraft:"+type+" "+(x+slots[i][0]+.5)+" "+(height(id)+1)+" "+(z+slots[i][1]+.5)+
                 " {PersistenceRequired:1b,CanPickUpLoot:0b,Tags:[\"ec_guard_"+id+"\"]"+extra+"}");
         }
@@ -123,7 +131,7 @@ final class VaultWorld implements Journey.Port {
     }
     public void save(int id,Journey.Phase phase){
         var tag=new CompoundTag();
-        tag.m_128405_("layout",5);tag.m_128405_("side",id%3==1?side:0);
+        tag.m_128405_("layout",6);tag.m_128405_("side",id%3==1?side:0);
         tag.m_128405_("origin",origin);tag.m_128405_("room",id);tag.m_128405_("phase",phase.ordinal());
         level.m_7654_().m_129897_().m_78046_(STORE,tag);
     }
@@ -139,6 +147,9 @@ final class VaultWorld implements Journey.Port {
         var modes=Journey.Phase.values();
         Journey.Phase mode=modes[Math.floorMod(tag.m_128451_("phase"),modes.length)];
         int layout=tag.m_128451_("layout");
+        // The former last boss is now the fifth gate. Keep the arena, rewards and position.
+        boolean extend=layout<6&&id==14&&mode==Journey.Phase.COMPLETE;
+        if(extend)mode=Journey.Phase.OPEN;
         if(layout<4){
             level.m_7654_().m_129897_().m_78046_(new ResourceLocation("embercrypt","pre_fork_route"),tag);
             origin-=512;
@@ -165,6 +176,7 @@ final class VaultWorld implements Journey.Port {
                 save(id,mode);
             }
         }
+        if(layout>=4&&layout<6)save(id,mode);
         return new Journey(id,mode,origin,side);
     }
     public void removeRemnants(){

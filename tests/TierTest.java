@@ -20,7 +20,7 @@ public final class TierTest {
         int y;
         void build(Column c){
             Tile t=new Tile(c.x(),c.z());floors.add(t);
-            if(c.blocks().stream().anyMatch(b->b.y()==Y+1))obstacles.add(t);
+            if(NavigationTest.blocked(c))obstacles.add(t);
         }
         void open(int id,int x){
             for(int j=-1;j<=1;j++){
@@ -66,14 +66,14 @@ public final class TierTest {
         }else{
             VaultView.key(new InputEvent.Key(){public int getKey(){return side==1&&id%3==0?77:78;}public int getAction(){return 1;}});
         }
-        int age=-1,to=id+1;
-        int last=-1;
-        boolean arrived=false;
+        int to=id+1;
+        boolean crossed=false,arrived=false;
         for(int i=0;i<560;i++){
-            if(age<0&&atExit(p.x-.5-dx,p.z-center(id)-.5)){
-                age=1;
+            if(!crossed&&atExit(p.x-.5-dx,p.z-center(id)-.5)){
+                crossed=true;
                 if(id%3!=2)level.open(id,dx);
                 else{
+                    level.floors.clear();level.obstacles.clear();
                     room(to).forEach(level::build);
                     p.x=.5;p.z=center(to)+5.5;p.vx=p.vz=0;level.y=height(to);
                 }
@@ -81,47 +81,89 @@ public final class TierTest {
             }
             VaultView.anchor(p.x,level.y+2.16,p.z);
             VaultView.tick(tick);p.step();level.safe(p,i);
-            if(age>last&&to%3==1&&p.z-center(to)-.5<=7.7){
+            if(crossed&&to%3==1&&p.z-center(to)-.5<=7.7){
                 check(abs(p.x-.5-side*ISLE)<=7.9,"wrong doorway");
                 state.set(null,frame(to,READY,side,0));
             }
-            if(age>last&&p.z-center(to)-.5<=3.6){
+            if(crossed&&p.z-center(to)-.5<=3.6){
                 check(abs(p.x-.5-(to%3==1?side*ISLE:0))<=8.4,"not in room");
                 arrived=true;break;
             }
         }
-        check(arrived,"Stalled after "+id+" side "+side+" at "+p.x+", "+p.z+" age "+age);
+        check(arrived,"Stalled after "+id+" side "+side+" at "+p.x+", "+p.z+" crossed "+crossed);
         state.set(null,frame(to,COMBAT,0,0));VaultView.tick(tick);
         check(Crossing.next(VaultNet.frame())<0,"no chain skip");
     }
+    static void rune(Kit k,int room,Branch branch,Random rng){
+        check(k.offerRune(room,branch,rng)&&Rune.room(k.offer)==room&&!Rune.refreshed(k.offer),"rune room "+room);
+        if(room>=16)check(k.reroll(rng)&&Rune.room(k.offer)==room&&Rune.refreshed(k.offer),"late reroll");
+        check(k.pickRune(0)!=null&&!k.offerRune(room,branch,rng),"one rune per room");
+    }
+    static Kit sigil(Kit k,RaidTest.Data data,int room,Branch role,Random rng){
+        check(k.offerSigil(room,role,rng),"sigil offered in room "+room);
+        int offer=k.offer;int before=k.sigils;
+        k=new Kit(data);
+        check(k.offer==offer&&Sigil.draft(offer)&&!Rune.draft(offer),"persisted sigil");
+        check(Sigil.sacrifice(offer)==(role==Branch.BARGAIN)&&!k.reroll(rng),"sacrifice and reroll guard");
+        var cards=EnumSet.noneOf(Sigil.class);
+        for(int i=0;i<3;i++){
+            var card=Sigil.card(offer,i);
+            check(card!=null&&!card.owned(before)&&cards.add(card),"distinct new sigils");
+        }
+        int index=rng.nextInt(3);
+        check(k.pickSigil(index)==Sigil.card(offer,index),"sigil chosen");
+        k=new Kit(data);
+        check(k.has(Sigil.card(offer,index))&&k.offer==0&&!k.offerSigil(room,role,rng),"no sigil replay");
+        boolean scar=(before&Sigil.SCAR)!=0||role==Branch.BARGAIN;
+        check(((k.sigils&Sigil.SCAR)!=0)==scar,"sacrifice persisted");
+        return k;
+    }
+    static final int SEEDS=8,ROUTES=1<<TIERS;
     static void kits(){
         var rng=new Random(177);
-        for(int cycle=0;cycle<10;cycle++)for(int bits=0;bits<32;bits++){
+        var visited=EnumSet.noneOf(Branch.class);
+        for(int cycle=0;cycle<SEEDS;cycle++)for(int bits=0;bits<ROUTES;bits++){
+            int origin=-1024*cycle;
             var data=new RaidTest.Data();
-            var k=new Kit(data);k.gold=300;
-            for(int j=0;j<5;j++){
+            var k=new Kit(data);k.gold=300;k.style=Doctrine.MIGHT;
+            for(int j=0;j<TIERS;j++){
                 int id=j*3+1,dir=(bits&(1<<j))!=0?1:-1;
-                var branch=Branch.at(id,dir,-512*cycle);
-                check(branch!=Branch.at(id,-dir,-512*cycle),"same branch");
+                rune(k,id-1,Branch.HALL,rng);
+                var branch=Branch.at(id,dir,origin);
+                check(branch!=Branch.at(id,-dir,origin),"same branch");
+                visited.add(branch);
+                int magic=k.magic,gold=k.gold;
                 check(k.service(id,branch,rng),"first reward");
-                k=new Kit(data);check(!k.service(id,branch,rng),"duplicate reward");
+                k=new Kit(data);
                 if(branch==Branch.SHOP)check(k.trade(2,rng)&&k.offer!=0,"shop draft");
-                if(k.offer!=0)check(k.pick(0)!=null,"branch pick");
-                if(j<4){check(k.award(id+1,rng),"floor award");check(k.pick(2)!=null,"floor pick");}
+                if(branch==Branch.HUNT||branch==Branch.SHOP)check(k.pick(0)!=null,"branch pick");
+                if(branch==Branch.STORM||branch==Branch.WELL)check(k.magic==magic+1,"skill level");
+                if(branch==Branch.ARCHIVE)check(k.gold==gold+8,"archive gold");
+                if(branch==Branch.ARCHIVE||branch==Branch.STORM)rune(k,id,branch,rng);
+                if(branch==Branch.BARGAIN)k=sigil(k,data,id,branch,rng);
+                check(!k.service(id,branch,rng),"duplicate reward");
+                if(j<TIERS-1){
+                    check(k.award(id+1,rng),"floor award");
+                    check(!k.offerSigil(id+1,Branch.BOSS,rng),"relic goes first");
+                    check(k.pick(2)!=null&&!k.award(id+1,rng),"one floor pick");
+                }else check(!k.award(id+1,rng),"no draft after completion");
+                if(j%2==1&&j<TIERS-1)k=sigil(k,data,id+1,Branch.BOSS,rng);
+                else check(!k.offerSigil(id+1,Branch.BOSS,rng),"unexpected sigil");
             }
         }
+        for(var b:Branch.values())if(b!=Branch.HALL&&b!=Branch.BOSS)check(visited.contains(b),"unreachable "+b);
         var k=new Kit(null);k.offer=VaultNet.SHOP;
         check(!k.trade(2,rng)&&k.gold==0&&k.offer==VaultNet.SHOP,"insufficient gold");
         check(k.trade(3,rng)&&k.gold==0&&k.offer==0,"skip");
         k.gold=24;k.offer=VaultNet.SHOP;check(k.trade(0,rng)&&k.potions==5,"potions");
         k.offer=VaultNet.SHOP;check(k.trade(1,rng)&&k.gold==0&&k.smith==1,"upgrade");
-        check(Crossing.next(frame(14,COMPLETE,0,0))==-1&&Crossing.next(frame(1,OPEN,1,123))==-1,"blocked offers");
+        check(Crossing.next(frame(COUNT-1,COMPLETE,0,0))==-1&&Crossing.next(frame(1,OPEN,1,123))==-1,"blocked offers");
     }
     public static void main(String[]args)throws Exception{
         RuntimeTest.main(new String[0]);tick.phase=TickEvent.Phase.END;
         state=VaultNet.class.getDeclaredField("latest");state.setAccessible(true);
         kits();
-        for(int i=0;i<14;i++)for(int side:new int[]{-1,1})walk(i,side,i%2==0);
-        System.out.println("Pass (test doubles): 28 automatic trips with prebuilt floors and inertial input, 320 branch builds, shop, draft, no duplication.");
+        for(int i=0;i<COUNT-1;i++)for(int side:new int[]{-1,1})walk(i,side,i%2==0);
+        System.out.println("Pass (test doubles): "+(2*(COUNT-1))+" automatic trips with prebuilt floors and inertial input, "+(SEEDS*ROUTES)+" branch builds, shop, runes, sigils and no duplication.");
     }
 }

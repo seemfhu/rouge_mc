@@ -19,6 +19,7 @@ final class Elements extends DamageSource {
     }
     static{
         add(Skill.SHOCK,"shock");add(Skill.FIRE,"flame");add(Skill.ICE,"frost");add(Skill.ARCANE,"arcane");
+        add(Skill.BLOOD,"blood");add(Skill.HOLY,"holy");add(Skill.LIGHTNING,"shock");
     }
     static DamageSource source(ServerPlayer p,Skill s){
         return new Elements(p,s);

@@ -75,6 +75,7 @@ mc('world.entity.player.Player','''public InventoryMenu f_36095_;public Abstract
 public java.util.OptionalInt m_5893_(MenuProvider menu){return java.util.OptionalInt.empty();}''','class',' extends LivingEntity')
 for n in ['LocalPlayer','ServerPlayer']:extend(n,'',' extends Player')
 mc('core.particles.ParticleOptions','','interface')
+mc('core.particles.DustParticleOptionsBase','','class',' implements ParticleOptions')
 mc('core.particles.SimpleParticleType','','class',' implements ParticleOptions')
 mc('core.particles.ParticleTypes','public static SimpleParticleType f_123745_,f_123766_,f_175830_,f_123804_,f_123769_,f_123810_;')
 extend('ServerLevel','public <T extends ParticleOptions> int m_8767_(T type,double x,double y,double z,int n,double a,double b,double c,double d){return 0;}')

@@ -7,17 +7,23 @@ import static io.embercrypt.Relics.*;
 /** Player-specific run ledger. Reward and choice bits are committed before the next frame. */
 final class Kit {
     int gold,potions=2,relics,kills,chests,vaults,springs,awards,offer,shock,dash,attack;
-    int services,smith,magic,runes,runeRooms;
+    int services,smith,magic,runes,runeRooms,sigils,sigilRooms;
+    boolean attuned;
     Doctrine style=Doctrine.NONE;
-    Skill skill=Skill.SHOCK;
+    Skill skill=Skill.SHOCK,reserve;
     boolean automatic,hunt; // hunt only lasts until the player leaves
     private final CompoundTag data;
     Kit(CompoundTag data){
         this.data=data;
         if(data==null)return;
         runes=read("runes")&0xfff;runeRooms=read("runeRooms");
+        sigils=read("sigils")&(Sigil.MASK|Sigil.SCAR);sigilRooms=read("sigilRooms");
+        attuned=read("attuned")!=0;
         int saved=read("skill");
         skill=Skill.read(saved);
+        int second=read("reserve")-1;
+        if(second>=0&&second<Skill.ORDER.size())reserve=Skill.read(second);
+        if(reserve==skill||reserve==Skill.HEAL||skill==Skill.HEAL)reserve=null;
         automatic=read("skillAuto")==1&&skill.ordinal()==saved&&skill!=Skill.HEAL;
         style=Doctrine.from(read("style"));
         services=read("services");smith=read("smith");magic=read("magic");
@@ -29,7 +35,9 @@ final class Kit {
     int read(String k){return data.m_128451_(k);}
     void save(){
         if(data==null)return;
+        data.m_128405_("sigils",sigils);data.m_128405_("sigilRooms",sigilRooms);data.m_128405_("attuned",attuned?1:0);
         data.m_128405_("runes",runes);data.m_128405_("runeRooms",runeRooms);
+        data.m_128405_("reserve",reserve==null?0:reserve.ordinal()+1);
         data.m_128405_("skill",skill.ordinal());data.m_128405_("skillAuto",automatic?1:0);
         data.m_128405_("style",style.ordinal());
         data.m_128405_("services",services);data.m_128405_("smith",smith);data.m_128405_("magic",magic);
@@ -63,7 +71,9 @@ final class Kit {
             case CAMP -> potions+=2;
             case FORGE -> smith+=2;
             case SHOP -> offer=VaultNet.SHOP;
-            case STORM -> magic++;
+            case STORM, WELL -> magic++;
+            case ARCHIVE -> gold+=8;
+            case BARGAIN -> {}
             case HUNT -> {gold+=10;offer=Relics.draw(relics,0,rng);}
             default -> throw new IllegalArgumentException();
         }
@@ -92,11 +102,27 @@ final class Kit {
         if(room<0||room>=Arena.COUNT-1||room%3!=2||offer!=0||(awards&(1<<room))!=0)return false;
         awards|=1<<room;offer=Relics.draw(relics,0,rng);save();return true;
     }
-    int rankBonus(){return magic+Rune.MASTERY.rank(runes);}
+    boolean offerSigil(int room,Branch role,RandomGenerator rng){
+        if(room<0||room>=Arena.COUNT||offer!=0||(sigilRooms&(1<<room))!=0)return false;
+        boolean blood=role==Branch.BARGAIN&&room%3==1;
+        if(!blood&&(role!=Branch.BOSS||room%6!=5||room==Arena.COUNT-1))return false;
+        int cards=Sigil.draw(room,sigils,blood,rng);
+        if(cards==0)return false;
+        sigilRooms|=1<<room;offer=cards;save();return true;
+    }
+    Sigil pickSigil(int index){
+        Sigil s=Sigil.card(offer,index);
+        if(s==null||s.owned(sigils))return null;
+        if(Sigil.sacrifice(offer))sigils|=Sigil.SCAR;
+        sigils|=1<<s.ordinal();offer=0;save();return s;
+    }
+    boolean has(Sigil s){return s.owned(sigils);}
+    int crown(){return has(Sigil.MINT)?Math.min(3,gold/30):0;}
+    int rankBonus(){return magic+Rune.MASTERY.rank(runes)+crown();}
     float shockPower(){return (13+5*rankBonus())*(has(THUNDER)?1.5f:1);}
     boolean offerRune(int room,Branch branch,RandomGenerator rng){
         if(room<0||room>=Arena.COUNT||offer!=0||style==Doctrine.NONE||(runeRooms&(1<<room))!=0)return false;
-        if(!(room%3==0&&branch==Branch.HALL||room%3==1&&branch==Branch.STORM))return false;
+        if(!(room%3==0&&branch==Branch.HALL||room%3==1&&(branch==Branch.STORM||branch==Branch.ARCHIVE)))return false;
         int draft=Rune.draw(room,runes,0,rng);
         if(draft==0)return false;
         runeRooms|=1<<room;offer=draft;save();return true;
@@ -107,9 +133,10 @@ final class Kit {
         runes=choice.raise(runes);offer=0;save();return choice;
     }
     boolean reroll(RandomGenerator rng){
+        if(Sigil.draft(offer))return false;
         if(Rune.draft(offer)){
             if(gold<8||Rune.refreshed(offer))return false;
-            int next=Rune.draw((offer>>>12)&15,runes,offer,rng);
+            int next=Rune.draw(Rune.room(offer),runes,offer,rng);
             if(next==0)return false;
             gold-=8;offer=next;save();return true;
         }
@@ -130,5 +157,5 @@ final class Kit {
     }
     double radius(){return has(THUNDER)?6:4;}
     int shockTime(){return Math.max(30,(has(CORE)?70:100)-magic*15-10*RelicSet.STORM.level(relics));}
-    int dashTime(){return (has(VOID)?24:36)-6*RelicSet.WIND.level(relics);}
+    int dashTime(){int base=(has(VOID)?24:36)-6*RelicSet.WIND.level(relics);return has(Sigil.GALE)?Math.round(base*.8f):base;}
 }

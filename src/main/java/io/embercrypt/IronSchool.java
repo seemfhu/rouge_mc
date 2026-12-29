@@ -22,6 +22,18 @@ public final class IronSchool implements MagicSchool {
         }
         hooks=listeners;
     }
+    private boolean visual=true;
+    public boolean tremor(ServerPlayer p,double radius){
+        if(!visual)return false;
+        try{
+            IronSchoolTremor.play(p,radius);
+            return true;
+        }catch(LinkageError|RuntimeException e){
+            visual=false;
+            System.getLogger("EmberCrypt").log(System.Logger.Level.WARNING,"Native tremor visuals unavailable",e);
+            return false;
+        }
+    }
     public boolean projectiles(){return hooks!=null;}
     public void bolt(ServerPlayer p,Skill skill,Mob target,float damage,Journey run){
         if(hooks==null)return;
@@ -43,6 +55,9 @@ public final class IronSchool implements MagicSchool {
             case FIRE -> SpellRegistry.FIREBOLT_SPELL;
             case ICE -> SpellRegistry.ICICLE_SPELL;
             case ARCANE -> SpellRegistry.MAGIC_MISSILE_SPELL;
+            case BLOOD -> SpellRegistry.BLOOD_SLASH_SPELL;
+            case HOLY -> SpellRegistry.GUIDING_BOLT_SPELL;
+            case LIGHTNING -> SpellRegistry.BALL_LIGHTNING_SPELL;
             case HEAL -> SpellRegistry.HEAL_SPELL;
             default -> null;
         };

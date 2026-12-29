@@ -34,13 +34,13 @@ probe.write_text(source.replace('class DamageSource {','class DamageSource exten
 compile_dir('tests','tests',os.pathsep.join(['build/classes','build/api','build/iron-mock']),[str(probe)])
 probe.unlink()
 subprocess.run(['java','-Xverify:all','-cp',os.pathsep.join(['build/tests','build/classes','build/api']),'io.embercrypt.RouteTest'],check=True)
-for t in ['io.embercrypt.NavigationTest','io.embercrypt.RaidTest','io.embercrypt.ClientTest','io.embercrypt.ReplayTest','io.embercrypt.ExpansionTest','io.embercrypt.TierTest','io.embercrypt.CombatTest','io.embercrypt.AimTest','io.embercrypt.SkillTest','io.embercrypt.RuneTest','io.embercrypt.CriticalTest','io.embercrypt.PickerTest','io.embercrypt.BookTest','io.embercrypt.RapidTest']:
+for t in ['io.embercrypt.NavigationTest','io.embercrypt.RaidTest','io.embercrypt.ClientTest','io.embercrypt.ReplayTest','io.embercrypt.ExpansionTest','io.embercrypt.TierTest','io.embercrypt.CombatTest','io.embercrypt.AimTest','io.embercrypt.SkillTest','io.embercrypt.RuneTest','io.embercrypt.CriticalTest','io.embercrypt.PickerTest','io.embercrypt.BookTest','io.embercrypt.RapidTest','io.embercrypt.SigilTest']:
     subprocess.run(['java','-Xverify:all','-cp',os.pathsep.join(['build/tests','build/classes','build/api','src/main/resources']),t],check=True)
 subprocess.run(['java','-Dtest.iron=true','-Xverify:all','-cp',
     os.pathsep.join(['build/tests','build/classes','build/api','build/iron-mock']),'io.embercrypt.IronTest'],check=True)
-artifact=out/'EmberCrypt-0.7.1-Forge-1.20.1.jar'
+artifact=out/'EmberCrypt-0.8.0-Forge-1.20.1.jar'
 with ZipFile(artifact,'w',ZIP_DEFLATED,compresslevel=9) as z:
-    z.writestr('META-INF/MANIFEST.MF','Manifest-Version: 1.0\r\nImplementation-Title: EmberCrypt\r\nImplementation-Version: 0.7.1\r\nMixinConfigs: embercrypt.mixins.json\r\n\r\n')
+    z.writestr('META-INF/MANIFEST.MF','Manifest-Version: 1.0\r\nImplementation-Title: EmberCrypt\r\nImplementation-Version: 0.8.0\r\nMixinConfigs: embercrypt.mixins.json\r\n\r\n')
     for folder in [out/'classes',Path('src/main/resources')]:
         for p in sorted(folder.rglob('*')):
             if p.is_file():z.write(p,p.relative_to(folder).as_posix())
@@ -48,15 +48,15 @@ with ZipFile(artifact,'w',ZIP_DEFLATED,compresslevel=9) as z:
         if Path(n).exists():z.write(n)
 with ZipFile(artifact) as z:
     assert z.testzip()==None
-    assert b'version="0.7.1"' in z.read('META-INF/mods.toml')
-    assert b'Implementation-Version: 0.7.1' in z.read('META-INF/MANIFEST.MF')
-    for name in ['Combat','Weapon','DungeonHit','DamageRules','CombatStats','Doctrine','EmberCrypt','SkillBook','IronSchool','IronSchoolHooks','Criticals','Skill','Rune','RuneEffects','NumberRules','Elements','RelicSet','client/CollectionBook']:
+    assert b'version="0.8.0"' in z.read('META-INF/mods.toml')
+    assert b'Implementation-Version: 0.8.0' in z.read('META-INF/MANIFEST.MF')
+    for name in ['Combat','Weapon','Sigil','IronSchoolTremor','DungeonHit','DamageRules','CombatStats','Doctrine','EmberCrypt','SkillBook','IronSchool','IronSchoolHooks','Criticals','Skill','Rune','RuneEffects','NumberRules','Elements','RelicSet','client/CollectionBook']:
         assert 'io/embercrypt/'+name+'.class' in z.namelist()
     rules=json.loads(z.read('embercrypt-elements.json'))
     keys=[s for row in rules.values() for s in row]
     assert len(rules)==13 and len(keys)==len(set(keys))
     assert {'irons_spellbooks:fire_magic','irons_spellbooks:fire_field','#minecraft:is_fire'}<=set(rules['FIRE'])
-    for key,kind in [('flame','FIRE'),('frost','FROST'),('arcane','ENDER'),('shock','LIGHTNING')]:
+    for key,kind in [('flame','FIRE'),('frost','FROST'),('arcane','ENDER'),('shock','LIGHTNING'),('blood','BLOOD'),('holy','HOLY')]:
         assert 'embercrypt:'+key in rules[kind]
         assert 'data/embercrypt/damage_type/'+key+'.json' in z.namelist()
     assert z.read('assets/embercrypt/textures/gui/relics.png')[16:24]==bytes([0,0,0,128,0,0,0,80])

@@ -51,7 +51,7 @@ final class VaultHud {
         int px=sx(w,VaultView.u),py=sy(h,VaultView.v);
         if(abs(px-w/2)<56&&py>=y+82&&py<y+101){
             int offer=VaultNet.frame()==null?0:VaultNet.frame().offer();
-            return offer==VaultNet.STYLE||Rune.draft(offer)&&Rune.refreshed(offer)?-1:3;
+            return Sigil.draft(offer)||offer==VaultNet.STYLE||Rune.draft(offer)&&Rune.refreshed(offer)?-1:3;
         }
         for(int i=0;i<3;i++)
             if(px>=left+a*i+2&&px<left+a*(i+1)-2&&py>=y&&py<y+75)return i;
@@ -84,7 +84,25 @@ final class VaultHud {
         boolean used=Rune.refreshed(f.offer());
         label(g,w/2-50,y+87,(used?"已重抽  ·  余额 ":VaultKeys.REROLL_NAME+" 重抽 8 金  ·  余 ")+f.coins(),used||f.coins()<8?DIM:GOLD);
     }
+    private static void sigilChoices(GuiGraphics g,int w,int h,VaultNet.Frame f){
+        int active=hover(w,h),a=card(w),left=(w-3*a)/2,y=h/2-56;
+        box(g,0,0,w,h,0xcc060b17);
+        label(g,w/2-51,y-31,"选择契印  ·  三选一",GOLD);
+        boolean blood=Sigil.sacrifice(f.offer());
+        label(g,w/2-87,y-16,blood?"血祭坛  ·  刻印后本局生命上限减 1 心":"永久生效至本局结束  ·  与强化叠加",blood?0xffff9099:MINT);
+        for(int i=0;i<3;i++){
+            var s=Sigil.card(f.offer(),i);if(s==null)continue;
+            int x=left+i*a+2,b=a-4,c=x+b/2;
+            frame(g,x,y,b,75,i==active?0xff303951:0xff111d2d,i==active?WHITE:s.color);
+            box(g,x+4,y+1,b-8,1,s.color);
+            label(g,x+6,y+7,""+(i+1),s.color);icon(g,s.icon,c-12,y+4,24);
+            label(g,c-18,y+31,s.title,s.color);label(g,x+6,y+45,s.first,WHITE);label(g,x+6,y+59,s.second,DIM);
+        }
+        var current=Sigil.card(f.offer(),active);
+        label(g,w/2-121,y+84,current==null?"点击或按 1 / 2 / 3 确认  ·  I 图鉴可查阅契印":current.description,DIM);
+    }
     private static void choices(GuiGraphics g,int w,int h,VaultNet.Frame f){
+        if(Sigil.draft(f.offer())){sigilChoices(g,w,h,f);return;}
         if(Rune.draft(f.offer())){runeChoices(g,w,h,f);return;}
         int active=hover(w,h),a=card(w),left=(w-3*a)/2,y=h/2-56;
         box(g,0,0,w,h,0x9c080c14);
@@ -248,40 +266,57 @@ final class VaultHud {
         int px=sx(w,VaultView.u),py=sy(h,VaultView.v);
         return px>=w-120&&px<w-6&&py>=5&&py<39;
     }
-    static int spellHit(int w,int h){
-        int dx=sx(w,VaultView.u)-w/2,dy=sy(h,VaultView.v)-(h/2-85+29);
-        if(dx< -112||dx>=112||dy<0||dy>=115||dy%23>=21)return -1;
-        return dy/23;
+    static boolean secondHit(int w,int h){
+        var f=VaultNet.frame();
+        if(f==null||!f.skills().expanded()||f.skills().skill()==Skill.HEAL)return false;
+        int x=sx(w,VaultView.u)-w/2,y=sy(h,VaultView.v)-h/2;
+        return x>=32&&x<142&&y>=73&&y<90;
     }
-    private static void spellPicker(GuiGraphics g,int w,int h,Skill.Panel slot){
-        int x=w/2-120,y=h/2-85,hot=spellHit(w,h);
-        box(g,0,0,w,h,0xa5070d18);
-        box(g,x,y,240,170,0xff0d1826);
-        box(g,x,y,240,2,slot.skill().color);
-        label(g,x+10,y+10,"选择法术",GOLD);
-        label(g,x+78,y+10,slot.status().title,slot.expanded()?MINT:DIM);
-        label(g,x+192,y+10,"O 关闭",DIM);
-        for(Skill s:Skill.values()){
-            int id=s.ordinal(),ty=y+29+id*23;
-            boolean on=slot.allows(s),current=slot.skill()==s;
+    static int spellHit(int w,int h){
+        int dx=sx(w,VaultView.u)-w/2+140,dy=sy(h,VaultView.v)-h/2+54;
+        var f=VaultNet.frame();
+        if(f==null||dx<0||dx>=282||dx%142>=138||dy<0||dy>=128||dy%32>=29)return -1;
+        return Skill.at(dy/32*2+dx/142,f.skills().mask()).ordinal();
+    }
+    static void spellPicker(GuiGraphics g,int w,int h,Skill.Panel slot){
+        int x=w/2-150,y=h/2-92,hot=spellHit(w,h);
+        box(g,0,0,w,h,0xac070c18);
+        frame(g,x,y,300,184,0xff101625,0xffad8150);
+        icon(g,27,x+10,y+8,17);
+        label(g,x+33,y+12,"选择法术",GOLD);
+        label(g,x+105,y+12,slot.status().title,slot.expanded()?MINT:DIM);
+        label(g,x+244,y+12,"O  关闭",DIM);
+        box(g,x+10,y+29,280,1,0xff39455b);
+        for(int n=0;n<Skill.ORDER.size();n++){
+            Skill s=Skill.at(n,slot.mask());
+            int id=s.ordinal(),tx=x+10+n%2*142,ty=y+38+n/2*32;
+            boolean on=slot.allows(s)&&(!VaultView.secondSlot||s!=Skill.HEAL),current=slot.skill()==s;
             int tint=on?s.color:0xff728096;
-            box(g,x+8,ty,224,21,!on?0xff141e2b:hot==id?0xff334a60:current?0xff243b4b:0xff192a39);
-            box(g,x+8,ty,2,21,tint);
-            label(g,x+15,ty+7,""+(id+1),tint);
-            icon(g,spell(s),x+24,ty+2,16);
-            label(g,x+44,ty+7,s.title,tint);
+            frame(g,tx,ty,138,29,!on?0xff141e2b:hot==id?0xff364961:current?0xff233e46:0xff192539,
+                    !on?0xff263348:hot==id?WHITE:current?MINT:0xff364560);
+            label(g,tx+5,ty+10,""+(n+1),tint);
+            icon(g,spell(s),tx+15,ty+4,20);
+            label(g,tx+40,ty+5,s.title,tint);
+            if(current)label(g,tx+107,ty+5,"主",MINT);
+            if(s==slot.reserve())label(g,tx+107,ty+5,"副",GOLD);
             String detail=switch(s){
-                case SHOCK -> "近身范围 · 免法力";
+                case SHOCK -> slot.expanded()?"地震波 · 免法力":"近身范围 · 免法力";
                 case FIRE -> "火焰弹 · 14 格";
                 case ICE -> "冰系弹 · 14 格";
-                case ARCANE -> "奥术弹 · 14 格";
-                case HEAL -> "回复生命 · 手动";
+                case ARCANE -> "末影弹 · 14 格";
+                case HEAL -> "恢复生命 · 手动";
+                case BLOOD -> "贯穿 · 吸血";
+                case HOLY -> "命中施加指引";
+                case LIGHTNING -> "碰墙反弹 · 持续";
             };
-            label(g,x+92,ty+7,on?detail:"不可用",on?WHITE:DIM);
-            label(g,x+193,ty+7,current?"已选":on?"选择":"—",current?MINT:tint);
+            label(g,tx+40,ty+17,on?detail:"不可用",on?DIM:tint);
         }
-        label(g,x+10,y+151,slot.status()==Skill.Status.READY?"点击或按 1–5 选择  ·  右键关闭  ·  战斗继续":
-                "/ember status 查看接入状态  ·  右键关闭",DIM);
+        boolean paired=slot.expanded()&&slot.skill()!=Skill.HEAL;
+        if(paired){
+            label(g,x+12,y+169,VaultView.secondSlot?"选副法术 · 重选可清空":"1–8 选择 · 右键关闭",DIM);
+            frame(g,x+182,y+165,110,17,secondHit(w,h)?0xff38475d:0xff243149,VaultView.secondSlot?MINT:GOLD);
+            label(g,x+189,y+169,VaultView.secondSlot?"返回主法术":"副法术  "+(slot.reserve()==null?"＋ 添加":slot.reserve().title),GOLD);
+        }else label(g,x+12,y+169,slot.expanded()?"治疗仅手动施放  ·  右键关闭":"/ember status 查看接入状态  ·  右键关闭",DIM);
     }
     private static void skillPanel(GuiGraphics g,int w,VaultNet.Frame f){
         int x=w-120;var slot=f.skills();Skill s=slot.skill();
@@ -291,7 +326,7 @@ final class VaultHud {
         label(g,x+29,10,s.title,hue);
         label(g,x+77,10,slot.busy()?"施法中":slot.cooldown()>0?cd(slot.cooldown()):slot.low()?"缺蓝":"O 选术",slot.low()?0xffff8581:DIM);
         boolean auto=slot.automatic()||f.hunt()>=0;
-        label(g,x+29,24,s==Skill.HEAL?"手动":f.hunt()>=0?"随战施法":auto?"G 自动开":"G 手动",auto?MINT:DIM);
+        label(g,x+29,24,s==Skill.HEAL?"手动":auto&&slot.reserve()!=null?"双法轮换":f.hunt()>=0?"随战施法":auto?"G 自动开":"G 手动",auto?MINT:DIM);
         icon(g,30,x+75,21,14);label(g,x+90,24,""+f.potions(),WHITE);
         if(!VaultView.sheet){
             if(f.phase()==1&&Rune.RESONANCE.rank(f.runes())>0&&f.meter()>0){
@@ -310,17 +345,17 @@ final class VaultHud {
         label(g,x+6,45,s==Skill.SHOCK?"震击 "+CombatStats.decimal(f.stats().shockPower()):"法力 "+slot.mana()+"   消耗 "+slot.cost(),WHITE);
         label(g,x+6,56,VaultKeys.DASH_NAME+" 闪避 "+cd(f.dash())+"   H 药水",DIM);
         int y=71;
-        box(g,x,y,128,30+13*Integer.bitCount(slot.mask()),INK);
+        box(g,x,y,128,75,INK);
         label(g,x+7,y+5,slot.expanded()?"Z 轮换 · "+slot.status().title:slot.status().title,GOLD);
-        y+=19;
-        for(Skill other:Skill.values()){
-            if((slot.mask()&(1<<other.ordinal()))==0)continue;
-            if(other==s){box(g,x+3,y-2,121,12,0xff2c3e52);gem(g,x+9,y+2,3,hue);}
-            label(g,x+17,y,other.title,other.color);
-            label(g,x+68,y,other.missile()?"14 格":other==Skill.HEAL?"自身":"范围",DIM);
-            y+=13;
+        for(int n=0;n<Skill.ORDER.size();n++){
+            Skill other=Skill.at(n,slot.mask());
+            int u=x+4+n%2*61,v=y+20+n/2*13;
+            if(!slot.allows(other))continue;
+            if(other==s||other==slot.reserve())box(g,u,v-2,59,12,other==s?0xff2c3e52:0xff503c26);
+            icon(g,spell(other),u+1,v-2,11);
+            label(g,u+15,v,other.title,other.color);
         }
-        y+=5;
+        y+=78;
         box(g,x,y,128,54,INK);
         label(g,x+7,y+3,"本局技能强化",GOLD);
         for(Rune rune:Rune.values()){

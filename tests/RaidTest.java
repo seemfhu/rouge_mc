@@ -29,11 +29,11 @@ public class RaidTest {
     static void ledger(){
         var data=new Data();Kit kit=new Kit(data);Random rand=new Random(77);
         check(kit.potions==2&&!kit.reroll(rand));
-        for(int room=0;room<15;room++){
+        for(int room=0;room<Arena.COUNT;room++){
             check(kit.chest(room));int gold=kit.gold;
             kit=new Kit(data);
             check(kit.gold==gold&&!kit.chest(room)&&kit.potions==room+3);
-            check(kit.award(room,rand)==(room%3==2&&room<14));
+            check(kit.award(room,rand)==(room%3==2&&room<Arena.COUNT-1));
             if(kit.offer!=0){
                 int old=kit.offer;
                 check(kit.reroll(rand)&&kit.gold==gold-8&&old!=kit.offer);
@@ -48,7 +48,7 @@ public class RaidTest {
                 check(!kit.award(room,rand));
             }
         }
-        check(Integer.bitCount(kit.relics)==4);
+        check(Integer.bitCount(kit.relics)==7);
         kit.relics=255;
         check(kit.kill(rand)==false&&!kit.kill(rand)&&kit.kill(rand));
         var stats=CombatStats.of(kit,Weapon.SWORD,5,2,0,false);

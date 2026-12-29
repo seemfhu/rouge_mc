@@ -11,14 +11,14 @@ final class CollectionBook {
     private static final Relics[] ITEMS=Relics.values();
     private static final Rune[] RUNES=Rune.values();
     private static final RelicSet[] SETS=RelicSet.values();
-    private static final String[] NAMES={"遗物","套装","技能强化"};
-    private static final int[] last={0,0,0};
+    private static final String[] NAMES={"遗物","套装","技能强化","契印"};
+    private static final int[] last={0,0,0,0};
     private static int tab;
     private static final int EDGE=0xff49576b,DEEP=0xff101625,SLATE=0xff1b2637,FAINT=0xff77879b;
     static void icon(GuiGraphics g,int id,int x,int y,int size){
         g.m_280411_(SHEET,x,y,size,size,(id%8)*16f,(id/8)*16f,16,16,128,80);
     }
-    static int spell(Skill s){return s==Skill.SHOCK?3:22+s.ordinal();}
+    static int spell(Skill s){return s==Skill.SHOCK?3:s.ordinal()>=5?32+s.ordinal()-5:22+s.ordinal();}
     static void frame(GuiGraphics g,int x,int y,int w,int h,int fill,int line){
         box(g,x+2,y,w-4,h,line);box(g,x,y+2,w,h-4,line);
         box(g,x+1,y+1,w-2,h-2,fill);
@@ -66,10 +66,10 @@ final class CollectionBook {
         if(id<0)for(Relics r:ITEMS)if(r.owned(f.relics())){id=r.ordinal();break;}
         last[0]=Math.max(0,id);
     }
-    static void page(int n){if(n>=0&&n<3)tab=n;}
+    static void page(int n){if(n>=0&&n<4)tab=n;}
     private static int hover(int dx,int dy){
         if(dx<0||dy<0)return -1;
-        int cell=tab==0?24:tab==1?23:39,cols=tab==0?5:tab==1?1:3;
+        int cell=tab==0?24:tab==1?23:tab==2?39:30,cols=tab==0?5:tab==1?1:tab==2?3:4;
         int col=tab==1?0:dx/cell,row=dy/cell;
         if(col>=cols||dx>=(tab==1?120:cols*cell)||row>=(tab==0?3:tab==1?5:2))return -1;
         return row*cols+col;
@@ -77,7 +77,7 @@ final class CollectionBook {
     static boolean click(int w,int h){
         int x=sx(w,VaultView.u)-w/2+151,y=sy(h,VaultView.v)-h/2+94;
         if(x<0||x>=302||y<0||y>=188||x>=274&&y<26)return false;
-        if(y>=29&&y<47&&x>=10&&x<292){page((x-10)/94);return true;}
+        if(y>=29&&y<47&&x>=10&&x<292){page((x-10)/71);return true;}
         int slot=hover(x-11,y-56);
         if(slot>=0)last[tab]=slot;
         else if(tab==0&&x>=145&&y>=139&&y<173){
@@ -100,12 +100,12 @@ final class CollectionBook {
         label(g,x+33,y+11,"烬石图鉴",GOLD);
         label(g,x+106,y+11,"第 "+(1+f.room()/3)+" 层   ·   "+f.stats().style().title,DIM);
         label(g,x+234,y+11,"I  收起",DIM);label(g,x+282,y+11,"×",WHITE);
-        for(int i=0;i<3;i++){
-            int tx=x+10+94*i;boolean on=tab==i;
-            box(g,tx,y+29,92,18,on?0xff43332c:SLATE);
-            box(g,tx,y+46,92,1,on?GOLD:EDGE);
+        for(int i=0;i<4;i++){
+            int tx=x+10+71*i;boolean on=tab==i;
+            box(g,tx,y+29,69,18,on?0xff43332c:SLATE);
+            box(g,tx,y+46,69,1,on?GOLD:EDGE);
             label(g,tx+6,y+34,""+(i+1),on?GOLD:FAINT);
-            label(g,tx+(i==2?28:36),y+34,NAMES[i],on?GOLD:WHITE);
+            label(g,tx+(i==2?20:27),y+34,NAMES[i],on?GOLD:WHITE);
         }
         box(g,x+138,y+55,1,115,EDGE);
         int a=x+11,b=y+56,r=x+147,mask=f.relics();
@@ -149,6 +149,28 @@ final class CollectionBook {
             box(g,r,b+77,142,1,EDGE);
             label(g,r,b+85,"2 件  "+set.pair,set.level(mask)>0?MINT:DIM);
             label(g,r,b+101,"3 件  "+set.full,set.level(mask)>1?GOLD:DIM);
+        }else if(tab==3){
+            var seals=Sigil.values();
+            for(Sigil item:seals){
+                int i=item.ordinal(),u=a+(i%4)*30,v=b+(i/4)*30;
+                boolean found=item.owned(f.sigils());
+                frame(g,u,v,27,27,i==id?0xff43332c:SLATE,i==id?WHITE:found?item.color:EDGE);
+                icon(g,item.icon,u+4,v+4,19);
+                if(!found)box(g,u+1,v+1,25,25,0x9609101a);
+                else box(g,u+9,v+23,9,2,GOLD);
+            }
+            label(g,a,b+66,"已刻印  "+Integer.bitCount(f.sigils()&Sigil.MASK)+" / 8",GOLD);
+            label(g,a,b+82,"二、四、六层首领掉落",DIM);
+            label(g,a,b+99,(f.sigils()&Sigil.SCAR)!=0?"血契 · 上限减 1 心":"血祭坛可额外刻印",0xfffe9b9f);
+            var seal=seals[id];
+            icon(g,seal.icon,r,b,24);
+            label(g,r+30,b+3,seal.title,seal.color);
+            label(g,r+30,b+16,seal.owned(f.sigils())?"本局已激活":"尚未获得",seal.owned(f.sigils())?MINT:DIM);
+            label(g,r,b+36,seal.first,WHITE);label(g,r,b+49,seal.second,MINT);
+            box(g,r,b+64,142,1,EDGE);
+            String desc=seal.description;
+            for(int j=0;j<desc.length();j+=14)label(g,r,b+72+13*(j/14),desc.substring(j,Math.min(desc.length(),j+14)),DIM);
+            if(seal==Sigil.MINT&&seal.owned(f.sigils()))label(g,r,b+100,"当前等级 +"+Math.min(f.coins()/30,3),GOLD);
         }else{
             for(var rune:RUNES){
                 int i=rune.ordinal(),u=a+i%3*39,v=b+i/3*39;
