@@ -1,0 +1,147 @@
+"""1.20.1 Forge 47 gameplay signatures. Evaluated by signatures.py only."""
+def extend(name,body='',inheritance=None):
+    path,base,decl,old=classes[name]
+    classes[name]=(path,base+' '+body,decl,old if inheritance is None else inheritance)
+
+extend('TickEvent','public static class ClientTickEvent extends TickEvent{}')
+forge('eventbus.api.Event','''public enum Result {DEFAULT,DENY,ALLOW}
+private boolean canceled; public boolean isCanceled(){return canceled;}
+public void setCanceled(boolean value){canceled=value;} public void setResult(Result v){}''')
+extend('InputEvent','''public static class MouseButton extends InputEvent{
+  public int getButton(){return 0;} public int getAction(){return 0;}
+  public static class Pre extends MouseButton{}}''',' extends Event')
+forge('client.gui.overlay.NamedGuiOverlay','public ResourceLocation id(){return null;}')
+forge('client.gui.overlay.VanillaGuiOverlay','CROSSHAIR; public ResourceLocation id(){return null;}','enum')
+forge('client.event.RenderGuiEvent','public GuiGraphics getGuiGraphics(){return null;} public static class Post extends RenderGuiEvent{}','class',' extends Event')
+forge('client.event.RenderGuiOverlayEvent','public NamedGuiOverlay getOverlay(){return null;} public static class Pre extends RenderGuiOverlayEvent{}','class',' extends Event')
+forge('event.level.BlockEvent','public LevelAccessor getLevel(){return null;}public static class BreakEvent extends BlockEvent{} public static class EntityPlaceEvent extends BlockEvent{}','class',' extends Event')
+forge('event.level.ExplosionEvent','public Level getLevel(){return null;} public static class Detonate extends ExplosionEvent{public java.util.List<BlockPos> getAffectedBlocks(){return null;}}','class',' extends Event')
+forge('event.entity.EntityEvent','public Entity getEntity(){return null;}','class',' extends Event')
+forge('event.entity.EntityMobGriefingEvent','','class',' extends EntityEvent')
+forge('event.entity.living.LivingEvent','public LivingEntity getEntity(){return null;}','class',' extends EntityEvent')
+forge('event.entity.living.LivingDestroyBlockEvent','','class',' extends LivingEvent')
+forge('event.entity.living.LivingDeathEvent','public DamageSource getSource(){return null;}','class',' extends LivingEvent')
+forge('event.entity.player.PlayerEvent','public Player getEntity(){return null;}public static class PlayerChangedDimensionEvent extends PlayerEvent{}','class',' extends LivingEvent')
+forge('event.entity.player.PlayerInteractEvent','''public Level getLevel(){return null;} public ItemStack getItemStack(){return null;}
+ public static class LeftClickBlock extends PlayerInteractEvent{} public static class RightClickBlock extends PlayerInteractEvent{}
+ public static class RightClickItem extends PlayerInteractEvent{}''','class',' extends PlayerEvent')
+mc('client.MouseHandler','public boolean m_91600_(){return true;}')
+mc('client.gui.Font')
+mc('client.gui.GuiGraphics','''public int m_280182_(){return 400;} public int m_280206_(){return 240;}
+public void m_280509_(int x,int y,int x2,int y2,int color){} public int m_280488_(Font f,String s,int x,int y,int c){return 0;}''')
+extend('Minecraft','public Font f_91062_; public MouseHandler f_91067_=new MouseHandler();')
+mc('nbt.Tag','','interface')
+extend('CompoundTag','private final java.util.Map<String,Integer> nums=new java.util.HashMap<>();public CompoundTag m_128469_(String key){return new CompoundTag();}public Tag m_128365_(String key,Tag t){return null;}',' implements Tag')
+mc('world.level.LevelAccessor','','interface',' extends BlockGetter')
+extend('Level','''public <T extends Entity> java.util.List<T> m_45976_(Class<T> type,AABB box){return java.util.List.of();}
+public Entity m_6815_(int id){return null;}''',' implements LevelAccessor')
+mc('world.phys.AABB','public AABB(double x,double y,double z,double a,double b,double c){}')
+extend('Vec3','public double f_82479_,f_82480_,f_82481_;')
+mc('world.level.block.Blocks','public static Block f_50087_;')
+mc('world.MenuProvider','','interface')
+mc('world.inventory.AbstractContainerMenu')
+mc('world.inventory.InventoryMenu','','class',' extends AbstractContainerMenu')
+extend('BlockState','public MenuProvider m_60750_(Level level,BlockPos pos){return null;} public boolean m_60713_(Block b){return false;}')
+mc('world.item.Item')
+for name in ['BucketItem','BlockItem']:mc('world.item.'+name,'','class',' extends Item')
+mc('world.item.ItemStack','public Item m_41720_(){return null;}')
+mc('world.InteractionHand','MAIN_HAND,OFF_HAND','enum')
+mc('world.damagesource.DamageSource','public Entity m_7639_(){return null;}')
+mc('world.damagesource.DamageSources','public DamageSource m_269075_(Player p){return new DamageSource();}')
+mc('world.entity.ai.attributes.Attribute')
+mc('world.entity.ai.attributes.Attributes','public static Attribute f_22281_,f_22276_,f_22279_;')
+mc('world.entity.ai.attributes.AttributeModifier','public enum Operation {ADDITION,MULTIPLY_TOTAL} public AttributeModifier(java.util.UUID id,String s,double v,Operation op){}')
+mc('world.entity.ai.attributes.AttributeInstance','''public AttributeModifier m_22111_(java.util.UUID id){return null;}
+public void m_22118_(AttributeModifier mod){}public void m_22120_(java.util.UUID id){}''')
+extend('Entity','''public boolean f_19864_;public boolean m_5833_(){return false;}public double m_20188_(){return 0;}
+public int m_19879_(){return 0;} public java.util.Set<String> m_19880_(){return java.util.Set.of();}
+public Level m_9236_(){return null;} public boolean m_20096_(){return true;}
+public double m_20280_(Entity e){double x=m_20185_()-e.m_20185_(),y=m_20186_()-e.m_20186_(),z=m_20189_()-e.m_20189_();return x*x+y*y+z*z;}
+public DamageSources m_269291_(){return new DamageSources();}
+public boolean m_6469_(DamageSource d,float f){return false;}''')
+mc('world.entity.LivingEntity','''public float m_21223_(){return 20;}public float m_21233_(){return 20;} public void m_21153_(float h){}
+public void m_5634_(float n){}public void m_5616_(float yaw){}public void m_21011_(InteractionHand hand,boolean all){}
+public boolean m_142582_(Entity e){return true;}public boolean m_6117_(){return false;}
+public double m_21133_(Attribute a){return 1;}public AttributeInstance m_21051_(Attribute a){return null;}''','class',' extends Entity')
+mc('world.entity.Mob','','class',' extends LivingEntity')
+mc('world.entity.player.Player','''public InventoryMenu f_36095_;public AbstractContainerMenu f_36096_;
+public java.util.OptionalInt m_5893_(MenuProvider menu){return java.util.OptionalInt.empty();}''','class',' extends LivingEntity')
+for n in ['LocalPlayer','ServerPlayer']:extend(n,'',' extends Player')
+mc('core.particles.ParticleOptions','','interface')
+mc('core.particles.SimpleParticleType','','class',' implements ParticleOptions')
+mc('core.particles.ParticleTypes','public static SimpleParticleType f_123745_,f_123766_,f_175830_,f_123804_,f_123769_,f_123810_;')
+extend('ServerLevel','public <T extends ParticleOptions> int m_8767_(T type,double x,double y,double z,int n,double a,double b,double c,double d){return 0;}')
+mc('network.FriendlyByteBuf','public int m_130242_(){return 0;}public FriendlyByteBuf m_130130_(int n){return this;}')
+forge('network.NetworkDirection','PLAY_TO_CLIENT,PLAY_TO_SERVER','enum')
+forge('network.NetworkEvent','''public static class Context{
+public ServerPlayer getSender(){return null;} public void setPacketHandled(boolean v){}
+public java.util.concurrent.CompletableFuture<Void> enqueueWork(Runnable r){return null;}}''')
+forge('network.PacketDistributor','''public static PacketDistributor<ServerPlayer> PLAYER=new PacketDistributor<>();
+public static class PacketTarget{} public PacketTarget with(java.util.function.Supplier<T> target){return null;}''','class','<T>')
+forge('network.simple.IndexedMessageCodec','public static class MessageHandler<M>{}')
+forge('network.simple.SimpleChannel','''public <M> IndexedMessageCodec.MessageHandler<M> registerMessage(int index,Class<M> clazz,
+java.util.function.BiConsumer<M,FriendlyByteBuf> encode,java.util.function.Function<FriendlyByteBuf,M> decode,
+java.util.function.BiConsumer<M,java.util.function.Supplier<NetworkEvent.Context>> handle,java.util.Optional<NetworkDirection> dir){return null;}
+public <M> void send(PacketDistributor.PacketTarget target,M msg){}public <M> void sendToServer(M msg){}''')
+forge('network.NetworkRegistry','''public static SimpleChannel newSimpleChannel(ResourceLocation n,java.util.function.Supplier<String> version,
+java.util.function.Predicate<String> a,java.util.function.Predicate<String> b){return new SimpleChannel();}''')
+extend('Minecraft','public boolean m_91302_(){return true;}')
+extend('Entity','public void m_146870_(){} public void m_20242_(boolean b){}public void m_20234_(int id){}public void m_6034_(double x,double y,double z){}')
+extend('ClientLevel','public void m_104627_(int id,Entity e){}')
+mc('world.entity.item.ItemEntity','public ItemEntity(Level w,double x,double y,double z,ItemStack s,double a,double b,double c){} public void m_32062_(){}','class',' extends Entity')
+extend('FriendlyByteBuf','public FriendlyByteBuf m_130055_(ItemStack s){return this;} public ItemStack m_130267_(){return null;}')
+mc('world.Container','''int m_6643_(); ItemStack m_8020_(int slot); void m_6836_(int index,ItemStack stack);
+boolean m_7983_();void m_6596_();''','interface')
+mc('world.entity.player.Inventory','''public ItemStack[] items=new ItemStack[41];public int changed;
+public Inventory(){java.util.Arrays.setAll(items,i->new ItemStack());}
+public int m_6643_(){return items.length;}public ItemStack m_8020_(int i){return items[i];}
+public void m_6836_(int i,ItemStack s){items[i]=s;} public void m_6596_(){changed++;}
+public boolean m_7983_(){for(ItemStack s:items)if(!s.m_41619_())return false;return true;}''','class',' implements Container')
+extend('ItemStack','''public int count,type,max=64;public ItemStack(){}
+public ItemStack(int t,int n,int m){type=t;count=n;max=m;}
+public static boolean m_150942_(ItemStack a,ItemStack b){return a.type==b.type;}
+public boolean m_41619_(){return count<=0;}public int m_41613_(){return count;}
+public boolean m_41753_(){return max>1;}public int m_41741_(){return max;}
+public void m_41769_(int n){count+=n;}public void m_41774_(int n){count-=n;}
+public ItemStack m_41777_(){return new ItemStack(type,count,max);}
+public ItemStack m_41620_(int n){int part=Math.min(n,count);count-=part;return new ItemStack(type,part,max);}''')
+mc('world.level.block.entity.BlockEntity')
+extend('Level','public BlockEntity m_7702_(BlockPos p){return null;} public void m_7696_(BlockPos p,Block b,int type,int amount){}')
+extend('Player','public Inventory bag=new Inventory(); public Inventory m_150109_(){return bag;}')
+extend('AbstractContainerMenu','public void m_38946_(){}')
+extend('BlockPos','public boolean equals(Object o){return o instanceof BlockPos p&&p.x==x&&p.y==y&&p.z==z;}public int hashCode(){return java.util.Objects.hash(x,y,z);}')
+mc('world.level.block.state.properties.Property','','class','<T extends Comparable<T>>')
+mc('world.level.block.state.properties.BooleanProperty','','class',' extends Property<Boolean>')
+mc('world.level.block.state.properties.BlockStateProperties','public static BooleanProperty f_61435_,f_61447_;')
+mc('world.level.block.state.StateHolder','public <T extends Comparable<T>,V extends T> S m_61124_(Property<T> p,V v){return (S)this;}','class','<O,S>')
+extend('BlockState','',' extends StateHolder<Block,BlockState>')
+
+# Combat fixtures (only compiled into build/api). Deliberately simple Forge event simulation.
+forge('eventbus.api.EventPriority','HIGHEST,HIGH,NORMAL,LOW,LOWEST','enum')
+extend('SubscribeEvent','EventPriority priority() default EventPriority.NORMAL;')
+extend('Registry','default ResourceLocation m_7981_(T value){return null;}')
+extend('BuiltInRegistries','public static DefaultedRegistry<Item> f_257033_;')
+extend('Attributes','public static Attribute f_22283_=new Attribute();')
+extend('ItemStack','public int wear; public <T extends LivingEntity> void m_41622_(int amount,T actor,java.util.function.Consumer<T> cb){wear+=amount;}')
+extend('DamageSource','public Entity m_7640_(){return m_7639_();}')
+extend('LivingEntity','public ItemStack m_21205_(){return new ItemStack();} public void m_21190_(InteractionHand hand){}')
+extend('Player','public boolean m_7500_(){return false;} public float m_36403_(float progress){return 1;} public void m_5706_(Entity e){}')
+extend('ServerLevel','public boolean m_7967_(Entity e){return false;}')
+mc('world.entity.projectile.AbstractArrow','public enum Pickup{ALLOWED,DISALLOWED} public Pickup f_36705_; public double damage;public void m_36781_(double d){damage=d;}','class',' extends Entity')
+mc('world.entity.projectile.Arrow','''public double dx,dy,dz;public float speed;public LivingEntity owner;
+public Arrow(Level l,LivingEntity p){owner=p;}
+private final CompoundTag nbt=new CompoundTag(); public CompoundTag getPersistentData(){return nbt;}
+public void m_6686_(double x,double y,double z,float s,float scatter){dx=x;dy=y;dz=z;speed=s;}''','class',' extends AbstractArrow')
+for evt in ['LivingAttackEvent','LivingHurtEvent','LivingDamageEvent']:
+    forge('event.entity.living.'+evt, '''private float amount; private LivingEntity mob; private DamageSource source;
+    public '''+evt+'''(LivingEntity m,DamageSource s,float n){mob=m;source=s;amount=n;}
+    public LivingEntity getEntity(){return mob;} public DamageSource getSource(){return source;}
+    public float getAmount(){return amount;} public void setAmount(float n){amount=n;}''','class',' extends LivingEvent')
+path,body,decl,base=classes['VanillaGuiOverlay']
+classes['VanillaGuiOverlay']=(path,body.replace('CROSSHAIR;', 'CROSSHAIR,PLAYER_LIST;'),decl,base)
+
+mc('sounds.SoundEvent')
+mc('sounds.SoundEvents','public static SoundEvent f_11687_;')
+mc('sounds.SoundSource','PLAYERS','enum')
+extend('Level','public void m_6263_(Player p,double x,double y,double z,SoundEvent s,SoundSource category,float volume,float pitch){}')
+extend('ParticleTypes','public static SimpleParticleType f_123797_;')

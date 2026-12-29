@@ -1,0 +1,106 @@
+package io.embercrypt;
+
+import net.minecraft.nbt.CompoundTag;
+import java.util.random.RandomGenerator;
+import static io.embercrypt.Relics.*;
+
+/** Player-specific run ledger. Reward and choice bits are committed before the next frame. */
+final class Kit {
+    int gold,potions=2,relics,kills,chests,vaults,springs,awards,offer,shock,dash,attack;
+    int services,smith,magic;
+    Doctrine style=Doctrine.NONE;
+    private final CompoundTag data;
+    Kit(CompoundTag data){
+        this.data=data;
+        if(data==null)return;
+        style=Doctrine.from(read("style"));
+        services=read("services");smith=read("smith");magic=read("magic");
+        gold=read("gold");kills=read("kills");relics=read("relics");offer=read("offer");
+        chests=read("chests");vaults=read("vaults");springs=read("springs");awards=read("awards");
+        if(data.m_128441_("potions"))potions=read("potions");
+        shock=read("shock");dash=read("dash");attack=read("attack");
+    }
+    int read(String k){return data.m_128451_(k);}
+    void save(){
+        if(data==null)return;
+        data.m_128405_("style",style.ordinal());
+        data.m_128405_("services",services);data.m_128405_("smith",smith);data.m_128405_("magic",magic);
+        data.m_128405_("gold",gold);data.m_128405_("kills",kills);data.m_128405_("relics",relics);
+        data.m_128405_("potions",potions);data.m_128405_("offer",offer);
+        data.m_128405_("vaults",vaults);data.m_128405_("springs",springs);
+        data.m_128405_("chests",chests);data.m_128405_("awards",awards);
+        data.m_128405_("shock",shock);data.m_128405_("dash",dash);data.m_128405_("attack",attack);
+    }
+    boolean has(Relics r){return r.owned(relics);}
+    boolean chest(int id){
+        if(id<0||id>=Arena.COUNT||(chests&(1<<id))!=0)return false;
+        chests|=1<<id;gold+=7;potions++;save();return true;
+    }
+    boolean vault(int id){
+        if(id<0||id>=Arena.COUNT-1||(vaults&(1<<id))!=0)return false;
+        vaults|=1<<id;gold+=12;save();return true;
+    }
+    boolean spring(int id){
+        if(id<0||id>=Arena.COUNT-1||(springs&(1<<id))!=0)return false;
+        springs|=1<<id;potions++;save();return true;
+    }
+    boolean kill(RandomGenerator rng){
+        gold+=2+rng.nextInt(2)+(has(LUCK)?2:0);kills++;if(has(STEP))dash=0;save();
+        return has(PACT)&&kills%3==0;
+    }
+    boolean service(int room,Branch branch,RandomGenerator rng){
+        if(room<0||room>=Arena.COUNT||room%3!=1||offer!=0||(services&(1<<room))!=0||branch==Branch.HALL||branch==Branch.BOSS)return false;
+        services|=1<<room;
+        switch(branch){
+            case CAMP -> potions+=2;
+            case FORGE -> smith+=2;
+            case SHOP -> offer=VaultNet.SHOP;
+            case STORM -> magic++;
+            case HUNT -> {gold+=10;offer=Relics.draw(relics,0,rng);}
+            default -> throw new IllegalArgumentException();
+        }
+        save();return true;
+    }
+    boolean trade(int key,RandomGenerator rng){
+        if(offer!=VaultNet.SHOP||key<0||key>3)return false;
+        int cost=VaultNet.PRICES[key];
+        if(gold<cost)return false;
+        int draft=key==2?Relics.draw(relics,0,rng):0;
+        if(key==2&&draft==0)return false;
+        gold-=cost;
+        if(key==0)potions+=3;
+        if(key==1)smith++;
+        offer=draft;save();return true;
+    }
+    boolean offerStyle(){
+        if(style!=Doctrine.NONE||offer!=0)return false;
+        offer=VaultNet.STYLE;save();return true;
+    }
+    boolean chooseStyle(int slot){
+        if(slot<0||slot>2||offer!=VaultNet.STYLE||style!=Doctrine.NONE)return false;
+        style=Doctrine.from(slot+1);offer=0;save();return true;
+    }
+    boolean award(int room,RandomGenerator rng){
+        if(room<0||room>=Arena.COUNT-1||room%3!=2||offer!=0||(awards&(1<<room))!=0)return false;
+        awards|=1<<room;offer=Relics.draw(relics,0,rng);save();return true;
+    }
+    boolean reroll(RandomGenerator rng){
+        if(gold<8||offer==0||offer==VaultNet.SHOP||offer==VaultNet.STYLE)return false;
+        gold-=8;offer=Relics.draw(relics,offer,rng);save();return true;
+    }
+    Relics pick(int slot){
+        Relics r=Relics.choice(offer,slot);
+        if(r==null||has(r))return null;
+        relics|=r.bit();offer=0;save();return r;
+    }
+    void step(){
+        if(attack+shock+dash==0)return;
+        if(attack>0)attack--;
+        if(shock>0)shock--;
+        if(dash>0)dash--;
+        save();
+    }
+    double radius(){return has(THUNDER)?6:4;}
+    int shockTime(){return Math.max(30,(has(CORE)?70:100)-magic*15);}
+    int dashTime(){return has(VOID)?24:36;}
+}

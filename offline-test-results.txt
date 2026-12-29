@@ -1,0 +1,31 @@
+EmberCrypt 0.5.0 | Java 17 bytecode, OpenJDK 21 compiler (source/target 17), offline signatures.
+Simulation only. No Minecraft client, Forge runtime or optional weapon mods were started.
+SHA256 3be3fc871ec0a72a4cee9c4c3eaebbbdb28ded46c85e2ebab54ed2fdf0df89f1  EmberCrypt-0.5.0-Forge-1.20.1.jar
+
+warning: [options] system modules path not set in conjunction with -source 17
+Note: build/signatures/net/minecraft/world/level/block/state/StateHolder.java uses unchecked or unsafe operations.
+Note: Recompile with -Xlint:unchecked for details.
+1 warning
+warning: [options] system modules path not set in conjunction with -source 17
+1 warning
+warning: [options] system modules path not set in conjunction with -source 17
+1 warning
+Pass: five tiers, branch -1, 11 fights, four ascents, 10993 rising columns, peak 284 models; 46490 blocks.
+Pass: five tiers, branch 1, 12 fights, four ascents, 10993 rising columns, peak 284 models; 46490 blocks.
+Pass: 10000 projection and strafe samples, 2098 paths, both second rooms per tier, gates and route convergence.
+Pass (test doubles): travel, origin protection, rescue, 8 movement directions, dimension check and view toggle.
+Pass (test doubles): guard selection, sight, reach, cooldown, auto chest latch, data ledger, relics, action checks, dimension protection, packet fields.
+Pass (test doubles): travel, origin protection, rescue, 8 movement directions, dimension check and view toggle.
+Pass (test doubles): pointer to floor, walk around pillar with inertia, reject void, menu pass-through and relic HUD draw calls.
+Pass (test doubles): read legacy progress, restart on separate terrain, recover interrupted rise, original return point.
+Pass: all 8514 unsealed walkable tiles connected, across five independent tiers.
+Pass (test doubles): full bag, partial transfer, retry, 20 stored side rewards, burst payload.
+Pass (test doubles): travel, origin protection, rescue, 8 movement directions, dimension check and view toggle.
+Pass (test doubles): held steering without repeats, edge wait and bridge resume, turning, release, GUI cancel, temporary 3D loot cleanup.
+Pass (test doubles): travel, origin protection, rescue, 8 movement directions, dimension check and view toggle.
+Pass (test doubles): 28 automatic trips with progressive floors and inertial input, 320 branch builds, shop, draft, no duplication.
+Pass (test doubles): travel, origin protection, rescue, 8 movement directions, dimension check and view toggle.
+Pass (test doubles): native melee hooks, bow flights, ammo, rejected spawn, scoped damage, targeting, cooldown, snapshots, styles, 15 relics.
+Pass (test doubles): travel, origin protection, rescue, 8 movement directions, dimension check and view toggle.
+Pass (test doubles): mouse-to-body projection, range, Tab press/release, style choices and route buttons.
+Verified build/EmberCrypt-0.5.0-Forge-1.20.1.jar

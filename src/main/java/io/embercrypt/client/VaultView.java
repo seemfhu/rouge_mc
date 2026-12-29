@@ -1,0 +1,319 @@
+package io.embercrypt.client;
+
+import java.util.ArrayDeque;
+import io.embercrypt.*;
+import io.embercrypt.Navigation.*;
+import static io.embercrypt.Navigation.Surface.*;
+import static java.lang.Math.*;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.player.Input;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.level.Level;
+import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.client.event.*;
+import net.minecraftforge.client.gui.overlay.VanillaGuiOverlay;
+import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.common.Mod;
+
+@Mod.EventBusSubscriber(modid="embercrypt",value=Dist.CLIENT)
+public final class VaultView {
+    public static final float YAW=Navigation.YAW, PITCH=Navigation.PITCH;
+    private static boolean enabled=true;
+    private static float span=19f;
+    static int ground(){
+        var f=VaultNet.frame();
+        return Arena.height(f==null?0:f.room())+1;
+    }
+    private static Camera camera;
+    static double u=.18,v=.14;
+    private static final ArrayDeque<Point> path=new ArrayDeque<>();
+    private static Level previous;
+    private static int stalled,miss;
+    private static double best;
+    private static Point rejected,lastGoal;
+    private static boolean held;
+    private static int holdTicks;
+    static boolean sheet;
+    private static int lastFocus,focusAge;
+    // Hover is only a preference. The server rechecks room ownership, sight and range.
+    private static int hoverTarget(){
+        var f=VaultNet.frame();
+        if(camera==null||f==null||f.phase()!=Journey.Phase.COMBAT.ordinal()||f.offer()!=0
+           ||!f.stats().weapon().enabled()||f.stats().emptyBow())return 0;
+        var mc=Minecraft.m_91087_();var p=mc.f_91074_;
+        double x=p.m_20185_(),y=p.m_20186_(),z=p.m_20189_(),r=f.stats().radius();
+        double best=Double.POSITIVE_INFINITY;int id=0;
+        var zone=new AABB(x-r,y-3,z-r,x+r,y+4,z+r);
+        for(var m:mc.f_91073_.m_45976_(Mob.class,zone)){
+            if(!m.m_6084_()||p.m_20280_(m)>r*r)continue;
+            Point feet=camera.project(m.m_20185_(),m.m_20186_(),m.m_20189_());
+            Point head=camera.project(m.m_20185_(),m.m_20188_(),m.m_20189_());
+            double dx=(feet.x()-u)*camera.halfHeight()*camera.aspect();
+            double dy=max(0,max(head.z()-v,v-feet.z()))*camera.halfHeight();
+            double score=hypot(dx,dy);
+            if(score<=.49&&score<best&&p.m_142582_(m)){best=score;id=m.m_19879_();}
+        }
+        return id;
+    }
+    private static void focus(boolean ready){
+        int id=ready?hoverTarget():0;
+        if(id!=lastFocus||id!=0&&++focusAge>=4){
+            if(inside()&&VaultNet.frame()!=null)VaultNet.act(VaultNet.FOCUS,id);
+            lastFocus=id;focusAge=0;
+        }
+    }
+    private static double pressU,pressV,sampledU,sampledV;
+    private static Crossing trip;
+    private static int routeTick;
+    private static Point planned;
+    private static Point playerPos(){
+        var p=Minecraft.m_91087_().f_91074_;
+        return new Point(p.m_20185_(),p.m_20189_());
+    }
+    static boolean walking(){return trip!=null;}
+    static double progress(){return trip==null?0:trip.progress(playerPos());}
+    private static void toggleCrossing(int direction){
+        var f=VaultNet.frame();
+        boolean cancel=trip!=null;
+        stop();
+        if(cancel||Crossing.next(f)<0||!ready())return;
+        trip=new Crossing(f,playerPos(),direction);routeTick=0;
+        followBridge(f);
+    }
+    private static void followBridge(VaultNet.Frame f){
+        var at=playerPos();
+        if(!trip.running(f,at)){stop();return;}
+        if(routeTick++%4!=0)return;
+        Point goal=trip.destination(f,at,VaultView::terrain);
+        if(goal.equals(planned)&&!path.isEmpty())return;
+        if(at.distance(goal)<.20)return;
+        var next=Navigation.route(at,goal,VaultView::terrain);
+        if(next.isEmpty())return; // Incomplete or unloaded bridge. Never skip a gap.
+        if(!next.get(0).equals(path.peekFirst())){stalled=0;best=Double.MAX_VALUE;}
+        planned=goal;path.clear();path.addAll(next);
+    }
+    private static void stop(){
+        trip=null;planned=null;
+        held=false;holdTicks=0;lastGoal=null;path.clear();miss=0;
+    }
+    private static int width,height;
+    private static final ResourceLocation CARPET=new ResourceLocation("minecraft","moss_carpet");
+    private VaultView(){}
+    public static boolean inside(){
+        var world=Minecraft.m_91087_().f_91073_;
+        return world!=null&&"embercrypt:vault".equals(world.m_46472_().m_135782_().toString());
+    }
+    public static boolean active(){return enabled&&inside();}
+    public static float halfHeight(){return span*.5f;}
+    public static float aspect(){
+        var win=Minecraft.m_91087_().m_91268_();
+        return max(1,win.m_85441_())/(float)max(1,win.m_85442_());
+    }
+    public static void anchor(double x,double y,double z){
+        camera=new Camera(x,y,z,halfHeight(),aspect());
+    }
+    static boolean ready(){
+        var mc=Minecraft.m_91087_();
+        return active()&&mc.f_91080_==null&&mc.f_91074_!=null&&mc.m_91302_()&&mc.f_91067_.m_91600_()&&!mc.f_91074_.m_5833_();
+    }
+    public static boolean pointer(double dx,double dy){
+        if(!ready())return false;
+        var win=Minecraft.m_91087_().m_91268_();
+        u=max(-.994,min(.994,u+2*dx/max(1,win.m_85441_())));
+        v=max(-.994,min(.994,v+2*dy/max(1,win.m_85442_())));
+        return true;
+    }
+    @SubscribeEvent public static void tick(TickEvent.ClientTickEvent e){
+        if(e.phase!=TickEvent.Phase.END)return;
+        var mc=Minecraft.m_91087_();
+        if(previous!=mc.f_91073_){
+            previous=mc.f_91073_;stop();camera=null;lastFocus=focusAge=0;sheet=false;u=.18;v=.14;
+            if(!inside())VaultNet.clear();
+        }
+        boolean can=ready()&&!choosing();
+        focus(can);
+        if(!can){stop();sheet=false;}
+        else if(trip!=null)followBridge(VaultNet.frame());
+        else if(held){
+            holdTicks++;
+            // Keep quick taps anchored to the initial world position. Even a stationary
+            // pointer moves across the floor as the camera follows the character.
+            if(holdTicks>=4||hypot(u-pressU,v-pressV)>.008){
+                if(holdTicks%2==0||hypot(u-sampledU,v-sampledV)>.016)steer(true);
+            }
+        }
+        Spoils.tick(inside());
+        if(miss>0)miss--;
+    }
+    private static Surface terrain(Tile t){
+        var level=Minecraft.m_91087_().f_91073_;
+        if(level==null||abs(t.x())>Arena.WIDTH||t.z()>12||t.z()< -29000500)return VOID;
+        if(level.m_8055_(new BlockPos(t.x(),ground()-1,t.z())).m_60795_())return VOID;
+        var feet=level.m_8055_(new BlockPos(t.x(),ground(),t.z()));
+        if(!feet.m_60795_()&&!feet.m_60713_(BuiltInRegistries.f_256975_.m_7745_(CARPET)))return BLOCKED;
+        return level.m_8055_(new BlockPos(t.x(),ground()+1,t.z())).m_60795_()?FLOOR:BLOCKED;
+    }
+    private static Point hit(){
+        var level=Minecraft.m_91087_().f_91073_;
+        // Intersect the visible sides and tops, not the floor hidden behind a pillar.
+        for(int i=64;i>0;i--){
+            double dy=i/8d-.001;
+            Point pt=camera.ray(u,v,ground()+dy);
+            Tile t=pt.tile();
+            if(abs(t.x())>Arena.WIDTH)continue;
+            var b=level.m_8055_(new BlockPos(t.x(),ground()+(int)dy,t.z()));
+            if(!b.m_60795_()&&terrain(t)==BLOCKED)return pt;
+        }
+        return camera.ray(u,v,ground());
+    }
+    private static void steer(boolean follow){
+        if(camera==null)return;
+        sampledU=u;sampledV=v;
+        LocalPlayer p=Minecraft.m_91087_().f_91074_;
+        Point from=new Point(p.m_20185_(),p.m_20189_()),goal=hit();
+        if(follow&&terrain(goal.tile())==VOID){
+            // Run up to the safe edge while the rest of a bridge is rising.
+            // Never send the avatar to an unsupported column.
+            double len=from.distance(goal);
+            int steps=(int)ceil(len*3);
+            Point edge=from;
+            for(int i=1;i<=steps;i++){
+                Point q=new Point(from.x()+(goal.x()-from.x())*i/steps,from.z()+(goal.z()-from.z())*i/steps);
+                if(terrain(q.tile())==VOID)break;
+                edge=q;
+            }
+            goal=edge;
+        }
+        if(follow&&from.distance(goal)<.20){path.clear();lastGoal=null;miss=0;return;}
+        if(follow&&lastGoal!=null&&lastGoal.tile().equals(goal.tile())&&lastGoal.distance(goal)<.32
+             &&!path.isEmpty()&&stalled<8)return;
+        Point prior=path.peekFirst();
+        var next=Navigation.route(from,goal,VaultView::terrain);
+        path.clear();path.addAll(next);lastGoal=goal;miss=0;
+        if(prior==null||!prior.equals(path.peekFirst())){stalled=0;best=Double.MAX_VALUE;}
+        if(path.isEmpty()){miss=8;rejected=camera.ray(u,v,ground());}
+    }
+    private static boolean choosing(){
+        return VaultNet.frame()!=null&&VaultNet.frame().offer()!=0;
+    }
+    private static void choose(int slot){
+        var f=VaultNet.frame();
+        if(f!=null&&f.offer()!=0&&slot>=0&&slot<=3)VaultNet.act(slot,f.offer());
+    }
+    @SubscribeEvent public static void mouse(InputEvent.MouseButton.Pre e){
+        if(e.getButton()==0&&e.getAction()==0){
+            if(held&&ready()&&!choosing()&&hypot(u-sampledU,v-sampledV)>.008)steer(true);
+            held=false;holdTicks=0;lastGoal=null;
+            return;
+        }
+        if(!ready()||e.getButton()<0||e.getButton()>1)return;
+        if(e.getAction()!=1)return; // Allow releases to clear a previously held vanilla key.
+        e.setCanceled(true);
+        if(choosing()){
+            stop();if(e.getButton()==0)choose(VaultHud.hover(width,height));
+        }else if(e.getButton()==0&&VaultHud.nextHit(width,height,VaultNet.frame())){
+            toggleCrossing(u<0?-1:1);
+        }else if(e.getButton()==0){
+            stop();held=true;pressU=u;pressV=v;steer(false);
+        }
+        else VaultNet.act(VaultNet.SHOCK,0);
+    }
+    @SubscribeEvent public static void crosshair(RenderGuiOverlayEvent.Pre e){
+        if(active()&&(VanillaGuiOverlay.CROSSHAIR.id().equals(e.getOverlay().id())
+            ||sheet&&VanillaGuiOverlay.PLAYER_LIST.id().equals(e.getOverlay().id())))e.setCanceled(true);
+    }
+    @SubscribeEvent public static void draw(RenderGuiEvent.Post e){
+        if(!ready())return;
+        var g=e.getGuiGraphics();width=g.m_280182_();height=g.m_280206_();
+        var f=VaultNet.frame();
+        if(camera!=null&&!choosing()){
+            if(!walking()&&!path.isEmpty())VaultHud.mark(g,camera,path.getLast(),0xff66f4dd);
+            if(miss>0)VaultHud.mark(g,camera,rejected,0xffff6559);
+            if(f!=null&&f.target()!=0){
+                Entity foe=Minecraft.m_91087_().f_91073_.m_6815_(f.target());
+                if(foe!=null&&foe.m_6084_())VaultHud.foe(g,camera,foe,f);
+            }
+        }
+        VaultHud.render(g,f);
+    }
+    @SubscribeEvent public static void key(InputEvent.Key e){
+        if(e.getKey()==258){
+            sheet=e.getAction()!=0&&ready()&&!choosing();
+            return;
+        }
+        if(e.getAction()!=1||!inside()||Minecraft.m_91087_().f_91080_!=null)return;
+        int key=e.getKey();
+        if(key==86){enabled=!enabled;stop();sheet=false;return;}
+        if(choosing()){
+            if(key>=49&&key<=51)choose(key-49);
+            if(key==82)choose(3);
+            return;
+        }
+        if(!active())return;
+        if((key==78||key==77&&Crossing.fork(VaultNet.frame()))&&Crossing.next(VaultNet.frame())>=0){toggleCrossing(key==78?-1:1);return;}
+        if(key==91)span=min(30f,span+1.5f);
+        if(key==93)span=max(9f,span-1.5f);
+        if(key==72)VaultNet.act(VaultNet.POTION,0);
+        if(key==75)VaultNet.act(VaultNet.SHOCK,0);
+        if(key==342&&camera!=null){
+            Point aim=camera.ray(u,v,ground());
+            int yaw=(int)round(toDegrees(atan2(camera.x()-aim.x(),aim.z()-camera.z())));
+            stop();VaultNet.act(VaultNet.DASH,Math.floorMod(yaw,360));
+        }
+    }
+    private static Point drive(LocalPlayer p){
+        Point at=new Point(p.m_20185_(),p.m_20189_());
+        while(!path.isEmpty()){
+            Point node=path.getFirst();
+            double d=node.distance(at);
+            if(d<(path.size()==1?.14:.23)){path.remove();best=Double.MAX_VALUE;stalled=0;continue;}
+            if(d>3.8||terrain(node.tile())!=FLOOR||stalled>15){path.clear();break;}
+            if(d<best-.018){best=d;stalled=0;}else stalled++;
+            double speed=path.size()==1?min(1,d*2.3):1;
+            return new Point((node.x()-at.x())*speed/d,(node.z()-at.z())*speed/d);
+        }
+        return null;
+    }
+    @SubscribeEvent public static void movement(MovementInputUpdateEvent event){
+        if(!active())return;
+        var mc=Minecraft.m_91087_();
+        LocalPlayer p=mc.f_91074_;
+        if(p==null||p.m_20159_()||p.m_5833_())return;
+        Input keys=event.getInput();
+        float f=keys.f_108567_,l=keys.f_108566_;
+        if(mc.f_91080_!=null||choosing()){
+            stop();keys.f_108567_=keys.f_108566_=0;return;
+        }
+        Point move;
+        if(abs(f)+abs(l)>.0001f){
+            stop();
+            double angle=toRadians(YAW)-atan2(l,f),speed=min(1,hypot(f,l));
+            move=new Point(-sin(angle)*speed,cos(angle)*speed);
+        }else move=drive(p);
+        var state=VaultNet.frame();
+        Entity target=state==null||state.target()==0?null:mc.f_91073_.m_6815_(state.target());
+        boolean aim=target!=null&&target.m_6084_();
+        if(!aim&&move==null)return;
+        double dx=aim?target.m_20185_()-p.m_20185_():move.x();
+        double dz=aim?target.m_20189_()-p.m_20189_():move.z();
+        float yaw=(float)toDegrees(atan2(-dx,dz));
+        float diff=(yaw-p.m_146908_())%360f;
+        if(diff>180)diff-=360;if(diff< -180)diff+=360;
+        p.m_146922_(p.m_146908_()+diff);
+        p.m_146926_(aim?(float)toDegrees(atan2(p.m_20188_()-target.m_20188_(),max(.1,hypot(dx,dz)))):10f);
+        if(move==null)return;
+        if(!aim){
+            keys.f_108567_=(float)hypot(move.x(),move.z());keys.f_108566_=0;
+        }else{
+            Point axes=Navigation.controls(move.x(),move.z(),yaw);
+            keys.f_108567_=(float)axes.x();keys.f_108566_=(float)axes.z();
+        }
+    }
+}

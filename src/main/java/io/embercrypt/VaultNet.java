@@ -1,0 +1,82 @@
+package io.embercrypt;
+
+import java.util.*;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraftforge.network.*;
+import net.minecraftforge.network.simple.SimpleChannel;
+
+/** Only the server chooses targets, damage, loot, and cooldowns. No positions arrive from here. */
+public final class VaultNet {
+    private static SimpleChannel channel;
+    private static volatile Frame latest;
+    public static Frame frame(){return latest;}
+    private static final ArrayDeque<Burst> drops=new ArrayDeque<>();
+    public static void clear(){latest=null;drops.clear();}
+    public static Burst pollBurst(){return drops.poll();}
+    public record Burst(int x,int y,int z,List<ItemStack> items){
+        void encode(FriendlyByteBuf b){
+            b.m_130130_(x);b.m_130130_(y);b.m_130130_(z);b.m_130130_(items.size());
+            for(ItemStack stack:items)b.m_130055_(stack);
+        }
+        static Burst read(FriendlyByteBuf b){
+            int x=b.m_130242_(),y=b.m_130242_(),z=b.m_130242_(),n=b.m_130242_();
+            if(n<0||n>27)throw new IllegalArgumentException("Invalid loot count");
+            ArrayList<ItemStack> items=new ArrayList<>();
+            for(int i=0;i<n;i++)items.add(b.m_130267_());
+            return new Burst(x,y,z,List.copyOf(items));
+        }
+    }
+    public static final int PICK=0, REROLL=3, POTION=4, SHOCK=5, DASH=6, FOCUS=7;
+    public static final int SHOP=65536, STYLE=65537;
+    public static final int[] PRICES={8,16,24,0};
+    public record Frame(int room,int phase,int coins,int potions,int relics,int offer,
+                        int target,int life,int maximum,int dash,int shock,int kills,int origin,int springs,int vaults,int side,int smith,int magic,CombatStats stats){
+        public Frame(int room,int phase,int coins,int potions,int relics,int offer,int target,int life,int maximum,int dash,
+                     int shock,int kills,int origin,int springs,int vaults,int side,int smith,int magic){
+            this(room,phase,coins,potions,relics,offer,target,life,maximum,dash,shock,kills,origin,springs,vaults,side,smith,magic,CombatStats.EMPTY);
+        }
+        public Frame(int room,int phase,int coins,int potions,int relics,int offer,int target,int life,int maximum,int dash,
+                     int shock,int kills,int origin,int springs,int vaults){
+            this(room,phase,coins,potions,relics,offer,target,life,maximum,dash,shock,kills,origin,springs,vaults,0,0,0);
+        }
+        void encode(FriendlyByteBuf b){
+            for(int x:new int[]{room,phase,coins,potions,relics,offer,target,life,maximum,dash,shock,kills,origin,springs,vaults,side,smith,magic})
+                b.m_130130_(x);
+            stats.encode(b);
+        }
+        static Frame read(FriendlyByteBuf b){
+            return new Frame(b.m_130242_(),b.m_130242_(),b.m_130242_(),b.m_130242_(),
+                b.m_130242_(),b.m_130242_(),b.m_130242_(),b.m_130242_(),b.m_130242_(),
+                b.m_130242_(),b.m_130242_(),b.m_130242_(),b.m_130242_(),b.m_130242_(),b.m_130242_(),b.m_130242_(),b.m_130242_(),b.m_130242_(),CombatStats.read(b));
+        }
+    }
+    public record Action(int key,int argument){
+        void encode(FriendlyByteBuf b){b.m_130130_(key);b.m_130130_(argument);}
+        static Action read(FriendlyByteBuf b){return new Action(b.m_130242_(),b.m_130242_());}
+    }
+    static void register(){
+        channel=NetworkRegistry.newSimpleChannel(new ResourceLocation("embercrypt","vault"),()->"5","5"::equals,"5"::equals);
+        channel.registerMessage(0,Frame.class,Frame::encode,Frame::read,(msg,handle)->{
+            var ctx=handle.get();
+            ctx.enqueueWork(()->{latest=msg;});
+            ctx.setPacketHandled(true);
+        },Optional.of(NetworkDirection.PLAY_TO_CLIENT));
+        channel.registerMessage(2,Burst.class,Burst::encode,Burst::read,(msg,handle)->{
+            var ctx=handle.get();
+            ctx.enqueueWork(()->{if(drops.size()<8)drops.addLast(msg);});
+            ctx.setPacketHandled(true);
+        },Optional.of(NetworkDirection.PLAY_TO_CLIENT));
+        channel.registerMessage(1,Action.class,Action::encode,Action::read,(msg,handle)->{
+            var ctx=handle.get();
+            ServerPlayer p=ctx.getSender();
+            if(p!=null)ctx.enqueueWork(()->{Raid.action(p,msg);});
+            ctx.setPacketHandled(true);
+        },Optional.of(NetworkDirection.PLAY_TO_SERVER));
+    }
+    static void burst(ServerPlayer p,Burst event){channel.send(PacketDistributor.PLAYER.with(()->p),event);}
+    static void sync(ServerPlayer p,Frame state){channel.send(PacketDistributor.PLAYER.with(()->p),state);}
+    public static void act(int key,int arg){channel.sendToServer(new Action(key,arg));}
+}

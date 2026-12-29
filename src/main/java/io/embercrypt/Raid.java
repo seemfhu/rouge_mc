@@ -1,0 +1,184 @@
+package io.embercrypt;
+
+import static io.embercrypt.Arena.*;
+import static io.embercrypt.Relics.*;
+import static java.lang.Math.*;
+import java.util.*;
+import java.util.concurrent.ThreadLocalRandom;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.*;
+import net.minecraft.world.entity.ai.attributes.*;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.AABB;
+import net.minecraftforge.event.entity.living.LivingDeathEvent;
+import net.minecraftforge.event.entity.player.PlayerEvent;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.common.Mod;
+
+/** The run is shared, but each participant has their own coins, rewards, and targeting. */
+@Mod.EventBusSubscriber(modid="embercrypt")
+public final class Raid {
+    private static final Map<ServerPlayer,Raid> PLAYERS=new WeakHashMap<>();
+    private static final UUID HASTE_ID=UUID.fromString("342c2ca5-c6b0-4481-9231-5cb305a0c503");
+    private static final UUID HEART_ID=UUID.fromString("f2530e66-83af-4e7e-ba47-0001514f37e4");
+    private static final UUID SPEED_ID=UUID.fromString("06dc4685-90fd-46c3-b8bd-0e9009a92421");
+    private static final String PERSIST="PlayerPersisted";
+    final Kit kit;
+    final Combat combat=new Combat();
+    private final Treasure treasure=new Treasure();
+    private VaultNet.Frame last;
+    private long lastAction=Long.MIN_VALUE;
+    private final int origin;
+    private Raid(ServerPlayer p){
+        origin=EmberCrypt.session(p.m_284548_()).origin;
+        CompoundTag root=p.getPersistentData();
+        CompoundTag keep=root.m_128469_(PERSIST);
+        CompoundTag data=keep.m_128469_("embercrypt");
+        // An old route moves by exactly one band on migration. Keep its personal ledger.
+        boolean legacy=data.m_128441_("origin")&&!data.m_128441_("layout")&&data.m_128451_("origin")==origin+512;
+        if(data.m_128451_("origin")!=origin&&!legacy)data=new CompoundTag();
+        data.m_128405_("layout",4);
+        data.m_128405_("origin",origin);
+        keep.m_128365_("embercrypt",data);
+        root.m_128365_(PERSIST,keep);
+        kit=new Kit(data);
+    }
+    static Raid of(ServerPlayer p){return PLAYERS.computeIfAbsent(p,Raid::new);}
+    static void reset(ServerPlayer p){
+        var r=PLAYERS.remove(p);
+        if(r!=null)r.apply(p,false);
+    }
+    private static void bonus(ServerPlayer p,Attribute a,UUID id,double value,AttributeModifier.Operation op,boolean enable){
+        var attr=p.m_21051_(a);if(attr==null)return;
+        boolean present=attr.m_22111_(id)!=null;
+        if(enable&&!present)attr.m_22118_(new AttributeModifier(id,"EmberCrypt",value,op));
+        if(!enable&&present)attr.m_22120_(id);
+    }
+    private void apply(ServerPlayer p,boolean active){
+        bonus(p,Attributes.f_22283_,HASTE_ID,.28,AttributeModifier.Operation.MULTIPLY_TOTAL,active&&kit.has(FEATHER));
+        bonus(p,Attributes.f_22276_,HEART_ID,4,AttributeModifier.Operation.ADDITION,active&&kit.has(HEART));
+        bonus(p,Attributes.f_22279_,SPEED_ID,.18,AttributeModifier.Operation.MULTIPLY_TOTAL,active&&kit.has(VOID));
+        if(!active&&p.m_21223_()>p.m_21233_())p.m_21153_(p.m_21233_());
+    }
+    @SubscribeEvent public static void change(PlayerEvent.PlayerChangedDimensionEvent e){
+        if(e.getEntity() instanceof ServerPlayer p&&!EmberCrypt.vault(p.m_284548_())){
+            Raid r=PLAYERS.remove(p);
+            if(r!=null)r.apply(p,false);
+        }
+    }
+    @SubscribeEvent public static void death(LivingDeathEvent e){
+        if(!(e.getEntity() instanceof Mob m)||!(e.getSource().m_7639_() instanceof ServerPlayer p))return;
+        if(!EmberCrypt.vault(p.m_284548_())||m.m_9236_()!=p.m_284548_())return;
+        var run=EmberCrypt.session(p.m_284548_());
+        if(run.phase()==Journey.Phase.COMBAT&&m.m_19880_().contains("ec_guard_"+run.id())){
+            if(of(p).kit.kill(ThreadLocalRandom.current()))p.m_5634_(2);
+        }
+    }
+    static boolean valid(ServerPlayer p){
+        return p.m_6084_()&&!p.m_5833_()&&!p.m_20159_()&&EmberCrypt.vault(p.m_284548_());
+    }
+    static List<Mob> guards(ServerPlayer p,int room,double range){
+        double x=p.m_20185_(),y=p.m_20186_(),z=p.m_20189_();
+        var box=new AABB(x-range,y-3,z-range,x+range,y+4,z+range);
+        String tag="ec_guard_"+room;
+        List<Mob> result=new ArrayList<>();
+        for(Mob m:p.m_284548_().m_45976_(Mob.class,box)){
+            if(m.m_6084_()&&m.m_19880_().contains(tag)&&p.m_20280_(m)<=range*range&&p.m_142582_(m))result.add(m);
+        }
+        result.sort(Comparator.comparingDouble(p::m_20280_));
+        return result;
+    }
+    boolean update(ServerPlayer p,Journey run,boolean nearby){
+        kit.step();apply(p,true);
+        if(run.phase()==Journey.Phase.OPEN&&nearby)kit.award(run.id(),ThreadLocalRandom.current());
+        if(run.phase()==Journey.Phase.OPEN&&nearby&&kit.service(run.id(),run.role(),ThreadLocalRandom.current())){
+            if(run.role()==Branch.CAMP)p.m_5634_(p.m_21233_());
+            EmberCrypt.say(p,"§6"+run.role().title+"  §f"+run.role().info);
+        }
+        // Let old saves collect pending services, shops and boss offers first.
+        if(nearby&&run.phase()==Journey.Phase.OPEN)kit.offerStyle();
+        treasure.visit(p,run,kit);
+        var state=combat.tick(p,run,kit);
+        Mob target=state.target();
+        var frame=new VaultNet.Frame(run.id(),run.phase().ordinal(),kit.gold,kit.potions,kit.relics,kit.offer,
+            target==null?0:target.m_19879_(),target==null?0:(int)ceil(target.m_21223_()),
+            target==null?0:(int)ceil(target.m_21233_()),kit.dash,kit.shock,kit.kills,run.origin,kit.springs,kit.vaults,run.side(),kit.smith,kit.magic,state.stats());
+        if(!frame.equals(last)||p.m_284548_().m_46467_()%40==0){
+            VaultNet.sync(p,frame);last=frame;
+        }
+        return kit.offer==0;
+    }
+    static void action(ServerPlayer p,VaultNet.Action msg){
+        if(!valid(p)||p.f_36096_!=p.f_36095_)return;
+        var level=p.m_284548_();
+        Raid r=of(p);Kit k=r.kit;
+        long now=level.m_46467_();
+        if(msg.key()==VaultNet.FOCUS){
+            Journey run=EmberCrypt.session(level);
+            if(k.offer==0&&run.phase()==Journey.Phase.COMBAT)r.combat.focus(msg.argument(),run.id(),now);
+            return;
+        }
+        if(now==r.lastAction)return;
+        r.lastAction=now;
+        if(k.offer!=0){
+            if(msg.argument()!=k.offer)return;
+            if(k.offer==VaultNet.STYLE){
+                if(k.chooseStyle(msg.key()))EmberCrypt.say(p,"§6本局战法 · "+k.style.title+"  §f"+k.style.detail);
+                return;
+            }
+            if(k.offer==VaultNet.SHOP){
+                if(!k.trade(msg.key(),ThreadLocalRandom.current()))EmberCrypt.say(p,"金币不足，可选择离开。");
+                else if(msg.key()<3)EmberCrypt.say(p,"已成交。");
+                return;
+            }
+            if(msg.key()==VaultNet.REROLL){
+                if(!k.reroll(ThreadLocalRandom.current()))EmberCrypt.say(p,"重抽需要 8 金币");
+                return;
+            }
+            Relics relic=k.pick(msg.key());
+            if(relic==null)return;
+            r.apply(p,true);p.m_5634_(relic==HEART?p.m_21233_():2);
+            EmberCrypt.say(p,"§6获得「"+relic.name+"」  §f"+relic.detail);
+            return;
+        }
+        switch(msg.key()){
+            case VaultNet.POTION -> {
+                if(k.potions<=0||p.m_21223_()>=p.m_21233_())return;
+                k.potions--;p.m_5634_(k.has(BREW)?12:8);
+            }
+            case VaultNet.SHOCK -> {
+                Journey run=EmberCrypt.session(level);
+                if(k.shock!=0||run.phase()!=Journey.Phase.COMBAT)return;
+                var targets=guards(p,run.id(),k.radius());
+                if(targets.isEmpty())return;
+                k.shock=k.shockTime();
+                var source=p.m_269291_().m_269075_(p);
+                for(int i=0;i<32;i++){
+                    double a=2*PI*i/32;
+                    level.m_8767_(ParticleTypes.f_175830_,p.m_20185_()+k.radius()*sin(a),p.m_20186_()+.4,
+                        p.m_20189_()+k.radius()*cos(a),3,.08,.22,.08,.02);
+                }
+                for(Mob m:targets)m.m_6469_(source,(13f+5*k.magic)*(k.has(THUNDER)?1.5f:1f));
+            }
+            case VaultNet.DASH -> {
+                if(k.dash>0||!p.m_20096_()||msg.argument()<0||msg.argument()>=360)return;
+                double a=toRadians(msg.argument()),x=-sin(a),z=cos(a);
+                int deck=height(EmberCrypt.session(level).id());
+                // A physical impulse, never a teleport. Require a solid approach.
+                for(double d=.3;d<=2.7;d+=.3){
+                    int bx=(int)floor(p.m_20185_()+x*d),bz=(int)floor(p.m_20189_()+z*d);
+                    if(level.m_8055_(new BlockPos(bx,deck,bz)).m_60795_()
+                      ||!level.m_8055_(new BlockPos(bx,deck+1,bz)).m_60795_())return;
+                }
+                k.dash=k.dashTime();
+                p.m_20334_(x*1.18,.04,z*1.18);p.f_19864_=true;
+                level.m_8767_(ParticleTypes.f_123745_,p.m_20185_(),p.m_20186_()+.3,p.m_20189_(),16,.32,.18,.32,.05);
+            }
+            default -> {return;}
+        }
+        k.save();
+    }
+}

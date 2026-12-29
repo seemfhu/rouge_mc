@@ -1,0 +1,176 @@
+package io.embercrypt;
+
+import static io.embercrypt.Arena.*;
+import java.util.*;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.block.state.BlockState;
+
+/** Forge 47 runtime (SRG) names are used directly. No game classes are distributed. */
+final class VaultWorld implements Journey.Port {
+    private final ServerLevel level;
+    private final CommandSourceStack source;
+    private static final ResourceLocation STORE=new ResourceLocation("embercrypt","expedition");
+    private static final Map<String,BlockState> STATES=new HashMap<>();
+    private int origin,side;
+    VaultWorld(ServerLevel level,int origin,int side){
+        this(level,origin);this.side=side;
+    }
+    VaultWorld(ServerLevel level){this(level,0);}
+    VaultWorld(ServerLevel level,int origin){
+        this.origin=origin;
+        this.level=level;
+        source=level.m_7654_().m_129893_().m_81327_(level).m_81324_();
+    }
+    int run(String cmd){
+        return level.m_7654_().m_129892_().m_230957_(source,cmd);
+    }
+    private static BlockState state(String s){
+        return STATES.computeIfAbsent(s,key->{
+            boolean hang=key.equals("pendant");
+            BlockState b=BuiltInRegistries.f_256975_.m_7745_(new ResourceLocation("minecraft",hang?"lantern":key)).m_49966_();
+            if(hang)return b.m_61124_(net.minecraft.world.level.block.state.properties.BlockStateProperties.f_61435_,true);
+            if(key.endsWith("_leaves"))return b.m_61124_(net.minecraft.world.level.block.state.properties.BlockStateProperties.f_61447_,true);
+            return b;
+        });
+    }
+    private void block(int x,int y,int z,String id){
+        level.m_7731_(new BlockPos(x,y+height(atZ(z))-Y,z+origin),state(id),3);
+    }
+    public void settle(Column c){
+        for(Cell b:c.blocks())if(!b.block().equals("pendant"))block(b.x(),b.y(),b.z(),b.block());
+        for(Cell b:c.blocks())if(b.block().equals("pendant"))block(b.x(),b.y(),b.z(),b.block());
+    }
+    public void room(int id){
+        for(Column c:Arena.room(id,origin))settle(c);
+        finish(id);
+    }
+    public void finish(int id){
+        String[] contents=id==0?
+            new String[]{"iron_sword 1","iron_axe 1","bow 1","arrow 48","shield 1","iron_chestplate 1","bread 12"}:
+            new String[]{"bread 4","gold_ingot 2","arrow 12",id%3==2?"golden_apple 1":"cooked_beef 2"};
+        if(id%3==1){
+            for(int i:new int[]{-1,1})stock(i*ISLE-3,center(id)+5,contents);
+        }else stock(-3,center(id)+5,contents);
+        if(id%3!=0){
+            String[] prizes={"iron_boots","experience_bottle","iron_leggings","golden_carrot","iron_helmet","diamond_sword",
+                "experience_bottle","golden_apple","diamond_boots","emerald","diamond_helmet","diamond_leggings","diamond_chestplate","enchanted_golden_apple"};
+            stock(ISLE,center(id-1)-16,new String[]{prizes[id-1]+" 1","gold_ingot 3","cooked_beef 3"});
+        }
+    }
+    private void stock(int x,int z,String[] contents){
+        for(int i=0;i<contents.length;i++)
+            run("item replace block "+x+" "+(height(atZ(z))+1)+" "+(z+origin)+" container."+i+" with minecraft:"+contents[i]);
+    }
+    public void select(int id,int chosen){
+        side=chosen;
+        for(int dx=-1;dx<=1;dx++)for(int h=1;h<=3;h++)
+            block(-side*ISLE+dx,Y+h,center(id)+9,"purple_stained_glass");
+    }
+    public void seal(int id,boolean open){
+        for(int gate=-1;gate<=1;gate++){
+            if(id%3!=0&&gate!=0)continue;
+            int x=gate*9+(id%3==1?side*ISLE:0),z=center(id)+arch(gate);
+            for(int i=-1;i<=1;i++)for(int y=1;y<=3;y++)
+                block(x+(gate==0?i:0),Y+y,z+(gate==0?0:i),open?"air":"purple_stained_glass");
+            block(x,Y+4,z,open?hue(gate):"amethyst_block");
+        }
+    }
+    private static String transform(int y,int height){
+        return "{translation:[0.0f,"+y+".0f,0.0f],scale:[1.0f,"+height+".0f,1.0f],left_rotation:[0f,0f,0f,1f],right_rotation:[0f,0f,0f,1f]}";
+    }
+    public void show(Column c){
+        Cell b=c.top();
+        int depth=7+Math.floorMod(c.x()*19+c.z()*23,4);
+        run("summon minecraft:block_display "+c.x()+" "+(height(atZ(c.z()))-1)+" "+(origin+c.z())+
+            " {Tags:[\"ec_rise\",\"ec_wave_"+c.launch()+"\"],block_state:{Name:\"minecraft:"+b.block()+
+            "\"},interpolation_duration:"+Journey.ANIMATE+",transformation:"+transform(-depth,2)+"}");
+    }
+    public void fly(int group){
+        run("execute as @e[type=minecraft:block_display,tag=ec_wave_"+group+",distance=0..] run data merge entity @s {start_interpolation:0,transformation:"+transform(0,2)+"}");
+    }
+    public void remove(int group){
+        run("kill @e[type=minecraft:block_display,tag=ec_wave_"+group+",distance=0..]");
+    }
+    public void spawn(int id){
+        int z=origin+center(id);
+        int[][] slots={{-3,-3},{3,-3},{0,-6},{-6,0},{6,0},{0,-2}};
+        String[] roster={"zombie","husk","skeleton","stray","wither_skeleton"};
+        boolean hunt=id%3==1;
+        int count=id==14?3:hunt?3+id/6:2+id/4;
+        int x=id%3==1?side*ISLE:0;
+        for(int i=0;i<count;i++){
+            boolean boss=i==0&&(id%3==2||hunt);
+            String type=boss?(id==14?"ravager":hunt?"vindicator":"husk"):i==0?roster[id/3]:i==2&&id>4?"skeleton":"zombie";
+            int health=id==14?135:hunt?36+id*2:48+id*3;
+            String name=id==14?"熔心石王":hunt?"巡猎者":"守门人";
+            String extra=boss?",CustomName:'{\"text\":\""+name+"\",\"color\":\"gold\"}',CustomNameVisible:1b,Attributes:[{Name:\"minecraft:generic.max_health\",Base:"+health+"d}],Health:"+health+"f":"";
+            if(type.equals("skeleton")||type.equals("stray"))extra=",HandItems:[{id:\"minecraft:bow\",Count:1b},{}]";
+            if(type.equals("wither_skeleton"))extra=",HandItems:[{id:\"minecraft:stone_sword\",Count:1b},{}]";
+            run("summon minecraft:"+type+" "+(x+slots[i][0]+.5)+" "+(height(id)+1)+" "+(z+slots[i][1]+.5)+
+                " {PersistenceRequired:1b,CanPickUpLoot:0b,Tags:[\"ec_guard_"+id+"\"]"+extra+"}");
+        }
+    }
+    public boolean alive(int room){
+        return run("execute positioned "+(side*ISLE)+" "+(height(room)+1)+" "+(origin+center(room))+" if entity @e[tag=ec_guard_"+room+",distance=..32,limit=1]")>0;
+    }
+    public void message(String s){
+        for(var p:level.m_6907_())p.m_213846_(Component.m_237113_("§6[烬石地牢] §r"+s));
+    }
+    public void chime(int id){
+        run("execute positioned "+(side*ISLE)+" "+(height(id)+2)+" "+(origin+center(id)-8)+" run playsound minecraft:block.amethyst_block.chime master @a[distance=..36] ~ ~ ~ 1.3 0.85");
+    }
+    public void save(int id,Journey.Phase phase){
+        var tag=new CompoundTag();
+        tag.m_128405_("layout",4);tag.m_128405_("side",id%3==1?side:0);
+        tag.m_128405_("origin",origin);tag.m_128405_("room",id);tag.m_128405_("phase",phase.ordinal());
+        level.m_7654_().m_129897_().m_78046_(STORE,tag);
+    }
+    public Journey restore(){
+        var tag=level.m_7654_().m_129897_().m_78044_(STORE);
+        if(!tag.m_128441_("room")){
+            room(0);save(0,Journey.Phase.READY);
+            return new Journey(0,Journey.Phase.READY);
+        }
+        origin=tag.m_128451_("origin");
+        int id=Math.max(0,Math.min(COUNT-1,tag.m_128451_("room")));
+        var modes=Journey.Phase.values();
+        Journey.Phase mode=modes[Math.floorMod(tag.m_128451_("phase"),modes.length)];
+        if(tag.m_128451_("layout")<4){
+            // Keep the old structures intact, migrate the same stage into a free band.
+            level.m_7654_().m_129897_().m_78046_(new ResourceLocation("embercrypt","pre_fork_route"),tag);
+            origin-=512;
+            if(mode==Journey.Phase.RISE&&id<COUNT-1){id++;mode=Journey.Phase.READY;}
+            if(mode==Journey.Phase.COMBAT)mode=Journey.Phase.READY;
+            if(id%3==1){
+                room(id-1);
+                for(Column c:Arena.bridge(id-1))settle(c);
+                seal(id-1,true);
+            }
+            room(id);
+            if(id%3==1&&mode==Journey.Phase.OPEN)select(id,-1);
+            save(id,mode);
+        }
+        if(id%3==1&&side==0)side=Integer.signum(tag.m_128451_("side"));
+        if(mode==Journey.Phase.RISE&&id<COUNT-1){
+            // Finish a partially assembled passage after a save/restart.
+            for(Column col:Arena.transition(id,origin))settle(col);
+            if(id%3!=2)seal(id,true);
+            side=0;finish(++id);
+            mode=Journey.Phase.READY;save(id,mode);
+        }
+        return new Journey(id,mode,origin,side);
+    }
+    public void removeRemnants(){
+        run("kill @e[type=minecraft:block_display,tag=ec_rise,distance=0..]");
+    }
+    public void ensureLanding(int id,int x,int z){
+        BlockPos pad=new BlockPos(x,height(id),z+origin);
+        if(level.m_8055_(pad).m_60795_())block(x,Y,z,"stone_bricks");
+    }
+}
