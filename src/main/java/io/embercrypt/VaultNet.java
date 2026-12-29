@@ -29,11 +29,15 @@ public final class VaultNet {
             return new Burst(x,y,z,List.copyOf(items));
         }
     }
-    public static final int PICK=0, REROLL=3, POTION=4, SHOCK=5, DASH=6, FOCUS=7;
+    public static final int PICK=0, REROLL=3, POTION=4, SHOCK=5, DASH=6, FOCUS=7, CYCLE=8, AUTO=9;
     public static final int SHOP=65536, STYLE=65537;
     public static final int[] PRICES={8,16,24,0};
     public record Frame(int room,int phase,int coins,int potions,int relics,int offer,
-                        int target,int life,int maximum,int dash,int shock,int kills,int origin,int springs,int vaults,int side,int smith,int magic,CombatStats stats){
+                        int target,int life,int maximum,int dash,int shock,int kills,int origin,int springs,int vaults,int side,int smith,int magic,CombatStats stats,Skill.Panel skills){
+        public Frame(int room,int phase,int coins,int potions,int relics,int offer,int target,int life,int maximum,int dash,
+                     int shock,int kills,int origin,int springs,int vaults,int side,int smith,int magic,CombatStats stats){
+            this(room,phase,coins,potions,relics,offer,target,life,maximum,dash,shock,kills,origin,springs,vaults,side,smith,magic,stats,Skill.Panel.EMPTY);
+        }
         public Frame(int room,int phase,int coins,int potions,int relics,int offer,int target,int life,int maximum,int dash,
                      int shock,int kills,int origin,int springs,int vaults,int side,int smith,int magic){
             this(room,phase,coins,potions,relics,offer,target,life,maximum,dash,shock,kills,origin,springs,vaults,side,smith,magic,CombatStats.EMPTY);
@@ -45,12 +49,12 @@ public final class VaultNet {
         void encode(FriendlyByteBuf b){
             for(int x:new int[]{room,phase,coins,potions,relics,offer,target,life,maximum,dash,shock,kills,origin,springs,vaults,side,smith,magic})
                 b.m_130130_(x);
-            stats.encode(b);
+            stats.encode(b);skills.encode(b);
         }
         static Frame read(FriendlyByteBuf b){
             return new Frame(b.m_130242_(),b.m_130242_(),b.m_130242_(),b.m_130242_(),
                 b.m_130242_(),b.m_130242_(),b.m_130242_(),b.m_130242_(),b.m_130242_(),
-                b.m_130242_(),b.m_130242_(),b.m_130242_(),b.m_130242_(),b.m_130242_(),b.m_130242_(),b.m_130242_(),b.m_130242_(),b.m_130242_(),CombatStats.read(b));
+                b.m_130242_(),b.m_130242_(),b.m_130242_(),b.m_130242_(),b.m_130242_(),b.m_130242_(),b.m_130242_(),b.m_130242_(),b.m_130242_(),CombatStats.read(b),Skill.Panel.read(b));
         }
     }
     public record Action(int key,int argument){
@@ -58,7 +62,7 @@ public final class VaultNet {
         static Action read(FriendlyByteBuf b){return new Action(b.m_130242_(),b.m_130242_());}
     }
     static void register(){
-        channel=NetworkRegistry.newSimpleChannel(new ResourceLocation("embercrypt","vault"),()->"5","5"::equals,"5"::equals);
+        channel=NetworkRegistry.newSimpleChannel(new ResourceLocation("embercrypt","vault"),()->"6","6"::equals,"6"::equals);
         channel.registerMessage(0,Frame.class,Frame::encode,Frame::read,(msg,handle)->{
             var ctx=handle.get();
             ctx.enqueueWork(()->{latest=msg;});

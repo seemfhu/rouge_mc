@@ -46,9 +46,9 @@ public final class VaultView {
     private static int hoverTarget(){
         var f=VaultNet.frame();
         if(camera==null||f==null||f.phase()!=Journey.Phase.COMBAT.ordinal()||f.offer()!=0
-           ||!f.stats().weapon().enabled()||f.stats().emptyBow())return 0;
+           ||(!f.stats().weapon().enabled()||f.stats().emptyBow())&&!f.skills().skill().missile())return 0;
         var mc=Minecraft.m_91087_();var p=mc.f_91074_;
-        double x=p.m_20185_(),y=p.m_20186_(),z=p.m_20189_(),r=f.stats().radius();
+        double x=p.m_20185_(),y=p.m_20186_(),z=p.m_20189_(),r=max(f.stats().emptyBow()?0:f.stats().radius(),f.skills().skill().missile()?Skill.RANGE:0);
         double best=Double.POSITIVE_INFINITY;int id=0;
         var zone=new AABB(x-r,y-3,z-r,x+r,y+4,z+r);
         for(var m:mc.f_91073_.m_45976_(Mob.class,zone)){
@@ -203,6 +203,10 @@ public final class VaultView {
     private static boolean choosing(){
         return VaultNet.frame()!=null&&VaultNet.frame().offer()!=0;
     }
+    private static void skill(int action){
+        var f=VaultNet.frame();
+        if(f!=null&&f.offer()==0)VaultNet.act(action,f.skills().skill().ordinal());
+    }
     private static void choose(int slot){
         var f=VaultNet.frame();
         if(f!=null&&f.offer()!=0&&slot>=0&&slot<=3)VaultNet.act(slot,f.offer());
@@ -223,7 +227,7 @@ public final class VaultView {
         }else if(e.getButton()==0){
             stop();held=true;pressU=u;pressV=v;steer(false);
         }
-        else VaultNet.act(VaultNet.SHOCK,0);
+        else skill(VaultNet.SHOCK);
     }
     @SubscribeEvent public static void crosshair(RenderGuiOverlayEvent.Pre e){
         if(active()&&(VanillaGuiOverlay.CROSSHAIR.id().equals(e.getOverlay().id())
@@ -250,10 +254,10 @@ public final class VaultView {
         }
         if(e.getAction()!=1||!inside()||Minecraft.m_91087_().f_91080_!=null)return;
         int key=e.getKey();
-        if(key==86){enabled=!enabled;stop();sheet=false;return;}
+        if(key==VaultKeys.CAMERA){enabled=!enabled;stop();sheet=false;return;}
         if(choosing()){
             if(key>=49&&key<=51)choose(key-49);
-            if(key==82)choose(3);
+            if(key==VaultKeys.REROLL)choose(3);
             return;
         }
         if(!active())return;
@@ -261,8 +265,10 @@ public final class VaultView {
         if(key==91)span=min(30f,span+1.5f);
         if(key==93)span=max(9f,span-1.5f);
         if(key==72)VaultNet.act(VaultNet.POTION,0);
-        if(key==75)VaultNet.act(VaultNet.SHOCK,0);
-        if(key==342&&camera!=null){
+        if(key==75)skill(VaultNet.SHOCK);
+        if(key==90)skill(VaultNet.CYCLE);
+        if(key==71)skill(VaultNet.AUTO);
+        if(key==VaultKeys.DASH&&camera!=null){
             Point aim=camera.ray(u,v,ground());
             int yaw=(int)round(toDegrees(atan2(camera.x()-aim.x(),aim.z()-camera.z())));
             stop();VaultNet.act(VaultNet.DASH,Math.floorMod(yaw,360));

@@ -84,7 +84,7 @@ final class VaultHud {
             label(g,w/2-60,y+86,"选定后生效至本局结束",MINT);return;
         }
         box(g,w/2-56,y+82,112,19,active==3?0xff385060:INK);
-        label(g,w/2-47,y+87,(shop?"R  离开   余额 ":"R  重抽  8 金   余额 ")+f.coins(),shop||f.coins()>=8?GOLD:DIM);
+        label(g,w/2-47,y+87,VaultKeys.REROLL_NAME+(shop?"  离开   余额 ":"  重抽  8 金   余额 ")+f.coins(),shop||f.coins()>=8?GOLD:DIM);
     }
     private static int mx(int x,double a,double d){return x+(int)round((a+d-16)*1.09);}
     private static int my(int y,double a,double d){return y+(int)round((a-d+16)*.76);}
@@ -101,7 +101,7 @@ final class VaultHud {
         var player=Minecraft.m_91087_().f_91074_;
         double a=player.m_20185_()-.5,d=Arena.center(from)+f.origin()+.5-player.m_20189_();
         if(d< -10||d>42)return;
-        int x=w-54,y=88;
+        int x=w-54,y=109;
         box(g,x-48,y-38,96,78,INK);
         int road=0xff7f94ac;
         boolean fork=from%3==0;
@@ -170,6 +170,7 @@ final class VaultHud {
     private static String weaponHint(CombatStats s){
         if(s.emptyBow())return "箭已用尽  ·  请切换武器";
         if(s.weapon()==Weapon.OTHER)return "装备剑、斧或弓以自动攻击";
+        if(s.weapon()==Weapon.SPELL)return "法术通过技能栏施放";
         if(!s.weapon().enabled())return s.weapon().title+"  ·  尚未接入";
         return s.focused()?"手选目标  ·  移开恢复自动":"已锁定  ·  悬停切换目标";
     }
@@ -205,6 +206,34 @@ final class VaultHud {
             label(g,x+76,y+24+i*12,data[i],i==5?0xffff91ab:i<3?GOLD:MINT);
         }
     }
+    private static void skillPanel(GuiGraphics g,int w,VaultNet.Frame f){
+        int x=w-134;var slot=f.skills();Skill s=slot.skill();
+        int hue=s.color;
+        box(g,x,6,128,59,INK);box(g,w-8,6,2,59,hue);
+        gem(g,x+9,14,4,hue);gem(g,x+9,14,2,INK);
+        label(g,x+17,10,"右键  "+s.title+" "+slot.rank()+"级",hue);
+        String state=slot.busy()?"施法中":slot.cooldown()>0?cd(slot.cooldown()):slot.low()?"缺蓝":"就绪";
+        label(g,x+97,10,state,slot.low()?0xffff8a78:slot.cooldown()>0?DIM:MINT);
+        label(g,x+7,22,s==Skill.SHOCK?"震击  "+CombatStats.decimal(f.stats().shockPower())+"  ·  "+cd(f.shock()):
+            "法力 "+slot.mana()+"   消耗 "+slot.cost(),WHITE);
+        label(g,x+7,34,slot.expanded()?"Z  切换":"轻量模式",DIM);
+        label(g,x+60,34,s==Skill.HEAL?"仅手动":slot.automatic()?"G  自动开":"G  自动关",slot.automatic()?MINT:DIM);
+        box(g,x+6,46,115,1,0xff414d63);
+        label(g,x+7,51,VaultKeys.DASH_NAME+" 闪避 "+cd(f.dash()),f.dash()>0?DIM:WHITE);
+        label(g,x+72,51,"H 药水 "+f.potions(),0xffff9cb5);
+        if(!VaultView.sheet)return;
+        int y=71;
+        box(g,x,y,128,30+13*Integer.bitCount(slot.mask()),INK);
+        label(g,x+7,y+5,slot.expanded()?"Z  依次切换技能":"基础技能",GOLD);
+        y+=19;
+        for(Skill other:Skill.values()){
+            if((slot.mask()&(1<<other.ordinal()))==0)continue;
+            if(other==s){box(g,x+3,y-2,121,12,0xff2c3e52);gem(g,x+9,y+2,3,hue);}
+            label(g,x+17,y,other.title,other.color);
+            label(g,x+68,y,other.missile()?"14 格":other==Skill.HEAL?"自身":"范围",DIM);
+            y+=13;
+        }
+    }
     static void render(GuiGraphics g,VaultNet.Frame f){
         int w=g.m_280182_(),h=g.m_280206_();
         if(f!=null&&f.room()>=0&&f.room()<Arena.COUNT){
@@ -213,7 +242,8 @@ final class VaultHud {
             label(g,13,23,"金币 "+f.coins()+"   药水 "+f.potions()+"   击杀 "+f.kills(),WHITE);
             String objective=switch(f.phase()){
                 case 0 -> Crossing.fork(f)?"踏入门厅后锁定路线":"走入大厅";
-                case 1 -> f.target()==0&&f.stats().weapon().enabled()&&!f.stats().emptyBow()?
+                case 1 -> f.skills().skill().missile()&&(!f.stats().weapon().enabled()||f.stats().emptyBow())?
+                    (f.target()==0?"法术索敌  ·  14 格":"法术已锁定  ·  右键施放"):f.target()==0&&f.stats().weapon().enabled()&&!f.stats().emptyBow()?
                     "靠近守卫，自动锁定":weaponHint(f.stats());
                 case 2 -> f.room()%3==0?"选择下一间，或手动探索":"已完成  ·  可以继续前进";
                 case 3 -> "沿升起的石桥向前";
@@ -230,11 +260,8 @@ final class VaultHud {
                 box(g,6,row-2,52,12,INK);gem(g,12,row+2,3,r.color);
                 label(g,19,row,r.name,r.color);row+=13;
             }
-            box(g,w-96,6,90,40,INK);box(g,w-8,6,2,40,MINT);
-            label(g,w-90,11,"右键  震击  "+cd(f.shock()),f.shock()>0?DIM:MINT);
-            label(g,w-90,23,"Alt   闪避  "+cd(f.dash()),f.dash()>0?DIM:WHITE);
-            label(g,w-90,35,"H    药水  ×"+f.potions(),0xffff9cb5);
-            if(h>=175)map(g,w,f);
+            skillPanel(g,w,f);
+            if(!VaultView.sheet&&h>=178)map(g,w,f);
             if(f.offer()!=0)choices(g,w,h,f);
             else if(VaultView.sheet)attributes(g,f);
             else nextButton(g,w,h,f);

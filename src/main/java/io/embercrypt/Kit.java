@@ -9,10 +9,15 @@ final class Kit {
     int gold,potions=2,relics,kills,chests,vaults,springs,awards,offer,shock,dash,attack;
     int services,smith,magic;
     Doctrine style=Doctrine.NONE;
+    Skill skill=Skill.SHOCK;
+    boolean automatic;
     private final CompoundTag data;
     Kit(CompoundTag data){
         this.data=data;
         if(data==null)return;
+        int saved=read("skill");
+        skill=Skill.read(saved);
+        automatic=read("skillAuto")==1&&skill.ordinal()==saved&&skill!=Skill.HEAL;
         style=Doctrine.from(read("style"));
         services=read("services");smith=read("smith");magic=read("magic");
         gold=read("gold");kills=read("kills");relics=read("relics");offer=read("offer");
@@ -23,6 +28,7 @@ final class Kit {
     int read(String k){return data.m_128451_(k);}
     void save(){
         if(data==null)return;
+        data.m_128405_("skill",skill.ordinal());data.m_128405_("skillAuto",automatic?1:0);
         data.m_128405_("style",style.ordinal());
         data.m_128405_("services",services);data.m_128405_("smith",smith);data.m_128405_("magic",magic);
         data.m_128405_("gold",gold);data.m_128405_("kills",kills);data.m_128405_("relics",relics);

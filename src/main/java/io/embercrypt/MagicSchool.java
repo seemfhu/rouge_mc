@@ -1,0 +1,12 @@
+package io.embercrypt;
+
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Mob;
+
+/** Optional providers must leave damage, mana, cooldown and vetoes to the spell owner. */
+interface MagicSchool {
+    record Info(int rank,int mana,int cost,int remaining,boolean casting){}
+    boolean enabled(Skill skill);
+    Info inspect(ServerPlayer p,Skill skill,int base);
+    boolean start(ServerPlayer p,Skill skill,int base,Mob target,Journey run);
+}

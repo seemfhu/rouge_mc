@@ -145,3 +145,9 @@ mc('sounds.SoundEvents','public static SoundEvent f_11687_;')
 mc('sounds.SoundSource','PLAYERS','enum')
 extend('Level','public void m_6263_(Player p,double x,double y,double z,SoundEvent s,SoundSource category,float volume,float pitch){}')
 extend('ParticleTypes','public static SimpleParticleType f_123797_;')
+
+# 0.6 optional school boundary. No external spell classes in the core signature set.
+forge('fml.ModList','public static ModList get(){return new ModList();} public boolean isLoaded(String id){return Boolean.getBoolean("test.iron")&&"irons_spellbooks".equals(id);}')
+forge('eventbus.api.IEventBus','void register(Object listener);','interface')
+forge('common.MinecraftForge','public static IEventBus EVENT_BUS=listener->{};')
+extend('ItemStack','public static final ItemStack f_41583_=new ItemStack();')

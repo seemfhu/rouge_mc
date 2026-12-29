@@ -69,8 +69,8 @@ public final class EmberCrypt {
         home.m_128347_(KEY+"pitch",p.m_146909_());
         var run=session(dest);
         land(p,dest,run.checkpoint());
-        say(p,title(run.id())+"  §bV §f切换视角，§b[ ] §f缩放，§b/ember leave §f返回。");
-        if(run.phase()==Journey.Phase.READY)say(p,"按住左键拖动，靠近箱子自动拾取。用剑、斧或弓战斗。按住 Tab 查看属性。");
+        say(p,title(run.id())+"  §b"+VaultKeys.CAMERA_NAME+" §f切换视角，§b[ ] §f缩放，§b/ember leave §f返回。");
+        if(run.phase()==Journey.Phase.READY)say(p,"按住左键拖动，靠近箱子自动拾取。Z 切换技能，右键施放，G 自动，Tab 查看属性。");
         return 1;
     }
     private static int again(CommandContext<CommandSourceStack> context)throws CommandSyntaxException{

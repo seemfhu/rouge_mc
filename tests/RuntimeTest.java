@@ -101,7 +101,7 @@ public class RuntimeTest {
             check(Math.abs(Math.cos(rel)-a/norm)<1e-6&&Math.abs(-Math.sin(rel)-b/norm)<1e-6);
             check(in.f_108566_==0&&in.f_108567_==1);
         }
-        InputEvent.Key v=new InputEvent.Key(){public int getAction(){return 1;}public int getKey(){return 86;}};
+        InputEvent.Key v=new InputEvent.Key(){public int getAction(){return 1;}public int getKey(){return Boolean.getBoolean("test.iron")?295:86;}};
         VaultView.key(v);check(!VaultView.active());VaultView.key(v);check(VaultView.active());
         mc.f_91073_=new ClientLevel(){public ResourceKey<Level> m_46472_(){return over.id;}};
         check(!VaultView.active());

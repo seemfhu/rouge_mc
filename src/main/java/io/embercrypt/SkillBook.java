@@ -1,0 +1,130 @@
+package io.embercrypt;
+
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Mob;
+import net.minecraftforge.fml.ModList;
+import static java.lang.Math.*;
+
+/** Per-player dungeon skill slot. The optional provider owns all native spell costs. */
+final class SkillBook {
+    private static final System.Logger LOG=System.getLogger("EmberCrypt");
+    private static final class Provider {
+        static final MagicSchool INSTANCE=load();
+        private static MagicSchool load(){
+            if(!ModList.get().isLoaded("irons_spellbooks"))return null;
+            try{return new IronSchool();}
+            catch(LinkageError|RuntimeException ex){
+                LOG.log(System.Logger.Level.WARNING,"Iron spell bridge unavailable, keeping shock",ex);
+                return null;
+            }
+        }
+    }
+    private MagicSchool school;
+    private int mask=1;
+    private long refreshAt=Long.MIN_VALUE,attemptAt=Long.MIN_VALUE,readyAt=Long.MIN_VALUE;
+    SkillBook(){this(Provider.INSTANCE);}
+    SkillBook(MagicSchool school){this.school=school;}
+    private void disable(Throwable e){
+        LOG.log(System.Logger.Level.WARNING,"Disabled optional spell integration for this run",e);
+        school=null;mask=1;
+    }
+    private void available(ServerPlayer p,Kit kit,long now){
+        if(school!=null&&now>=refreshAt){
+            refreshAt=now+40;
+            try{
+                int next=1;
+                for(Skill s:Skill.values())if(s!=Skill.SHOCK&&school.enabled(s))next|=s.bit();
+                mask=next;
+            }catch(LinkageError|RuntimeException ex){disable(ex);}
+        }
+        if((mask&kit.skill.bit())==0){
+            kit.skill=Skill.SHOCK;kit.automatic=false;kit.save();
+            EmberCrypt.say(p,"原技能不可用，已恢复手动震击。");
+        }
+    }
+    private int rank(Journey run,Kit kit){return 1+run.id()/3+kit.magic;}
+    private Skill.Panel read(ServerPlayer p,Journey run,Kit kit,long now){
+        available(p,kit,now);
+        int wait=now<readyAt?(int)min(8,readyAt-now):0;
+        if(kit.skill!=Skill.SHOCK){
+            try{
+                var info=school.inspect(p,kit.skill,rank(run,kit));
+                if(info!=null)return new Skill.Panel(kit.skill,mask,info.rank(),info.mana(),info.cost(),
+                    max(wait,info.remaining()),kit.automatic,info.casting());
+                mask&=~kit.skill.bit();
+            }catch(LinkageError|RuntimeException ex){disable(ex);}
+            available(p,kit,now);
+        }
+        return new Skill.Panel(Skill.SHOCK,mask,1+kit.magic,-1,0,max(kit.shock,wait),kit.automatic,false);
+    }
+    void change(ServerPlayer p,Kit kit,boolean toggle){
+        available(p,kit,p.m_284548_().m_46467_());
+        if(toggle){
+            if(kit.skill==Skill.HEAL){EmberCrypt.say(p,"治疗仅手动施放，避免误用法力。");return;}
+            kit.automatic=!kit.automatic;
+        }else{
+            if(mask==1){EmberCrypt.say(p,"轻量模式仅有震击，G 可开关自动施放。");return;}
+            kit.skill=kit.skill.next(mask);kit.automatic=false;
+        }
+        kit.save();
+        EmberCrypt.say(p,"§b"+kit.skill.title+(kit.automatic?"  §a自动施放":"  §f手动施放"));
+    }
+    Skill.Panel tick(ServerPlayer p,Journey run,Kit kit,Combat combat){
+        long now=p.m_284548_().m_46467_();
+        var panel=read(p,run,kit,now);
+        if(panel.automatic()&&now>=attemptAt&&run.phase()==Journey.Phase.COMBAT&&panel.skill()!=Skill.HEAL){
+            attemptAt=now+4;
+            if(cast(p,run,kit,combat,panel,true,now))return read(p,run,kit,now);
+        }
+        return panel;
+    }
+    void manual(ServerPlayer p,Journey run,Kit kit,Combat combat,int expected){
+        long now=p.m_284548_().m_46467_();
+        var s=read(p,run,kit,now);
+        if(expected==s.skill().ordinal())cast(p,run,kit,combat,s,false,now);
+    }
+    private boolean cast(ServerPlayer p,Journey run,Kit kit,Combat combat,Skill.Panel panel,boolean auto,long now){
+        if(!Raid.valid(p)||p.m_6117_()||p.f_36096_!=p.f_36095_||kit.offer!=0||panel.cooldown()>0||panel.busy())return false;
+        if(kit.skill==Skill.HEAL){
+            if(auto||p.m_21223_()>=p.m_21233_())return false;
+        }else if(run.phase()!=Journey.Phase.COMBAT)return false;
+        if(kit.skill==Skill.SHOCK)return shock(p,run,kit);
+        if(panel.low()&&!p.m_7500_()){
+            if(!auto)EmberCrypt.say(p,"法力不足");
+            return false;
+        }
+        Mob target=null;
+        if(kit.skill.missile()){
+            target=combat.spellTarget(p,run);
+            if(target==null){
+                if(!auto)EmberCrypt.say(p,"14 格内没有可见的本房守卫。");
+                return false;
+            }
+        }
+        try{
+            if(!school.start(p,kit.skill,rank(run,kit),target,run)){
+                attemptAt=now+20;
+                if(!auto)EmberCrypt.say(p,"铁魔法未开始施放，请检查法力与施法条件。");
+                return false;
+            }
+        }catch(LinkageError|RuntimeException ex){
+            disable(ex);available(p,kit,now);return false;
+        }
+        readyAt=now+8;attemptAt=readyAt;
+        return true;
+    }
+    private static boolean shock(ServerPlayer p,Journey run,Kit k){
+        var targets=Raid.guards(p,run.id(),k.radius());
+        if(targets.isEmpty())return false;
+        k.shock=k.shockTime();k.save();
+        var source=p.m_269291_().m_269075_(p);
+        for(int i=0;i<32;i++){
+            double a=2*PI*i/32;
+            p.m_284548_().m_8767_(ParticleTypes.f_175830_,p.m_20185_()+k.radius()*sin(a),p.m_20186_()+.4,
+                    p.m_20189_()+k.radius()*cos(a),3,.08,.22,.08,.02);
+        }
+        for(Mob m:targets)m.m_6469_(source,(13f+5*k.magic)*(k.has(Relics.THUNDER)?1.5f:1f));
+        return true;
+    }
+}

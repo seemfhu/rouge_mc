@@ -1,15 +1,10 @@
-EmberCrypt 0.5.0 | Java 17 bytecode, OpenJDK 21 compiler (source/target 17), offline signatures.
-Simulation only. No Minecraft client, Forge runtime or optional weapon mods were started.
-SHA256 3be3fc871ec0a72a4cee9c4c3eaebbbdb28ded46c85e2ebab54ed2fdf0df89f1  EmberCrypt-0.5.0-Forge-1.20.1.jar
+EmberCrypt 0.6.0 | Java 17 bytecode, OpenJDK 21 compiler (source/target 17)
+Compiled against Iron’s Spells ’n Spellbooks 1.20.1-3.16.4 and offline Forge/Minecraft signatures.
+Also built without an external JAR. Class and resource bytes matched across builds.
+Tests used synthetic fixtures. SkillTest ran without any Iron classes. IronTest exercised the adapter with mock APIs.
+Both skill tests were run again using the packaged mod. No live Forge session or real mod execution.
+SHA256 ffd83e95452e5a6ff93fd1657468f757415cd64870296f9de7d77bddcb1c6929  EmberCrypt-0.6.0-Forge-1.20.1.jar
 
-warning: [options] system modules path not set in conjunction with -source 17
-Note: build/signatures/net/minecraft/world/level/block/state/StateHolder.java uses unchecked or unsafe operations.
-Note: Recompile with -Xlint:unchecked for details.
-1 warning
-warning: [options] system modules path not set in conjunction with -source 17
-1 warning
-warning: [options] system modules path not set in conjunction with -source 17
-1 warning
 Pass: five tiers, branch -1, 11 fights, four ascents, 10993 rising columns, peak 284 models; 46490 blocks.
 Pass: five tiers, branch 1, 12 fights, four ascents, 10993 rising columns, peak 284 models; 46490 blocks.
 Pass: 10000 projection and strafe samples, 2098 paths, both second rooms per tier, gates and route convergence.
@@ -28,4 +23,8 @@ Pass (test doubles): travel, origin protection, rescue, 8 movement directions, d
 Pass (test doubles): native melee hooks, bow flights, ammo, rejected spawn, scoped damage, targeting, cooldown, snapshots, styles, 15 relics.
 Pass (test doubles): travel, origin protection, rescue, 8 movement directions, dimension check and view toggle.
 Pass (test doubles): mouse-to-body projection, range, Tab press/release, style choices and route buttons.
-Verified build/EmberCrypt-0.5.0-Forge-1.20.1.jar
+Pass (test doubles): travel, origin protection, rescue, 8 movement directions, dimension check and view toggle.
+Pass (no Iron classes): standalone startup, manual fallback, auto shock, save, stale inputs, HUD, protocol 6.
+Pass (test doubles): travel, origin protection, rescue, 8 movement directions, dimension check and view toggle.
+Pass (Iron API doubles): four native starts, veto, mana, native cooldown, range, aim at release, healing, tiers, disabled spell.
+Verified build/EmberCrypt-0.6.0-Forge-1.20.1.jar

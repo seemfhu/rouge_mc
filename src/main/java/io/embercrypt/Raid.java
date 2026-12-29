@@ -28,6 +28,7 @@ public final class Raid {
     private static final String PERSIST="PlayerPersisted";
     final Kit kit;
     final Combat combat=new Combat();
+    final SkillBook skills=new SkillBook();
     private final Treasure treasure=new Treasure();
     private VaultNet.Frame last;
     private long lastAction=Long.MIN_VALUE;
@@ -102,10 +103,11 @@ public final class Raid {
         if(nearby&&run.phase()==Journey.Phase.OPEN)kit.offerStyle();
         treasure.visit(p,run,kit);
         var state=combat.tick(p,run,kit);
+        var panel=skills.tick(p,run,kit,combat);
         Mob target=state.target();
         var frame=new VaultNet.Frame(run.id(),run.phase().ordinal(),kit.gold,kit.potions,kit.relics,kit.offer,
             target==null?0:target.m_19879_(),target==null?0:(int)ceil(target.m_21223_()),
-            target==null?0:(int)ceil(target.m_21233_()),kit.dash,kit.shock,kit.kills,run.origin,kit.springs,kit.vaults,run.side(),kit.smith,kit.magic,state.stats());
+            target==null?0:(int)ceil(target.m_21233_()),kit.dash,kit.shock,kit.kills,run.origin,kit.springs,kit.vaults,run.side(),kit.smith,kit.magic,state.stats(),panel);
         if(!frame.equals(last)||p.m_284548_().m_46467_()%40==0){
             VaultNet.sync(p,frame);last=frame;
         }
@@ -150,18 +152,11 @@ public final class Raid {
                 k.potions--;p.m_5634_(k.has(BREW)?12:8);
             }
             case VaultNet.SHOCK -> {
-                Journey run=EmberCrypt.session(level);
-                if(k.shock!=0||run.phase()!=Journey.Phase.COMBAT)return;
-                var targets=guards(p,run.id(),k.radius());
-                if(targets.isEmpty())return;
-                k.shock=k.shockTime();
-                var source=p.m_269291_().m_269075_(p);
-                for(int i=0;i<32;i++){
-                    double a=2*PI*i/32;
-                    level.m_8767_(ParticleTypes.f_175830_,p.m_20185_()+k.radius()*sin(a),p.m_20186_()+.4,
-                        p.m_20189_()+k.radius()*cos(a),3,.08,.22,.08,.02);
-                }
-                for(Mob m:targets)m.m_6469_(source,(13f+5*k.magic)*(k.has(THUNDER)?1.5f:1f));
+                r.skills.manual(p,EmberCrypt.session(level),k,r.combat,msg.argument());return;
+            }
+            case VaultNet.CYCLE,VaultNet.AUTO -> {
+                if(msg.argument()==k.skill.ordinal())r.skills.change(p,k,msg.key()==VaultNet.AUTO);
+                return;
             }
             case VaultNet.DASH -> {
                 if(k.dash>0||!p.m_20096_()||msg.argument()<0||msg.argument()>=360)return;

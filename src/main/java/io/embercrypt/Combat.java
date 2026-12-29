@@ -32,6 +32,19 @@ final class Combat {
         if(now==lastFocus)return;
         lastFocus=now;preferred=id;focusRoom=room;expires=now+8;
     }
+    static void face(ServerPlayer p,Mob target){
+        double dx=target.m_20185_()-p.m_20185_(),dz=target.m_20189_()-p.m_20189_();
+        float yaw=(float)toDegrees(atan2(-dx,dz));
+        p.m_146922_(yaw);p.m_5616_(yaw);
+        p.m_146926_((float)toDegrees(atan2(p.m_20188_()-target.m_20188_(),max(.1,hypot(dx,dz)))));
+    }
+    Mob spellTarget(ServerPlayer p,Journey run){
+        var visible=Raid.guards(p,run.id(),Skill.RANGE);
+        if(visible.isEmpty())return null;
+        if(preferred!=0&&run.id()==focusRoom&&p.m_284548_().m_46467_()<expires)
+            for(var m:visible)if(m.m_19879_()==preferred)return m;
+        return visible.get(0);
+    }
     static Ammo ammo(ServerPlayer p){
         if(p.m_7500_())return new Ammo(-1,null);
         var inv=p.m_150109_();
@@ -54,30 +67,34 @@ final class Combat {
         Ammo arrows=w==Weapon.BOW?ammo(p):new Ammo(0,null);
         CombatStats stats=stats(p,w,kit,arrows,false);
         long now=p.m_284548_().m_46467_();
-        if(run.phase()!=Journey.Phase.COMBAT||kit.offer!=0||!w.enabled()||stats.emptyBow()
+        boolean armed=w.enabled()&&!stats.emptyBow();
+        boolean missile=kit.skill.missile();
+        if(run.phase()!=Journey.Phase.COMBAT||kit.offer!=0||!armed&&!missile
            ||p.m_6117_()||p.f_36096_!=p.f_36095_){
             preferred=0;return new State(null,stats);
         }
-        var list=Raid.guards(p,run.id(),max(8,stats.radius()));
+        double reach=max(armed?stats.radius():0,missile?Skill.RANGE:0);
+        var list=Raid.guards(p,run.id(),max(8,reach));
         if(list.isEmpty())return new State(null,stats);
         Mob target=list.get(0);boolean focused=false;
         if(preferred!=0&&now<expires&&run.id()==focusRoom){
-            for(Mob mob:list)if(mob.m_19879_()==preferred&&p.m_20280_(mob)<=stats.radius()*stats.radius()){
+            for(Mob mob:list)if(mob.m_19879_()==preferred&&p.m_20280_(mob)<=reach*reach){
                 target=mob;focused=true;break;
             }
         }
-        double dx=target.m_20185_()-p.m_20185_(),dz=target.m_20189_()-p.m_20189_();
-        float yaw=(float)toDegrees(atan2(-dx,dz));
-        p.m_146922_(yaw);p.m_5616_(yaw);
-        p.m_146926_((float)toDegrees(atan2(p.m_20188_()-target.m_20188_(),max(.1,hypot(dx,dz)))));
-        if(kit.attack<=0&&p.m_20280_(target)<=stats.radius()*stats.radius()){
+        face(p,target);
+        // A distant spell preference must not suppress a melee hit on a nearby guard.
+        Mob primary=p.m_20280_(target)<=stats.radius()*stats.radius()?target:list.get(0);
+        if(armed&&kit.attack<=0&&p.m_20280_(primary)<=stats.radius()*stats.radius()){
+            if(primary!=target)face(p,primary);
             var hit=DamageRules.Hit.roll(stats,kit,run,ThreadLocalRandom.current().nextInt(100));
             var adapter=ADAPTERS.get(w);
-            if(adapter!=null&&adapter.attack(p,target,stack,arrows,hit)){
+            if(adapter!=null&&adapter.attack(p,primary,stack,arrows,hit)){
                 kit.attack=stats.interval();kit.save();
                 if(w==Weapon.BOW&&arrows.count>0)arrows=new Ammo(arrows.count-1,null);
             }
         }
+        if(primary!=target)face(p,target);
         return new State(target,stats(p,w,kit,arrows,focused));
     }
     private static boolean melee(ServerPlayer p,Mob mob,ItemStack weapon,Ammo ammo,DamageRules.Hit hit){
