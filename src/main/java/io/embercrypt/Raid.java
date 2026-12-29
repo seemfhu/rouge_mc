@@ -59,6 +59,7 @@ public final class Raid {
         if(!enable&&present)attr.m_22120_(id);
     }
     private void apply(ServerPlayer p,boolean active){
+        Criticals.apply(p,kit,active);
         bonus(p,Attributes.f_22283_,HASTE_ID,.28,AttributeModifier.Operation.MULTIPLY_TOTAL,active&&kit.has(FEATHER));
         bonus(p,Attributes.f_22276_,HEART_ID,4,AttributeModifier.Operation.ADDITION,active&&kit.has(HEART));
         bonus(p,Attributes.f_22279_,SPEED_ID,.18,AttributeModifier.Operation.MULTIPLY_TOTAL,active&&kit.has(VOID));
@@ -166,6 +167,7 @@ public final class Raid {
             case VaultNet.SHOCK -> {
                 r.skills.manual(p,EmberCrypt.session(level),k,r.combat,msg.argument());return;
             }
+            case VaultNet.SELECT -> {r.skills.select(p,k,msg.argument());return;}
             case VaultNet.CYCLE,VaultNet.AUTO -> {
                 if(msg.argument()==k.skill.ordinal())r.skills.change(p,k,msg.key()==VaultNet.AUTO);
                 return;

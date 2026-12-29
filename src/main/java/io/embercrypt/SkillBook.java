@@ -10,9 +10,10 @@ import static java.lang.Math.*;
 final class SkillBook {
     private static final System.Logger LOG=System.getLogger("EmberCrypt");
     private static final class Provider {
+        static final boolean INSTALLED=ModList.get().isLoaded("irons_spellbooks");
         static final MagicSchool INSTANCE=load();
         private static MagicSchool load(){
-            if(!ModList.get().isLoaded("irons_spellbooks"))return null;
+            if(!INSTALLED)return null;
             try{return new IronSchool();}
             catch(LinkageError|RuntimeException ex){
                 LOG.log(System.Logger.Level.WARNING,"Iron spell bridge unavailable, keeping shock",ex);
@@ -21,28 +22,73 @@ final class SkillBook {
         }
     }
     final RuneEffects effects=new RuneEffects();
-    private MagicSchool school;
-    private int mask=1;
+    private final MagicSchool school;
+    private int mask=1,errors;
+    private final String[] reasons=new String[Skill.values().length];
+    private final long[] retryAt=new long[Skill.values().length];
     private long refreshAt=Long.MIN_VALUE,attemptAt=Long.MIN_VALUE,readyAt=Long.MIN_VALUE;
     SkillBook(){this(Provider.INSTANCE);}
     SkillBook(MagicSchool school){this.school=school;}
-    private void disable(Throwable e){
-        LOG.log(System.Logger.Level.WARNING,"Disabled optional spell integration for this run",e);
-        school=null;mask=1;
+    private void failed(Skill s,long now,Throwable e){
+        if((errors&s.bit())==0)LOG.log(System.Logger.Level.WARNING,"EmberCrypt / Iron spell failed: "+s.path,e);
+        reasons[s.ordinal()]="异常 "+e.getClass().getSimpleName();
+        mask&=~s.bit();errors|=s.bit();retryAt[s.ordinal()]=now+200;
+    }
+    private Skill.Status status(){
+        if(school==null)return Provider.INSTALLED?Skill.Status.ERROR:Skill.Status.OFF;
+        if(mask==1)return errors!=0?Skill.Status.ERROR:Skill.Status.EMPTY;
+        if(!school.projectiles())return Skill.Status.BASIC;
+        return mask==((1<<Skill.values().length)-1)?Skill.Status.READY:Skill.Status.PARTIAL;
+    }
+    private void scan(long now){
+        if(school==null||now<refreshAt)return;
+        refreshAt=now+40;
+        for(Skill s:Skill.values()){
+            if(s==Skill.SHOCK||now<retryAt[s.ordinal()])continue;
+            try{
+                reasons[s.ordinal()]=school.unavailable(s);
+                if(reasons[s.ordinal()]==null)mask|=s.bit();
+                else mask&=~s.bit();
+                errors&=~s.bit();
+            }catch(LinkageError|RuntimeException e){failed(s,now,e);}
+        }
+    }
+    void report(ServerPlayer p){
+        scan(p.m_284548_().m_46467_());
+        StringBuilder list=new StringBuilder();
+        for(Skill s:Skill.values())if(s!=Skill.SHOCK){
+            if((mask&s.bit())!=0)list.append(" §a").append(s.title);
+            else{
+                String reason=reasons[s.ordinal()];
+                list.append(" §7").append(s.title).append("(").append(reason==null?"不可用":reason).append(")");
+            }
+        }
+        EmberCrypt.say(p,"0.6.2  ·  "+status().title+"  "+(Integer.bitCount(mask)-1)+"/4  ·  "+
+            (Criticals.present(p)?"神化暴击":"地牢暴击"));
+        if(Provider.INSTALLED)EmberCrypt.say(p,list.toString());
+        if(status()==Skill.Status.ERROR||errors!=0||status()==Skill.Status.BASIC)
+            EmberCrypt.say(p,"请查看 logs/latest.log 中的 EmberCrypt 警告。");
+        if(mask!=1)EmberCrypt.say(p,"正交视角按 O 或点击右上技能栏选法术，Z 轮换。");
     }
     private void available(ServerPlayer p,Kit kit,long now){
-        if(school!=null&&now>=refreshAt){
-            refreshAt=now+40;
-            try{
-                int next=1;
-                for(Skill s:Skill.values())if(s!=Skill.SHOCK&&school.enabled(s))next|=s.bit();
-                mask=next;
-            }catch(LinkageError|RuntimeException ex){disable(ex);}
-        }
+        scan(now);
         if((mask&kit.skill.bit())==0){
             kit.skill=Skill.SHOCK;kit.automatic=false;kit.save();
-            EmberCrypt.say(p,"原技能不可用，已恢复手动震击。");
+            EmberCrypt.say(p,"原技能不可用，已恢复手动震击。输入 /ember status 查原因。");
         }
+    }
+    void select(ServerPlayer p,Kit kit,int argument){
+        int id=argument&255;
+        if(id>=Skill.values().length||kit.offer!=0)return;
+        available(p,kit,p.m_284548_().m_46467_());
+        if((argument>>>8)!=kit.skill.ordinal())return;
+        Skill choice=Skill.read(id);
+        if((mask&choice.bit())==0){
+            EmberCrypt.say(p,"该法术暂不可用。输入 /ember status 查看接入状态。");return;
+        }
+        if(kit.skill!=choice)kit.automatic=false;
+        kit.skill=choice;kit.save();
+        EmberCrypt.say(p,"§b"+choice.title+(kit.automatic?"  §a自动施放":"  §f右键或 K 施放"));
     }
     private int rank(Journey run,Kit kit){return 1+run.id()/3+kit.rankBonus();}
     private Skill.Panel read(ServerPlayer p,Journey run,Kit kit,long now){
@@ -52,12 +98,13 @@ final class SkillBook {
             try{
                 var info=school.inspect(p,kit.skill,rank(run,kit));
                 if(info!=null)return new Skill.Panel(kit.skill,mask,info.rank(),info.mana(),info.cost(),
-                    max(wait,info.remaining()),kit.automatic,info.casting());
+                    max(wait,info.remaining()),kit.automatic,info.casting(),status());
+                reasons[kit.skill.ordinal()]=school.unavailable(kit.skill);
                 mask&=~kit.skill.bit();
-            }catch(LinkageError|RuntimeException ex){disable(ex);}
+            }catch(LinkageError|RuntimeException ex){failed(kit.skill,now,ex);}
             available(p,kit,now);
         }
-        return new Skill.Panel(Skill.SHOCK,mask,1+kit.rankBonus(),-1,0,max(kit.shock,wait),kit.automatic,false);
+        return new Skill.Panel(Skill.SHOCK,mask,1+kit.rankBonus(),-1,0,max(kit.shock,wait),kit.automatic,false,status());
     }
     void change(ServerPlayer p,Kit kit,boolean toggle){
         available(p,kit,p.m_284548_().m_46467_());
@@ -65,7 +112,7 @@ final class SkillBook {
             if(kit.skill==Skill.HEAL){EmberCrypt.say(p,"治疗仅手动施放，避免误用法力。");return;}
             kit.automatic=!kit.automatic;
         }else{
-            if(mask==1){EmberCrypt.say(p,"轻量模式仅有震击，G 可开关自动施放。");return;}
+            if(mask==1){report(p);return;}
             kit.skill=kit.skill.next(mask);kit.automatic=false;
         }
         kit.save();
@@ -73,8 +120,7 @@ final class SkillBook {
     }
     Skill.Panel tick(ServerPlayer p,Journey run,Kit kit,Combat combat){
         long now=p.m_284548_().m_46467_();
-        try{effects.tick(p,run,kit,school);}
-        catch(LinkageError ex){disable(ex);}
+        effects.tick(p,run,kit,school);
         var panel=read(p,run,kit,now);
         if(panel.automatic()&&now>=attemptAt&&run.phase()==Journey.Phase.COMBAT&&panel.skill()!=Skill.HEAL){
             attemptAt=now+4;
@@ -112,7 +158,7 @@ final class SkillBook {
                 return false;
             }
         }catch(LinkageError|RuntimeException ex){
-            disable(ex);available(p,kit,now);return false;
+            failed(kit.skill,now,ex);available(p,kit,now);return false;
         }
         readyAt=now+8;attemptAt=readyAt;
         return true;

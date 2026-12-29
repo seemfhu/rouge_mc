@@ -229,14 +229,53 @@ final class VaultHud {
         label(g,x+8,y+111,tip,GOLD);
         label(g,x+8,y+6,"本局战法    "+s.style().title,s.style().color);
         box(g,x+7,y+18,116,1,0xff46576d);
-        String[] names={"普攻参考","攻击间隔","有效射程","暴击率","暴击倍率","命中吸血","震击伤害"};
+        String[] names={"普攻参考","攻击间隔","有效射程",s.apothic()?"神化暴击率":"地牢暴击率",s.apothic()?"神化暴伤":"暴击倍率","命中吸血","震击伤害"};
         String[] data={s.weapon().enabled()?CombatStats.decimal(s.normal()):"—",s.interval()+" 刻",
-            s.distance()+" 格",s.crit()+"%",CombatStats.decimal(s.multiplier())+" 倍",s.drain()+"%",
+            s.distance()+" 格",s.chanceText(),(s.multiplier()%10==0?CombatStats.decimal(s.multiplier()):Double.toString(s.multiplier()/100d))+" 倍",s.drain()+"%",
             CombatStats.decimal(s.shockPower())};
         for(int i=0;i<data.length;i++){
             label(g,x+8,y+24+i*12,names[i],DIM);
             label(g,x+76,y+24+i*12,data[i],i==5?0xffff91ab:i<3?GOLD:MINT);
         }
+    }
+    static boolean skillHit(int w,int h){
+        int px=sx(w,VaultView.u),py=sy(h,VaultView.v);
+        return px>=w-134&&px<w-6&&py>=6&&py<46;
+    }
+    static int spellHit(int w,int h){
+        int dx=sx(w,VaultView.u)-w/2,dy=sy(h,VaultView.v)-(h/2-85+29);
+        if(dx< -112||dx>=112||dy<0||dy>=115||dy%23>=21)return -1;
+        return dy/23;
+    }
+    private static void spellPicker(GuiGraphics g,int w,int h,Skill.Panel slot){
+        int x=w/2-120,y=h/2-85,hot=spellHit(w,h);
+        box(g,0,0,w,h,0xa5070d18);
+        box(g,x,y,240,170,0xff0d1826);
+        box(g,x,y,240,2,slot.skill().color);
+        label(g,x+10,y+10,"选择法术",GOLD);
+        label(g,x+78,y+10,slot.status().title,slot.expanded()?MINT:DIM);
+        label(g,x+192,y+10,"O 关闭",DIM);
+        for(Skill s:Skill.values()){
+            int id=s.ordinal(),ty=y+29+id*23;
+            boolean on=slot.allows(s),current=slot.skill()==s;
+            int tint=on?s.color:0xff728096;
+            box(g,x+8,ty,224,21,!on?0xff141e2b:hot==id?0xff334a60:current?0xff243b4b:0xff192a39);
+            box(g,x+8,ty,2,21,tint);
+            label(g,x+15,ty+7,""+(id+1),tint);
+            gem(g,x+32,ty+10,5,tint);gem(g,x+32,ty+10,2,INK);
+            label(g,x+44,ty+7,s.title,tint);
+            String detail=switch(s){
+                case SHOCK -> "近身范围 · 免法力";
+                case FIRE -> "火焰弹 · 14 格";
+                case ICE -> "冰系弹 · 14 格";
+                case ARCANE -> "奥术弹 · 14 格";
+                case HEAL -> "回复生命 · 手动";
+            };
+            label(g,x+92,ty+7,on?detail:"不可用",on?WHITE:DIM);
+            label(g,x+193,ty+7,current?"已选":on?"选择":"—",current?MINT:tint);
+        }
+        label(g,x+10,y+151,slot.status()==Skill.Status.READY?"点击或按 1–5 选择  ·  右键关闭  ·  战斗继续":
+                "/ember status 查看接入状态  ·  右键关闭",DIM);
     }
     private static void skillPanel(GuiGraphics g,int w,VaultNet.Frame f){
         int x=w-134;var slot=f.skills();Skill s=slot.skill();
@@ -248,7 +287,8 @@ final class VaultHud {
         label(g,x+97,10,state,slot.low()?0xffff8a78:slot.cooldown()>0?DIM:MINT);
         label(g,x+7,22,s==Skill.SHOCK?"震击  "+CombatStats.decimal(f.stats().shockPower())+"  ·  "+cd(f.shock()):
             "法力 "+slot.mana()+"   消耗 "+slot.cost(),WHITE);
-        label(g,x+7,34,slot.expanded()?"Z  切换":"轻量模式",DIM);
+        label(g,x+7,34,slot.expanded()?"O 选法术":slot.status()==Skill.Status.OFF?"O 轻量":"O 检测",
+                slot.expanded()?GOLD:slot.status()==Skill.Status.OFF?DIM:0xffff9975);
         label(g,x+60,34,s==Skill.HEAL?"仅手动":slot.automatic()?"G  自动开":"G  自动关",slot.automatic()?MINT:DIM);
         box(g,x+6,46,115,1,0xff414d63);
         label(g,x+7,51,VaultKeys.DASH_NAME+" 闪避 "+cd(f.dash()),f.dash()>0?DIM:WHITE);
@@ -267,7 +307,7 @@ final class VaultHud {
         }
         int y=71;
         box(g,x,y,128,30+13*Integer.bitCount(slot.mask()),INK);
-        label(g,x+7,y+5,slot.expanded()?"Z  依次切换技能":"基础技能",GOLD);
+        label(g,x+7,y+5,slot.expanded()?"Z 轮换 · "+slot.status().title:slot.status().title,GOLD);
         y+=19;
         for(Skill other:Skill.values()){
             if((slot.mask()&(1<<other.ordinal()))==0)continue;
@@ -313,8 +353,9 @@ final class VaultHud {
                 label(g,19,row,r.name,r.color);row+=13;
             }
             skillPanel(g,w,f);
-            if(!VaultView.sheet&&h>=178)map(g,w,f);
+            if(!VaultView.sheet&&!VaultView.spellMenu&&h>=178)map(g,w,f);
             if(f.offer()!=0)choices(g,w,h,f);
+            else if(VaultView.spellMenu)spellPicker(g,w,h,f.skills());
             else if(VaultView.sheet)attributes(g,f);
             else nextButton(g,w,h,f);
         }

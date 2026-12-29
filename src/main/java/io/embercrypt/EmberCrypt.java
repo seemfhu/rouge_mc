@@ -35,10 +35,15 @@ public final class EmberCrypt {
         event.getDispatcher().register(Commands.m_82127_("ember")
             .then(Commands.m_82127_("enter").executes(EmberCrypt::enter))
             .then(Commands.m_82127_("leave").executes(EmberCrypt::leave))
+            .then(Commands.m_82127_("status").executes(ctx->{
+                var p=ctx.getSource().m_81375_();
+                (vault(p.m_284548_())?Raid.of(p).skills:new SkillBook()).report(p);
+                return 1;
+            }))
             .then(Commands.m_82127_("again").executes(EmberCrypt::again))
             .then(Commands.m_82127_("rescue").executes(EmberCrypt::rescue))
             .executes(ctx->{
-                say(ctx.getSource().m_81375_(),"/ember enter 进入  ·  /ember rescue 回到房间  ·  /ember leave 离开");
+                say(ctx.getSource().m_81375_(),"/ember enter 进入  ·  /ember status 模组检测  ·  /ember rescue 回到房间  ·  /ember leave 离开");
                 return 1;
             }));
     }
@@ -70,7 +75,7 @@ public final class EmberCrypt {
         var run=session(dest);
         land(p,dest,run.checkpoint());
         say(p,title(run.id())+"  §b"+VaultKeys.CAMERA_NAME+" §f切换视角，§b[ ] §f缩放，§b/ember leave §f返回。");
-        if(run.phase()==Journey.Phase.READY)say(p,"按住左键拖动，靠近箱子自动拾取。Z 切换技能，右键施放，G 自动，Tab 查看属性。");
+        if(run.phase()==Journey.Phase.READY)say(p,"按住左键拖动，靠近箱子自动拾取。O 选法术，Z 轮换，右键施放，G 自动，Tab 查看属性。");
         return 1;
     }
     private static int again(CommandContext<CommandSourceStack> context)throws CommandSyntaxException{

@@ -19,7 +19,7 @@ public final class DamageRules {
     private static final String MARK="embercrypt:auto_arrow";
     record Hit(CombatStats stats,int room,int origin,int smith,int relics,boolean critical){
         static Hit roll(CombatStats s,Kit k,Journey run,int roll){
-            return new Hit(s,run.id(),run.origin,k.smith,k.relics,roll<s.crit());
+            return new Hit(s,run.id(),run.origin,k.smith,k.relics,!s.apothic()&&roll<s.crit());
         }
         float damage(float amount,float healthFraction){
             if(!(amount>0)||!Float.isFinite(amount))return 0;
@@ -73,7 +73,8 @@ public final class DamageRules {
         var source=e.getSource();
         if((melee(source)||marked(source.m_7640_()))&&allowed(source,e.getEntity())==null)e.setCanceled(true);
     }
-    @SubscribeEvent public static void scale(LivingHurtEvent e){
+    // Resolve base power before Apothic Attributes handles its own critical strike at HIGH.
+    @SubscribeEvent(priority=EventPriority.HIGHEST) public static void scale(LivingHurtEvent e){
         var s=e.getSource();if(!melee(s)&&!marked(s.m_7640_()))return;
         var mob=e.getEntity();var hit=allowed(s,mob);
         if(hit!=null&&e.getAmount()>0)e.setAmount(hit.damage(e.getAmount(),mob.m_21223_()/max(.01f,mob.m_21233_())));

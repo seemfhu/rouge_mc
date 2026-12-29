@@ -59,7 +59,7 @@ final class Combat {
         return new Ammo(count,first);
     }
     private static CombatStats stats(ServerPlayer p,Weapon w,Kit kit,Ammo ammo,boolean focus){
-        return CombatStats.of(kit,w,p.m_21133_(Attributes.f_22281_),p.m_21133_(Attributes.f_22283_),ammo.count,focus);
+        return Criticals.totals(p,CombatStats.of(kit,w,p.m_21133_(Attributes.f_22281_),p.m_21133_(Attributes.f_22283_),ammo.count,focus));
     }
     State tick(ServerPlayer p,Journey run,Kit kit){
         var stack=p.m_21205_();
@@ -87,7 +87,7 @@ final class Combat {
         Mob primary=p.m_20280_(target)<=stats.radius()*stats.radius()?target:list.get(0);
         if(armed&&kit.attack<=0&&p.m_20280_(primary)<=stats.radius()*stats.radius()){
             if(primary!=target)face(p,primary);
-            var hit=DamageRules.Hit.roll(stats,kit,run,ThreadLocalRandom.current().nextInt(100));
+            var hit=DamageRules.Hit.roll(stats,kit,run,stats.apothic()?0:ThreadLocalRandom.current().nextInt(100));
             var adapter=ADAPTERS.get(w);
             if(adapter!=null&&adapter.attack(p,primary,stack,arrows,hit)){
                 kit.attack=stats.interval();kit.save();

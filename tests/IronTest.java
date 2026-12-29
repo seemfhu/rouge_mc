@@ -16,7 +16,7 @@ import net.minecraftforge.event.entity.living.*;
 import java.util.*;
 
 public class IronTest {
-    private static IronSchool school;
+    private static IronSchoolHooks school;
     static class Caster extends User{
         float aim;
         public void m_146922_(float value){aim=value;}
@@ -84,7 +84,7 @@ public class IronTest {
         school.protect(old);check(old.isCanceled(),"expired shot");
     }
     public static void main(String[] args)throws Exception{
-        MinecraftForge.EVENT_BUS=listener->school=(IronSchool)listener;
+        MinecraftForge.EVENT_BUS=listener->school=(IronSchoolHooks)listener;
         RuntimeTest.main(args);new EmberCrypt();
         check(VaultKeys.CAMERA==295&&VaultKeys.DASH==88&&VaultKeys.REROLL==89,"avoid native spell bindings");
         var world=new CombatTest.Field();world.id=RuntimeTest.vault.id;
@@ -93,7 +93,18 @@ public class IronTest {
         var run=EmberCrypt.session(world);run.tick(new VaultWorld(world),true,false);
         var magic=MagicData.test;
         check(school!=null&&book.tick(p,run,k,combat).mask()==31,"attached all four spells");
-        Raid.action(p,new VaultNet.Action(VaultNet.CYCLE,0));
+        check(book.tick(p,run,k,combat).status()==Skill.Status.READY,"ready");
+        SpellRegistry.miss=true;
+        check(new SkillBook().tick(p,run,k,combat).mask()==31,"registry handle fallback");
+        SpellRegistry.miss=false;
+        Raid.action(p,new VaultNet.Action(VaultNet.SELECT,3));
+        check(k.skill==Skill.ARCANE,"pick missile");
+        world.time++;Raid.action(p,new VaultNet.Action(VaultNet.SELECT,1));
+        check(k.skill==Skill.ARCANE,"reject out of date choice");
+        world.time++;Raid.action(p,new VaultNet.Action(VaultNet.SELECT,(3<<8)|255));
+        check(k.skill==Skill.ARCANE,"reject injected id");
+        world.time++;Raid.action(p,new VaultNet.Action(VaultNet.SELECT,3<<8));
+        world.time++;Raid.action(p,new VaultNet.Action(VaultNet.CYCLE,0));
         check(k.skill==Skill.FIRE&&!k.automatic,"selected firebolt");
         world.foe(1,2,0,false);world.foe(2,1,1,true);world.foe(3,16,0,true);
         book.manual(p,run,k,combat,1);check(magic.attempts==0,"LOS, room, range");
@@ -134,8 +145,29 @@ public class IronTest {
         SpellRegistry.test.get("irons_spellbooks:firebolt").enabled=false;
         world.time+=50;book.change(p,k,false);check(k.skill==Skill.ICE,"disabled spell skipped");
         panel=book.tick(p,new Journey(14,Journey.Phase.COMBAT),k,combat);check(panel.rank()==6,"floor scaling");
+        var provider=new IronSchool();
+        check("配置禁用".equals(provider.unavailable(Skill.FIRE)),"diagnose disabled spell");
         SpellRegistry.test.remove("irons_spellbooks:icicle");
+        check("未注册".equals(provider.unavailable(Skill.ICE)),"diagnose missing spell");
         panel=book.tick(p,run,k,combat);check(panel.skill()==Skill.SHOCK&&!panel.automatic(),"spell removed");
+        check(panel.status()==Skill.Status.PARTIAL,"partially available");
+        world.time++;Raid.action(p,new VaultNet.Action(VaultNet.SELECT,1));
+        check(k.skill==Skill.SHOCK,"disabled spell is not selectable");
+        SpellRegistry.test.values().forEach(spell->spell.enabled=false);
+        world.time+=50;check(book.tick(p,run,k,combat).status()==Skill.Status.EMPTY,"mod loaded but no spells");
+        SpellRegistry.test.values().forEach(spell->spell.enabled=true);
+        world.time+=50;check(book.tick(p,run,k,combat).expanded(),"configuration recovery");
+        var spell=SpellRegistry.test.get("irons_spellbooks:firebolt");
+        SpellRegistry.test.put("irons_spellbooks:firebolt",new io.redspace.ironsspellbooks.api.spells.AbstractSpell("irons_spellbooks:firebolt"){
+            public boolean isEnabled(){throw new IllegalStateException("fixture: registry not ready");}
+        });
+        world.time+=50;var retryPanel=book.tick(p,run,k,combat);
+        check(!retryPanel.allows(Skill.FIRE)&&retryPanel.allows(Skill.ARCANE)&&retryPanel.status()==Skill.Status.PARTIAL,"isolated failure");
+        book.report(p);
+        SpellRegistry.test.put("irons_spellbooks:firebolt",spell);
+        world.time+=205;check(book.tick(p,run,k,combat).allows(Skill.FIRE),"failed spell recovered");
+        System.out.println("Pass (Iron API doubles): diagnostic reasons, isolated API exception and successful retry.");
+        System.out.println("Pass (Iron API doubles): direct choice, stale inputs, registry fallback, partial, empty and recovered spell list.");
         System.out.println("Pass (Iron API doubles): four native starts, veto, mana, native cooldown, range, aim at release, healing, tiers, disabled spell.");
     }
 }

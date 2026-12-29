@@ -29,7 +29,7 @@ public final class VaultNet {
             return new Burst(x,y,z,List.copyOf(items));
         }
     }
-    public static final int PICK=0, REROLL=3, POTION=4, SHOCK=5, DASH=6, FOCUS=7, CYCLE=8, AUTO=9;
+    public static final int PICK=0, REROLL=3, POTION=4, SHOCK=5, DASH=6, FOCUS=7, CYCLE=8, AUTO=9, SELECT=10;
     public static final int SHOP=65536, STYLE=65537;
     public static final int[] PRICES={8,16,24,0};
     public record Frame(int room,int phase,int coins,int potions,int relics,int offer,
@@ -66,7 +66,7 @@ public final class VaultNet {
         static Action read(FriendlyByteBuf b){return new Action(b.m_130242_(),b.m_130242_());}
     }
     static void register(){
-        channel=NetworkRegistry.newSimpleChannel(new ResourceLocation("embercrypt","vault"),()->"7","7"::equals,"7"::equals);
+        channel=NetworkRegistry.newSimpleChannel(new ResourceLocation("embercrypt","vault"),()->"8","8"::equals,"8"::equals);
         channel.registerMessage(0,Frame.class,Frame::encode,Frame::read,(msg,handle)->{
             var ctx=handle.get();
             ctx.enqueueWork(()->{latest=msg;});

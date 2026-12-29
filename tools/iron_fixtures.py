@@ -62,11 +62,15 @@ public class AbstractSpell{
 api('api.registry.SpellRegistry','''import io.redspace.ironsspellbooks.api.spells.AbstractSpell;
 import net.minecraft.resources.ResourceLocation;
 import java.util.*;
+import net.minecraftforge.registries.RegistryObject;
 public class SpellRegistry{
+ public static boolean miss;
+ public static final RegistryObject<AbstractSpell> FIREBOLT_SPELL=ref("firebolt"),ICICLE_SPELL=ref("icicle"),MAGIC_MISSILE_SPELL=ref("magic_missile"),HEAL_SPELL=ref("heal");
+ private static RegistryObject<AbstractSpell> ref(String path){return new RegistryObject<>(()->test.get("irons_spellbooks:"+path));}
  public static final Map<String,AbstractSpell> test=new HashMap<>();
  static{for(String path:List.of("firebolt","icicle","magic_missile","heal")){
  String key="irons_spellbooks:"+path;test.put(key,new AbstractSpell(key));}}
- public static AbstractSpell getSpell(ResourceLocation loc){return test.get(loc.toString());}
+ public static AbstractSpell getSpell(ResourceLocation loc){return miss?null:test.get(loc.toString());}
 }''')
 api('api.events.SpellOnCastEvent','''import net.minecraft.world.entity.player.Player;
 import net.minecraftforge.event.entity.player.PlayerEvent;

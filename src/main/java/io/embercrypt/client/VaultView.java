@@ -40,7 +40,9 @@ public final class VaultView {
     private static Point rejected,lastGoal;
     private static boolean held;
     private static int holdTicks;
-    static boolean sheet;
+    static boolean sheet,spellMenu;
+    private static boolean introduced;
+    private static int introOrigin=Integer.MAX_VALUE;
     private static int lastFocus,focusAge;
     // Hover is only a preference. The server rechecks room ownership, sight and range.
     private static int hoverTarget(){
@@ -134,8 +136,19 @@ public final class VaultView {
         if(e.phase!=TickEvent.Phase.END)return;
         var mc=Minecraft.m_91087_();
         if(previous!=mc.f_91073_){
-            previous=mc.f_91073_;stop();camera=null;lastFocus=focusAge=0;sheet=false;u=.18;v=.14;
+            previous=mc.f_91073_;stop();camera=null;lastFocus=focusAge=0;sheet=spellMenu=introduced=false;u=.18;v=.14;
             if(!inside())VaultNet.clear();
+        }
+        var state=VaultNet.frame();
+        if(state==null||!active()||state.offer()!=0)spellMenu=false;
+        else{
+            if(introOrigin!=state.origin()){introOrigin=state.origin();introduced=false;}
+            // Never take over movement in a fight or on a rising bridge.
+            if(!introduced&&ready()&&state.skills().expanded()&&!walking()
+                    &&(state.phase()==0||state.phase()==2)){
+                introduced=true;
+                if(state.skills().skill()==Skill.SHOCK&&!state.skills().automatic())spellMenu=true;
+            }
         }
         boolean can=ready()&&!choosing();
         focus(can);
@@ -201,7 +214,20 @@ public final class VaultView {
         if(path.isEmpty()){miss=8;rejected=camera.ray(u,v,ground());}
     }
     private static boolean choosing(){
+        return spellMenu||reward();
+    }
+    private static boolean reward(){
         return VaultNet.frame()!=null&&VaultNet.frame().offer()!=0;
+    }
+    private static void openSpells(){
+        stop();sheet=false;introduced=true;spellMenu=true;
+    }
+    private static void selectSpell(int id){
+        var frame=VaultNet.frame();
+        if(frame==null||frame.offer()!=0||id<0||id>=Skill.values().length){spellMenu=false;return;}
+        if(!frame.skills().allows(Skill.values()[id]))return;
+        VaultNet.act(VaultNet.SELECT,(frame.skills().skill().ordinal()<<8)|id);
+        spellMenu=false;
     }
     private static void skill(int action){
         var f=VaultNet.frame();
@@ -223,8 +249,13 @@ public final class VaultView {
         if(!ready()||e.getButton()<0||e.getButton()>1)return;
         if(e.getAction()!=1)return; // Allow releases to clear a previously held vanilla key.
         e.setCanceled(true);
-        if(choosing()){
-            stop();if(e.getButton()==0)choose(VaultHud.hover(width,height));
+        if(reward()){
+            spellMenu=false;stop();if(e.getButton()==0)choose(VaultHud.hover(width,height));
+        }else if(spellMenu){
+            if(e.getButton()==1)spellMenu=false;
+            else selectSpell(VaultHud.spellHit(width,height));
+        }else if(e.getButton()==0&&VaultNet.frame()!=null&&VaultHud.skillHit(width,height)){
+            openSpells();
         }else if(e.getButton()==0&&VaultHud.nextHit(width,height,VaultNet.frame())){
             toggleCrossing(u<0?-1:1);
         }else if(e.getButton()==0){
@@ -257,13 +288,23 @@ public final class VaultView {
         }
         if(e.getAction()!=1||!inside()||Minecraft.m_91087_().f_91080_!=null)return;
         int key=e.getKey();
-        if(key==VaultKeys.CAMERA){enabled=!enabled;stop();sheet=false;return;}
-        if(choosing()){
+        if(key==VaultKeys.CAMERA){enabled=!enabled;stop();sheet=spellMenu=false;return;}
+        if(reward()){
+            spellMenu=false;
             if(key>=49&&key<=51)choose(key-49);
             if(key==VaultKeys.REROLL)choose(3);
             return;
         }
         if(!active())return;
+        if(key==79&&VaultNet.frame()!=null){
+            if(spellMenu)spellMenu=false;else openSpells();
+            return;
+        }
+        if(spellMenu){
+            if(key>=49&&key<=53)selectSpell(key-49);
+            if(key==90){spellMenu=false;skill(VaultNet.CYCLE);}
+            return;
+        }
         if((key==78||key==77&&Crossing.fork(VaultNet.frame()))&&Crossing.next(VaultNet.frame())>=0){toggleCrossing(key==78?-1:1);return;}
         if(key==91)span=min(30f,span+1.5f);
         if(key==93)span=max(9f,span-1.5f);

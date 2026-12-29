@@ -26,17 +26,27 @@ public enum Skill {
         }
         return SHOCK;
     }
-    public record Panel(Skill skill,int mask,int rank,int mana,int cost,int cooldown,boolean automatic,boolean busy){
+    public enum Status {
+        OFF("未加载铁魔法"), READY("铁魔法已接入"), PARTIAL("部分法术可用"),
+        EMPTY("未找到可用法术"), ERROR("铁魔法接口异常"), BASIC("仅原生施法");
+        public final String title;
+        Status(String title){this.title=title;}
+    }
+    public record Panel(Skill skill,int mask,int rank,int mana,int cost,int cooldown,boolean automatic,boolean busy,Status status){
+        public Panel(Skill s,int mask,int rank,int mana,int cost,int cooldown,boolean automatic,boolean busy){
+            this(s,mask,rank,mana,cost,cooldown,automatic,busy,mask==1?Status.OFF:Status.READY);
+        }
+        public boolean allows(Skill s){return (mask&s.bit())!=0;}
         static final Panel EMPTY=new Panel(SHOCK,1,1,-1,0,0,false,false);
         public boolean expanded(){return mask!=1;}
         public boolean low(){return mana>=0&&mana<cost;}
         void encode(FriendlyByteBuf b){
-            for(int i:new int[]{skill.ordinal(),mask,rank,mana,cost,cooldown,(automatic?1:0)|(busy?2:0)})b.m_130130_(i);
+            for(int i:new int[]{skill.ordinal(),mask,rank,mana,cost,cooldown,(automatic?1:0)|(busy?2:0)|(status.ordinal()<<2)})b.m_130130_(i);
         }
         static Panel read(FriendlyByteBuf b){
             Skill s=Skill.read(b.m_130242_());
             int mask=b.m_130242_(),level=b.m_130242_(),mana=b.m_130242_(),cost=b.m_130242_(),delay=b.m_130242_(),bits=b.m_130242_();
-            return new Panel(s,mask,level,mana,cost,delay,(bits&1)!=0,(bits&2)!=0);
+            return new Panel(s,mask,level,mana,cost,delay,(bits&1)!=0,(bits&2)!=0,Status.values()[bits>>>2]);
         }
     }
 }

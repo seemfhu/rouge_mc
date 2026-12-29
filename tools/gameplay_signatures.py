@@ -82,7 +82,7 @@ forge('network.simple.IndexedMessageCodec','public static class MessageHandler<M
 forge('network.simple.SimpleChannel','''public <M> IndexedMessageCodec.MessageHandler<M> registerMessage(int index,Class<M> clazz,
 java.util.function.BiConsumer<M,FriendlyByteBuf> encode,java.util.function.Function<FriendlyByteBuf,M> decode,
 java.util.function.BiConsumer<M,java.util.function.Supplier<NetworkEvent.Context>> handle,java.util.Optional<NetworkDirection> dir){return null;}
-public <M> void send(PacketDistributor.PacketTarget target,M msg){}public <M> void sendToServer(M msg){}''')
+public <M> void send(PacketDistributor.PacketTarget target,M msg){}public static Object last; public <M> void sendToServer(M msg){last=msg;}''')
 forge('network.NetworkRegistry','''public static SimpleChannel newSimpleChannel(ResourceLocation n,java.util.function.Supplier<String> version,
 java.util.function.Predicate<String> a,java.util.function.Predicate<String> b){return new SimpleChannel();}''')
 extend('Minecraft','public boolean m_91302_(){return true;}')
@@ -156,3 +156,9 @@ extend('Vec3','public Vec3(){} public Vec3(double x,double y,double z){f_82479_=
 forge('entity.IEntityAdditionalSpawnData','','interface')
 forge('event.entity.EntityJoinLevelEvent','private Entity entity;public EntityJoinLevelEvent(Entity e){entity=e;}public Entity getEntity(){return entity;}','class',' extends EntityEvent')
 mc('world.entity.EntityType','')
+forge('registries.IForgeRegistry','V getValue(ResourceLocation key);','interface','<V>')
+forge('registries.ForgeRegistries','public static IForgeRegistry<Attribute> ATTRIBUTES=key->null;')
+extend('AttributeModifier','public java.util.UUID m_22209_(){return id;} public double m_22218_(){return amount;}')
+path,body,decl,inheritance=classes['AttributeModifier']
+classes['AttributeModifier']=(path,'private java.util.UUID id; private double amount; '+body.replace('Operation op){}','Operation op){this.id=id;amount=v;}'),decl,inheritance)
+forge('registries.RegistryObject','private final java.util.function.Supplier<T> source; public RegistryObject(java.util.function.Supplier<T> s){source=s;} public boolean isPresent(){return source.get()!=null;} public T get(){return source.get();}','class','<T>')
