@@ -1,0 +1,37 @@
+# Build and IDE output
+/build/
+/out/
+/target/
+.gradle/
+.idea/
+.vscode/
+*.class
+*.iml
+__pycache__/
+*.pyc
+.DS_Store
+
+# Local game files and personal data
+/run/
+/mods/
+/saves/
+/logs/
+/config/
+/crash-reports/
+/screenshots/
+/resourcepacks/
+/shaderpacks/
+/options.txt
+*.log
+*.env
+.env.*
+*.key
+*.pem
+
+# Keep third-party modpacks and local archives out of this repository.
+*.zip
+*.z[0-9][0-9]
+*.7z
+*.rar
+*.jar
+!/dist/EmberCrypt-*-Forge-1.20.1.jar
