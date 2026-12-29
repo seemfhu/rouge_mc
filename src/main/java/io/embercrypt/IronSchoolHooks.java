@@ -13,6 +13,7 @@ import io.redspace.ironsspellbooks.entity.spells.guiding_bolt.GuidingBoltProject
 import io.redspace.ironsspellbooks.entity.spells.ball_lightning.BallLightning;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.event.entity.EntityJoinLevelEvent;
+import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.living.LivingAttackEvent;
 import net.minecraftforge.event.entity.living.LivingDamageEvent;
 import net.minecraftforge.eventbus.api.EventPriority;
@@ -25,7 +26,9 @@ import net.minecraftforge.eventbus.api.SubscribeEvent;
 /** Optional projectile listeners. Basic spell discovery and casting can run without these. */
 public final class IronSchoolHooks {
     private record Aim(int id,int room,int origin,long time,String spell,Skill skill){}
-    private record Flight(int room,int origin,long time,Skill skill,int ranks,float power,boolean primary){}
+    private record Flight(int room,int origin,long time,Skill skill,int ranks,float power,boolean primary,boolean conjured,int owner){}
+    private static final String MARK="embercrypt:formation";
+    private static final int MAX_ACTIVE=24;
     private final Map<ServerPlayer,Aim> releasing=new WeakHashMap<>();
     private final Map<AbstractMagicProjectile,Flight> flights=new WeakHashMap<>();
     private final Map<ServerPlayer,Aim> pending=new WeakHashMap<>();
@@ -65,6 +68,46 @@ public final class IronSchoolHooks {
             default -> false;
         };
     }
+    void insert(ServerPlayer p,Journey run,AbstractMagicProjectile q,FormationEffects.Shot shot){
+        var level=p.m_284548_();
+        int owner=p.m_19879_(),count=0;
+        for(Flight f:flights.values())if(f.conjured()&&f.owner==owner&&++count>=MAX_ACTIVE)return;
+        q.getPersistentData().m_128405_(MARK,1);
+        flights.put(q,new Flight(run.id(),run.origin,level.m_46467_(),shot.type().element,0,shot.damage(),false,true,owner));
+        if(!level.m_7967_(q))flights.remove(q);
+    }
+    // Never let a saved, disconnected formation resume with no room or owner information.
+    @SubscribeEvent(priority=EventPriority.HIGHEST) public void reload(EntityJoinLevelEvent event){
+        if(event.getEntity() instanceof AbstractMagicProjectile q&&q.m_9236_() instanceof ServerLevel
+             &&q.getPersistentData().m_128441_(MARK)){
+            Flight f=flights.get(q);
+            if(f==null||!f.conjured||!EmberCrypt.vault(q.m_9236_()))event.setCanceled(true);
+        }
+    }
+    @SubscribeEvent public void expire(TickEvent.LevelTickEvent event){
+        if(event.phase!=TickEvent.Phase.END||!(event.level instanceof ServerLevel level)
+                ||flights.isEmpty()||!EmberCrypt.vault(level))return;
+        Journey run=EmberCrypt.session(level);
+        long now=level.m_46467_();
+        var it=flights.entrySet().iterator();
+        while(it.hasNext()){
+            var entry=it.next();
+            Flight f=entry.getValue();
+            if(!f.conjured())continue;
+            var q=entry.getKey();
+            if(q==null||!q.m_6084_()){it.remove();continue;}
+            if(q.m_9236_()!=level)continue;
+            if(now<f.time||now-f.time>lifetime(f)||run.id()!=f.room||run.origin!=f.origin||
+                run.phase()!=Journey.Phase.COMBAT||!(q.m_19749_() instanceof ServerPlayer p)
+                ||p.m_19879_()!=f.owner||p.m_284548_()!=level||!Raid.valid(p)){
+                it.remove();q.m_146870_();
+            }
+        }
+    }
+    private static int lifetime(Flight f){
+        if(f.conjured())return f.skill==Skill.LIGHTNING?55:30;
+        return f.skill==Skill.LIGHTNING?100:60;
+    }
     // Only the matching native projectile in this release tick can open a new sequence.
     @SubscribeEvent(priority=EventPriority.LOWEST) public void spawned(EntityJoinLevelEvent event){
         if(!(event.getEntity() instanceof AbstractMagicProjectile q)
@@ -78,20 +121,20 @@ public final class IronSchoolHooks {
         var raid=Raid.of(p);
         int ranks=raid.kit.runes;
         float power=q.getDamage();
-        flights.put(q,new Flight(a.room,a.origin,a.time,a.skill,ranks,power,true));
+        flights.put(q,new Flight(a.room,a.origin,a.time,a.skill,ranks,power,true,false,0));
         raid.skills.effects.launch(p,run,ranks,a.skill,a.id,power,0);
     }
     private static boolean current(Flight f,ServerPlayer p,Mob mob){
         if(!Raid.valid(p)||mob.m_9236_()!=p.m_284548_()||!mob.m_19880_().contains("ec_guard_"+f.room))return false;
         var run=EmberCrypt.session(p.m_284548_());
         long age=p.m_284548_().m_46467_()-f.time;
-        return age>=0&&age<=(f.skill==Skill.LIGHTNING?100:60)&&run.id()==f.room&&run.origin==f.origin&&run.phase()==Journey.Phase.COMBAT;
+        return (!f.conjured()||p.m_19879_()==f.owner)&&age>=0&&age<=lifetime(f)&&run.id()==f.room&&run.origin==f.origin&&run.phase()==Journey.Phase.COMBAT;
     }
     @SubscribeEvent public void protect(LivingAttackEvent event){
         if(!(event.getSource().m_7640_() instanceof AbstractMagicProjectile q)
                 ||!(event.getEntity().m_9236_() instanceof ServerLevel))return;
         Flight f=flights.get(q);
-        if(f==null)return;
+        if(f==null){if(q.getPersistentData().m_128441_(MARK))event.setCanceled(true);return;}
         boolean ok=q.m_19749_() instanceof ServerPlayer p&&event.getEntity() instanceof Mob mob&&current(f,p,mob);
         DungeonHit.set(event.getSource(),ok);
         if(!ok)event.setCanceled(true);
@@ -101,7 +144,7 @@ public final class IronSchoolHooks {
                 ||!(q.m_19749_() instanceof ServerPlayer p)||!(event.getEntity() instanceof Mob mob))return;
         Flight f=flights.get(q);
         if(f==null||!f.primary||!current(f,p,mob))return;
-        flights.put(q,new Flight(f.room,f.origin,f.time,f.skill,0,f.power,false));
+        flights.put(q,new Flight(f.room,f.origin,f.time,f.skill,0,f.power,false,false,0));
         Raid.of(p).skills.effects.impact(p,EmberCrypt.session(p.m_284548_()),f.ranks,f.skill,mob,f.power);
     }
     public void bolt(ServerPlayer p,Skill skill,Mob target,float damage,Journey run){
@@ -124,7 +167,7 @@ public final class IronSchoolHooks {
         if(skill==Skill.ICE)q.m_20242_(true);
         q.setDamage(damage);
         q.shoot(new Vec3(dx/length,dy/length,dz/length));
-        flights.put(q,new Flight(run.id(),run.origin,world.m_46467_(),skill,0,damage,false));
+        flights.put(q,new Flight(run.id(),run.origin,world.m_46467_(),skill,0,damage,false,false,0));
         if(!world.m_7967_(q))flights.remove(q);
     }
 }

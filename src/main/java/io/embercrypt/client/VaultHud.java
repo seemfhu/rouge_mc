@@ -45,16 +45,19 @@ final class VaultHud {
         box(g,x-2,y+5,5,1,GOLD);box(g,x-1,y+6,3,1,GOLD);box(g,x,y+7,1,1,GOLD);
     }
     private static int card(int w){return max(70,min(117,(w-24)/3));}
+    static boolean fourthChoice(int offer){
+        return offer!=VaultNet.STYLE&&!Sigil.draft(offer)
+            &&(!Rune.draft(offer)||!Rune.refreshed(offer))&&!Formation.refreshed(offer);
+    }
     static int hover(int w,int h){
         if(w<1||h<1)return -1;
         int a=card(w),left=(w-a*3)/2,y=h/2-56;
+        int offer=VaultNet.frame()==null?0:VaultNet.frame().offer();
         int px=sx(w,VaultView.u),py=sy(h,VaultView.v);
-        if(abs(px-w/2)<56&&py>=y+82&&py<y+101){
-            int offer=VaultNet.frame()==null?0:VaultNet.frame().offer();
-            return Sigil.draft(offer)||offer==VaultNet.STYLE||Rune.draft(offer)&&Rune.refreshed(offer)?-1:3;
-        }
+        if(abs(px-w/2)<56&&py>=y+82&&py<y+101)return fourthChoice(offer)?3:-1;
+        int top=Formation.draft(offer)?y-10:y;
         for(int i=0;i<3;i++)
-            if(px>=left+a*i+2&&px<left+a*(i+1)-2&&py>=y&&py<y+75)return i;
+            if(px>=left+a*i+2&&px<left+a*(i+1)-2&&py>=top&&py<y+75)return i;
         return -1;
     }
     private static void runeChoices(GuiGraphics g,int w,int h,VaultNet.Frame f){
@@ -101,7 +104,55 @@ final class VaultHud {
         var current=Sigil.card(f.offer(),active);
         label(g,w/2-121,y+84,current==null?"点击或按 1 / 2 / 3 确认  ·  I 图鉴可查阅契印":current.description,DIM);
     }
+    private static void centered(GuiGraphics g,int cx,int y,String text,int tint){
+        int width=0;
+        for(int i=0;i<text.length();i++){
+            char ch=text.charAt(i);
+            width+=ch==' '?4:ch<256?6:9;
+        }
+        label(g,cx-width/2,y,text,tint);
+    }
+    static void formationChoices(GuiGraphics g,int w,int h,VaultNet.Frame f){
+        int active=hover(w,h),a=card(w),left=(w-3*a)/2,y=h/2-56,cx=w/2,ranks=f.formations();
+        box(g,0,0,w,h,0xdf070b18);
+        for(int side:new int[]{-1,1}){
+            box(g,cx+side*82-25,y-34,51,1,0xff906c46);
+            gem(g,cx+side*57,y-34,2,GOLD);
+        }
+        centered(g,cx,y-38,"选择星阵  ·  三选一",GOLD);
+        centered(g,cx,y-24,"第 "+(1+f.room()/3)+" 层   ·   重复强化   ·   两阵配对解锁额外效果",DIM);
+        for(int i=0;i<3;i++){
+            var star=Formation.card(f.offer(),i);if(star==null)continue;
+            int x=left+i*a+2,b=a-4,c=x+b/2,n=star.rank(ranks);
+            boolean hot=active==i,pair=star.partner().rank(ranks)>0;
+            int hue=star.color,edge=hot?WHITE:pair?GOLD:hue;
+            frame(g,x,y-10,b,85,hot?0xff24364e:0xff111b2c,edge);
+            box(g,x+4,y-9,b-8,1,hue);
+            label(g,x+6,y-4,""+(i+1),hue);
+            icon(g,star.icon,c-11,y-6,22);
+            label(g,x+b-23,y-4,n>0?"强化":pair?"配对":"新阵",n>0?MINT:pair?GOLD:DIM);
+            centered(g,c,y+16,star.title,hue);
+            for(int j=0;j<3;j++)box(g,c-17+12*j,y+28,10,2,j<n?hue:j==n?WHITE:0xff40516b);
+            centered(g,c,y+34,star.trigger,DIM);
+            centered(g,c,y+46,star.benefit(n+1),WHITE);
+            box(g,x+5,y+58,b-10,1,pair?0xff956e41:0xff384860);
+            centered(g,c,y+62,pair?(n==0?"激活 ":"已配对 ")+star.pairName:"搭配 "+star.partner().title,pair?GOLD:DIM);
+        }
+        boolean used=Formation.refreshed(f.offer());
+        frame(g,cx-56,y+82,112,19,active==3?0xff334661:0xff121d31,used?0xff47556a:0xffb79361);
+        centered(g,cx,y+87,(used?"已重抽  ·  余 ":VaultKeys.REROLL_NAME+" 重抽 8 金  ·  余 ")+f.coins(),used||f.coins()<8?DIM:GOLD);
+        var preview=Formation.card(f.offer(),active);
+        if(preview==null){
+            centered(g,cx,y+111,"点击或按 1 / 2 / 3 选择   ·   悬停查看配对效果",WHITE);
+            centered(g,cx,y+124,"本局有效   ·   按 I 后按 5 查看星阵",DIM);
+        }else{
+            centered(g,cx,y+111,preview.detail,WHITE);
+            centered(g,cx,y+124,preview.pairName+"  ·  "+preview.pairEffect,
+                preview.partner().rank(ranks)>0?GOLD:preview.color);
+        }
+    }
     private static void choices(GuiGraphics g,int w,int h,VaultNet.Frame f){
+        if(Formation.draft(f.offer())){formationChoices(g,w,h,f);return;}
         if(Sigil.draft(f.offer())){sigilChoices(g,w,h,f);return;}
         if(Rune.draft(f.offer())){runeChoices(g,w,h,f);return;}
         int active=hover(w,h),a=card(w),left=(w-3*a)/2,y=h/2-56;

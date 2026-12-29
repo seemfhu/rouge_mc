@@ -8,6 +8,7 @@ import static io.embercrypt.Relics.*;
 final class Kit {
     int gold,potions=2,relics,kills,chests,vaults,springs,awards,offer,shock,dash,attack;
     int services,smith,magic,runes,runeRooms,sigils,sigilRooms;
+    int formations,formationRooms;
     boolean attuned;
     Doctrine style=Doctrine.NONE;
     Skill skill=Skill.SHOCK,reserve;
@@ -18,6 +19,7 @@ final class Kit {
         if(data==null)return;
         runes=read("runes")&0xfff;runeRooms=read("runeRooms");
         sigils=read("sigils")&(Sigil.MASK|Sigil.SCAR);sigilRooms=read("sigilRooms");
+        formations=read("formations")&Formation.MASK;formationRooms=read("formationRooms");
         attuned=read("attuned")!=0;
         int saved=read("skill");
         skill=Skill.read(saved);
@@ -35,6 +37,7 @@ final class Kit {
     int read(String k){return data.m_128451_(k);}
     void save(){
         if(data==null)return;
+        data.m_128405_("formations",formations);data.m_128405_("formationRooms",formationRooms);
         data.m_128405_("sigils",sigils);data.m_128405_("sigilRooms",sigilRooms);data.m_128405_("attuned",attuned?1:0);
         data.m_128405_("runes",runes);data.m_128405_("runeRooms",runeRooms);
         data.m_128405_("reserve",reserve==null?0:reserve.ordinal()+1);
@@ -132,7 +135,24 @@ final class Kit {
         if(choice==null||choice.rank(runes)>=3)return null;
         runes=choice.raise(runes);offer=0;save();return choice;
     }
+    boolean offerFormation(int room,RandomGenerator rng){
+        if(room<0||room>=Arena.COUNT||room%3!=1||offer!=0||(formationRooms&(1<<room))!=0)return false;
+        int cards=Formation.draw(room,formations,0,rng);
+        if(cards==0)return false;
+        formationRooms|=1<<room;offer=cards;save();return true;
+    }
+    Formation pickFormation(int slot){
+        Formation f=Formation.card(offer,slot);
+        if(f==null||f.rank(formations)>=3)return null;
+        formations=f.raise(formations);offer=0;save();return f;
+    }
     boolean reroll(RandomGenerator rng){
+        if(Formation.draft(offer)){
+            if(gold<8||Formation.refreshed(offer))return false;
+            int cards=Formation.draw(Formation.room(offer),formations,offer,rng);
+            if(cards==0)return false;
+            gold-=8;offer=cards;save();return true;
+        }
         if(Sigil.draft(offer))return false;
         if(Rune.draft(offer)){
             if(gold<8||Rune.refreshed(offer))return false;

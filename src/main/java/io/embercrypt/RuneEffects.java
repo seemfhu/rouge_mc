@@ -9,6 +9,7 @@ import static java.lang.Math.*;
 
 /** Room-local effects. Store IDs and coordinates, never retain a world or its occupants. */
 final class RuneEffects {
+    final FormationEffects stars=new FormationEffects();
     private enum Kind { SPLINTER, REPEAT, ARC, PULSE }
     private record Point(double x,double y,double z){
         static Point at(Entity e){return new Point(e.m_20185_(),(e.m_20186_()+e.m_20188_())*.5,e.m_20189_());}
@@ -59,6 +60,7 @@ final class RuneEffects {
         enter(run);
         long tick=p.m_284548_().m_46467_();
         Kit k=Raid.of(p).kit;
+        stars.release(p,run,k,target);
         boolean prism=k.has(Sigil.PRISM);
         int left=SPLIT.rank(ranks)+(prism?1:0);
         if(left>0){
@@ -80,6 +82,7 @@ final class RuneEffects {
         int life=SIPHON.rank(ranks);
         if(life>0&&p.m_21223_()<p.m_21233_())p.m_5634_(life);
         Kit k=Raid.of(p).kit;
+        stars.impact(p,run,k,hit);
         int reach=k.has(Sigil.ARC)?8:6;
         int hops=CHAIN.rank(ranks)+(k.has(Sigil.ARC)?1:0);
         if(hops>0){
@@ -117,6 +120,7 @@ final class RuneEffects {
     }
     void tick(ServerPlayer p,Journey run,Kit kit,MagicSchool school){
         enter(run);
+        stars.tick(p,run,kit,school);
         if(!valid(p,run)||kit.offer!=0){queue.clear();strikes=count=0;element=null;return;}
         if(queue.isEmpty())return;
         long now=p.m_284548_().m_46467_();

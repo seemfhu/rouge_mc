@@ -79,6 +79,7 @@ public final class Raid {
         var run=EmberCrypt.session(p.m_284548_());
         if(run.phase()==Journey.Phase.COMBAT&&m.m_19880_().contains("ec_guard_"+run.id())){
             var r=of(p);var k=r.kit;
+            r.skills.effects.stars.kill(p,run,k,m);
             if(k.has(Sigil.ASH))r.skills.effects.burst(p,run,m,8+run.id()/3,Skill.FIRE);
             int heal=k.kill(ThreadLocalRandom.current())?2:0;
             if(k.kills%3==0)heal+=2*RelicSet.BLOOM.level(k.relics);
@@ -133,6 +134,7 @@ public final class Raid {
             kit.offerStyle();
             kit.offerRune(run.id(),run.role(),ThreadLocalRandom.current());
             kit.offerSigil(run.id(),run.role(),ThreadLocalRandom.current());
+            kit.offerFormation(run.id(),ThreadLocalRandom.current());
         }
         treasure.visit(p,run,kit);
         var state=combat.tick(p,run,kit);
@@ -140,7 +142,7 @@ public final class Raid {
         Mob target=state.target();
         var frame=new VaultNet.Frame(run.id(),run.phase().ordinal(),kit.gold,kit.potions,kit.relics,kit.offer,
             target==null?0:target.m_19879_(),target==null?0:(int)ceil(target.m_21223_()),
-            target==null?0:(int)ceil(target.m_21233_()),kit.dash,kit.shock,kit.kills,run.origin,kit.springs,kit.vaults,run.side(),kit.smith,kit.magic,state.stats(),panel,kit.runes,skills.effects.meter(p.m_284548_().m_46467_()),pursuit(p,run,target),kit.sigils);
+            target==null?0:(int)ceil(target.m_21233_()),kit.dash,kit.shock,kit.kills,run.origin,kit.springs,kit.vaults,run.side(),kit.smith,kit.magic,state.stats(),panel,kit.runes,skills.effects.meter(p.m_284548_().m_46467_()),pursuit(p,run,target),kit.sigils,kit.formations);
         if(!frame.equals(last)||p.m_284548_().m_46467_()%40==0){
             VaultNet.sync(p,frame);last=frame;
         }
@@ -164,6 +166,20 @@ public final class Raid {
         r.lastAction=now;
         if(k.offer!=0){
             if(msg.argument()!=k.offer)return;
+            if(Formation.draft(k.offer)){
+                if(msg.key()==VaultNet.REROLL){
+                    if(!k.reroll(ThreadLocalRandom.current()))EmberCrypt.tip(p,"星阵可重抽一次，需要 8 金币。");
+                }else{
+                    int before=k.formations;
+                    Formation f=k.pickFormation(msg.key());
+                    if(f!=null){
+                        boolean pair=f.linked(k.formations)&&!f.linked(before);
+                        EmberCrypt.tip(p,"§b"+f.title+" "+f.rank(k.formations)+" 级  "+
+                            (pair?"§6"+f.pairName+"  "+f.pairEffect:"§f"+f.benefit(f.rank(k.formations))+"  ·  I → 5 查看星阵"));
+                    }
+                }
+                return;
+            }
             if(Sigil.draft(k.offer)){
                 var s=k.pickSigil(msg.key());
                 if(s!=null){
@@ -228,6 +244,7 @@ public final class Raid {
                       ||!level.m_8055_(new BlockPos(bx,deck+1,bz)).m_60795_())return;
                 }
                 k.dash=k.dashTime();
+                r.skills.effects.stars.dash(p,EmberCrypt.session(level),k);
                 if(k.has(Sigil.GALE))r.skills.effects.step(p,EmberCrypt.session(level),k.shockPower()*.7f);
                 p.m_20334_(x*1.18,.04,z*1.18);p.f_19864_=true;
                 level.m_8767_(ParticleTypes.f_123745_,p.m_20185_(),p.m_20186_()+.3,p.m_20189_(),16,.32,.18,.32,.05);

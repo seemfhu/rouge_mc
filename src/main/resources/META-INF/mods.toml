@@ -3,11 +3,11 @@ loaderVersion="[47,48)"
 license="MIT"
 [[mods]]
 modId="embercrypt"
-version="0.8.0"
+version="0.9.0"
 displayName="烬石地牢 | Emberstone Vault"
 authors="Emberstone"
 description='''
-八层地牢整层生成。开启契印，组合七种铁魔法法术与震击。I 打开遗物、套装和技能图鉴，B 自动寻敌战斗，左键或 WASD 接管。每层前厅和雷殿可三选一强化技能。按需接入铁魔法和神化属性。/ember status 查看接入状态，O 选法术，Z 轮换，右键施放，G 自动。鼠标悬停优先锁敌，按住 Tab 查看属性。清场后点击按钮自动前进。输入 /ember enter 进入，V（铁魔法为 F6）切换正交镜头，/ember leave 返回。
+八层地牢整层生成。每层分路选星阵，八种星阵可升级，四组配对解锁额外攻击。开启契印，组合七种铁魔法法术与震击。I 打开遗物、套装和技能图鉴，B 自动寻敌战斗，左键或 WASD 接管。每层前厅和雷殿可三选一强化技能。按需接入铁魔法和神化属性。/ember status 查看接入状态，O 选法术，Z 轮换，右键施放，G 自动。鼠标悬停优先锁敌，按住 Tab 查看属性。清场后点击按钮自动前进。输入 /ember enter 进入，V（铁魔法为 F6）切换正交镜头，/ember leave 返回。
 '''
 [[dependencies.embercrypt]]
 modId="forge"

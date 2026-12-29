@@ -22,6 +22,40 @@ public final class IronSchool implements MagicSchool {
         }
         hooks=listeners;
     }
+    private final java.util.EnumSet<FormationEffects.Missile> broken=java.util.EnumSet.noneOf(FormationEffects.Missile.class);
+    private boolean enabled(FormationEffects.Missile type){
+        var id=new ResourceLocation("irons_spellbooks",type.path);
+        var s=SpellRegistry.getSpell(id);
+        return s!=null&&id.toString().equals(s.getSpellId())&&s.isEnabled();
+    }
+    public String formations(){
+        if(hooks==null)return "地牢元素";
+        int count=0;
+        for(var type:FormationEffects.Missile.values()){
+            try{if(!broken.contains(type)&&enabled(type))count++;}
+            catch(LinkageError|RuntimeException ignored){}
+        }
+        int total=FormationEffects.Missile.values().length;
+        return "铁魔法实体 "+count+"/"+total+(count<total?" · 其余用地牢元素":"");
+    }
+    public boolean conjure(ServerPlayer p,Journey run,Mob target,FormationEffects.Shot shot){
+        if(hooks==null||broken.contains(shot.type()))return false;
+        try{
+            if(!enabled(shot.type()))return false;
+            var q=IronSchoolEntities.create(p,target,shot);
+            // After creation, insertion is authoritative even if another mod cancels it.
+            try{hooks.insert(p,run,q,shot);}
+            catch(LinkageError|RuntimeException ex){
+                broken.add(shot.type());
+                System.getLogger("EmberCrypt").log(System.Logger.Level.WARNING,"Formation insertion failed: "+shot.type(),ex);
+            }
+            return true;
+        }catch(LinkageError|RuntimeException ex){
+            broken.add(shot.type());
+            System.getLogger("EmberCrypt").log(System.Logger.Level.WARNING,"Formation using dungeon element: "+shot.type(),ex);
+            return false;
+        }
+    }
     private boolean visual=true;
     public boolean tremor(ServerPlayer p,double radius){
         if(!visual)return false;

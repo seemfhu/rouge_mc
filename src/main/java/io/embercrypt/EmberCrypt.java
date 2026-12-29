@@ -25,7 +25,11 @@ public final class EmberCrypt {
     private static final ResourceKey<Level> VAULT=ResourceKey.m_135785_(Registries.f_256858_,new ResourceLocation("embercrypt","vault"));
     private static final Map<ServerLevel,Journey> RUNS=new WeakHashMap<>();
     private static final String KEY="embercrypt.home.";
-    public EmberCrypt(){VaultNet.register();}
+    public EmberCrypt(){
+        VaultNet.register();
+        // Install optional flight listeners before any saved chunk can load projectiles.
+        SkillBook.provider();
+    }
     static boolean vault(Level level){return level!=null&&VAULT.equals(level.m_46472_());}
     static Journey session(ServerLevel level){
         return RUNS.computeIfAbsent(level,l->new VaultWorld(l).restore());

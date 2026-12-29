@@ -1,0 +1,66 @@
+package io.embercrypt;
+
+import io.redspace.ironsspellbooks.entity.spells.AbstractMagicProjectile;
+import io.redspace.ironsspellbooks.entity.spells.ChainLightning;
+import io.redspace.ironsspellbooks.entity.spells.WitherSkullProjectile;
+import io.redspace.ironsspellbooks.entity.spells.ball_lightning.BallLightning;
+import io.redspace.ironsspellbooks.entity.spells.blood_needle.BloodNeedle;
+import io.redspace.ironsspellbooks.entity.spells.blood_slash.BloodSlashProjectile;
+import io.redspace.ironsspellbooks.entity.spells.comet.Comet;
+import io.redspace.ironsspellbooks.entity.spells.guiding_bolt.GuidingBoltProjectile;
+import io.redspace.ironsspellbooks.entity.spells.icicle.IcicleProjectile;
+import io.redspace.ironsspellbooks.entity.spells.lightning_lance.LightningLanceProjectile;
+import io.redspace.ironsspellbooks.entity.spells.magic_arrow.MagicArrowProjectile;
+import io.redspace.ironsspellbooks.entity.spells.small_magic_arrow.SmallMagicArrow;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Mob;
+import static java.lang.Math.*;
+
+/** Optional 3.16.4 entity factories. No book, synthetic cast event, or client-supplied ID. */
+final class IronSchoolEntities {
+    static AbstractMagicProjectile create(ServerPlayer p,Mob victim,FormationEffects.Shot s){
+        var level=p.m_284548_();
+        AbstractMagicProjectile q=switch(s.type()){
+            case COMET -> {
+                var comet=new Comet(level,p);
+                comet.setExplosionRadius(2.5f);
+                yield comet;
+            }
+            case ARROW -> new SmallMagicArrow(level,p);
+            case LANCE_BOLT -> new LightningLanceProjectile(level,p);
+            case BLADE -> new BloodSlashProjectile(level,p);
+            case THORN -> {
+                var thorn=new BloodNeedle(level,p);
+                thorn.setZRot((float)toDegrees(atan2(s.vx(),s.vz())));
+                yield thorn;
+            }
+            case SEEKER -> new MagicArrowProjectile(level,p);
+            case ICE -> new IcicleProjectile(level,p);
+            case LIGHT -> {
+                var light=new GuidingBoltProjectile(level,p);
+                light.setHomingTarget(victim);
+                yield light;
+            }
+            case CHAIN -> {
+                var chain=new ChainLightning(level,p,victim);
+                chain.range=5;chain.maxConnections=3;chain.maxConnectionsPerWave=1;
+                yield chain;
+            }
+            case SKULL -> new WitherSkullProjectile(level,p);
+            case ORB -> new BallLightning(level,p);
+        };
+        if(q.m_19749_()!=p)throw new IllegalStateException("Unexpected projectile owner");
+        q.setDamage(s.damage());
+        // ChainLightning starts on its first victim and runs the arc simulation itself.
+        if(s.type()!=FormationEffects.Missile.CHAIN){
+            var a=s.from();
+            q.m_6034_(a.x(),a.y(),a.z());
+            q.m_20242_(true);
+            q.m_146922_((float)toDegrees(atan2(-s.vx(),s.vz())));
+            q.m_146926_((float)toDegrees(atan2(-s.vy(),hypot(s.vx(),s.vz()))));
+            // Velocity in blocks/tick. SmallMagicArrow and the other families scale shoot() differently.
+            q.m_20334_(s.vx(),s.vy(),s.vz());
+        }
+        return q;
+    }
+}

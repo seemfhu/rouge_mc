@@ -28,7 +28,8 @@ final class SkillBook {
     private final String[] reasons=new String[Skill.values().length];
     private final long[] retryAt=new long[Skill.values().length];
     private long refreshAt=Long.MIN_VALUE,attemptAt=Long.MIN_VALUE,readyAt=Long.MIN_VALUE;
-    SkillBook(){this(Provider.INSTANCE);}
+    static MagicSchool provider(){return Provider.INSTANCE;}
+    SkillBook(){this(provider());}
     SkillBook(MagicSchool school){this.school=school;}
     private void failed(Skill s,long now,Throwable e){
         if((errors&s.bit())==0)LOG.log(System.Logger.Level.WARNING,"EmberCrypt / Iron spell failed: "+s.path,e);
@@ -64,9 +65,10 @@ final class SkillBook {
                 list.append(" §7").append(s.title).append("(").append(reason==null?"不可用":reason).append(")");
             }
         }
-        EmberCrypt.say(p,"0.8.0  ·  "+status().title+"  "+(Integer.bitCount(mask)-1)+"/"+(Skill.ORDER.size()-1)+"  ·  "+
+        EmberCrypt.say(p,"0.9.0  ·  "+status().title+"  "+(Integer.bitCount(mask)-1)+"/"+(Skill.ORDER.size()-1)+"  ·  "+
             (Criticals.present(p)?"神化暴击":"地牢暴击")+"  ·  "+NumberRules.ensure());
         if(Provider.INSTALLED)EmberCrypt.say(p,list.toString());
+        EmberCrypt.say(p,"星阵  ·  "+(school==null?"地牢元素":school.formations())+"  ·  I → 5 查看配对");
         if(status()==Skill.Status.ERROR||errors!=0||status()==Skill.Status.BASIC)
             EmberCrypt.say(p,"请查看 logs/latest.log 中的 EmberCrypt 警告。");
         if(mask!=1)EmberCrypt.say(p,"正交视角按 O 或点击右上技能栏选法术，Z 轮换。");

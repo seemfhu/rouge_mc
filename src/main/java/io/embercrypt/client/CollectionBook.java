@@ -11,12 +11,14 @@ final class CollectionBook {
     private static final Relics[] ITEMS=Relics.values();
     private static final Rune[] RUNES=Rune.values();
     private static final RelicSet[] SETS=RelicSet.values();
-    private static final String[] NAMES={"遗物","套装","技能强化","契印"};
-    private static final int[] last={0,0,0,0};
+    private static final Formation[] STARS=Formation.values();
+    private static final String[] NAMES={"遗物","套装","技能强化","契印","星阵"};
+    private static final int TAB_STEP=56;
+    private static final int[] last=new int[NAMES.length];
     private static int tab;
     private static final int EDGE=0xff49576b,DEEP=0xff101625,SLATE=0xff1b2637,FAINT=0xff77879b;
     static void icon(GuiGraphics g,int id,int x,int y,int size){
-        g.m_280411_(SHEET,x,y,size,size,(id%8)*16f,(id/8)*16f,16,16,128,80);
+        g.m_280411_(SHEET,x,y,size,size,(id%8)*16f,(id/8)*16f,16,16,128,96);
     }
     static int spell(Skill s){return s==Skill.SHOCK?3:s.ordinal()>=5?32+s.ordinal()-5:22+s.ordinal();}
     static void frame(GuiGraphics g,int x,int y,int w,int h,int fill,int line){
@@ -66,7 +68,7 @@ final class CollectionBook {
         if(id<0)for(Relics r:ITEMS)if(r.owned(f.relics())){id=r.ordinal();break;}
         last[0]=Math.max(0,id);
     }
-    static void page(int n){if(n>=0&&n<4)tab=n;}
+    static void page(int n){if(n>=0&&n<NAMES.length)tab=n;}
     private static int hover(int dx,int dy){
         if(dx<0||dy<0)return -1;
         int cell=tab==0?24:tab==1?23:tab==2?39:30,cols=tab==0?5:tab==1?1:tab==2?3:4;
@@ -77,16 +79,51 @@ final class CollectionBook {
     static boolean click(int w,int h){
         int x=sx(w,VaultView.u)-w/2+151,y=sy(h,VaultView.v)-h/2+94;
         if(x<0||x>=302||y<0||y>=188||x>=274&&y<26)return false;
-        if(y>=29&&y<47&&x>=10&&x<292){page((x-10)/71);return true;}
+        if(y>=29&&y<47&&x>=10&&x<10+NAMES.length*TAB_STEP){page((x-10)/TAB_STEP);return true;}
         int slot=hover(x-11,y-56);
         if(slot>=0)last[tab]=slot;
         else if(tab==0&&x>=145&&y>=139&&y<173){
             last[1]=RelicSet.of(ITEMS[last[0]]).ordinal();tab=1;
+        }else if(tab==4&&x>=11&&x<128&&y>=140&&y<169){
+            last[4]=STARS[last[4]].partner().ordinal();
         }
         return true;
     }
     private static void levels(GuiGraphics g,int x,int y,int n,int c){
         for(int j=0;j<3;j++)box(g,x+9*j,y,7,2,j<n?c:EDGE);
+    }
+    private static void formations(GuiGraphics g,int a,int b,int r,int id,int ranks){
+        var star=STARS[id];var partner=star.partner();
+        int rank=star.rank(ranks),found=0,pairs=0;
+        for(var item:STARS){
+            int i=item.ordinal(),u=a+i%4*30,v=b+i/4*30,n=item.rank(ranks);
+            if(n>0)found++;
+            if(item.linked(ranks)&&i<item.partner().ordinal())pairs++;
+            frame(g,u,v,27,27,i==id?0xff34445d:SLATE,
+                  i==id?WHITE:item==partner?GOLD:n>0?item.color:EDGE);
+            icon(g,item.icon,u+4,v+2,19);
+            if(n==0)box(g,u+1,v+1,25,21,0x980a1020);
+            levels(g,u+1,v+23,n,item.color);
+        }
+        label(g,a,b+66,"已激活  "+found+" / 8",MINT);
+        label(g,a+67,b+66,"配对 "+pairs+" / 4",GOLD);
+        boolean linked=star.linked(ranks),has=partner.rank(ranks)>0;
+        frame(g,a,b+84,117,29,linked?0xff3a3029:SLATE,linked?GOLD:EDGE);
+        icon(g,partner.icon,a+4,b+88,21);
+        label(g,a+29,b+89,"搭配  "+partner.title,partner.color);
+        label(g,a+29,b+101,has?"已激活  ·  查看 ›":"未获得  ·  查看 ›",has?MINT:DIM);
+        icon(g,star.icon,r,b,24);
+        label(g,r+29,b+2,star.title,star.color);
+        label(g,r+93,b+2,rank+" / 3 级",GOLD);
+        label(g,r+29,b+15,star.trigger,DIM);
+        label(g,r,b+30,rank>0?"当前  "+star.benefit(rank):"尚未获得",rank>0?MINT:DIM);
+        label(g,r,b+43,rank<3?"下级  "+star.benefit(rank+1):"已达上限",rank<3?WHITE:GOLD);
+        for(int j=0;j<star.detail.length();j+=14)
+            label(g,r,b+57+12*(j/14),star.detail.substring(j,Math.min(star.detail.length(),j+14)),DIM);
+        box(g,r,b+82,142,1,linked?GOLD:EDGE);
+        label(g,r,b+88,star.pairName,linked?GOLD:WHITE);
+        label(g,r+84,b+88,linked?"配对已激活":"尚未配对",linked?MINT:FAINT);
+        label(g,r,b+102,star.pairEffect,linked?WHITE:DIM);
     }
     static void render(GuiGraphics g,int w,int h,VaultNet.Frame f){
         int x=w/2-151,y=h/2-94;
@@ -100,12 +137,12 @@ final class CollectionBook {
         label(g,x+33,y+11,"烬石图鉴",GOLD);
         label(g,x+106,y+11,"第 "+(1+f.room()/3)+" 层   ·   "+f.stats().style().title,DIM);
         label(g,x+234,y+11,"I  收起",DIM);label(g,x+282,y+11,"×",WHITE);
-        for(int i=0;i<4;i++){
-            int tx=x+10+71*i;boolean on=tab==i;
-            box(g,tx,y+29,69,18,on?0xff43332c:SLATE);
-            box(g,tx,y+46,69,1,on?GOLD:EDGE);
-            label(g,tx+6,y+34,""+(i+1),on?GOLD:FAINT);
-            label(g,tx+(i==2?20:27),y+34,NAMES[i],on?GOLD:WHITE);
+        for(int i=0;i<NAMES.length;i++){
+            int tx=x+10+TAB_STEP*i;boolean on=tab==i;
+            box(g,tx,y+29,TAB_STEP-2,18,on?0xff43332c:SLATE);
+            box(g,tx,y+46,TAB_STEP-2,1,on?GOLD:EDGE);
+            label(g,tx+5,y+34,""+(i+1),on?GOLD:FAINT);
+            label(g,tx+(i==2?15:22),y+34,NAMES[i],on?GOLD:WHITE);
         }
         box(g,x+138,y+55,1,115,EDGE);
         int a=x+11,b=y+56,r=x+147,mask=f.relics();
@@ -149,6 +186,8 @@ final class CollectionBook {
             box(g,r,b+77,142,1,EDGE);
             label(g,r,b+85,"2 件  "+set.pair,set.level(mask)>0?MINT:DIM);
             label(g,r,b+101,"3 件  "+set.full,set.level(mask)>1?GOLD:DIM);
+        }else if(tab==4){
+            formations(g,a,b,r,id,f.formations());
         }else if(tab==3){
             var seals=Sigil.values();
             for(Sigil item:seals){

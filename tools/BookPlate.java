@@ -45,5 +45,18 @@ public class BookPlate extends GuiGraphics {
             CollectionBook.render(draw,W,H,f);
             ImageIO.write(draw.surface,"png",new File(args[0]+i+".png"));
         }
+        // Sixth floor, six picks including a linked pair.
+        var page=new BookPlate();
+        CollectionBook.page(4);
+        CollectionBook.render(page,W,H,new VaultNet.Frame(17,0,51,3,mask,0,0,0,0,0,0,52,0,0,0,0,2,1,
+                stats,slot,0x159,0,-1,0x51,0x126));
+        ImageIO.write(page.surface,"png",new File(args[0]+5+".png"));
+        // The fourth draft offers an upgrade, a matching partner and a new formation.
+        var cards=new BookPlate();
+        int offer=0x10000000|(10<<12)|0x521;
+        VaultView.u=0;VaultView.v=-72d/H;
+        VaultHud.formationChoices(cards,W,H,new VaultNet.Frame(10,2,51,3,mask,offer,0,0,0,0,0,30,0,0,0,1,2,1,
+                stats,slot,0x159,0,-1,0x51,0x12));
+        ImageIO.write(cards.surface,"png",new File(args[0]+6+".png"));
     }
 }

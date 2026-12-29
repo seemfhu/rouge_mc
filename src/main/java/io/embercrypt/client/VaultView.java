@@ -290,7 +290,7 @@ public final class VaultView {
     private static void choose(int slot){
         var f=VaultNet.frame();
         if(f!=null&&f.offer()!=0&&slot>=0&&slot<=3){
-            if(slot==3&&Rune.draft(f.offer())&&Rune.refreshed(f.offer()))return;
+            if(slot==3&&!VaultHud.fourthChoice(f.offer()))return;
             VaultNet.act(slot,f.offer());
         }
     }
@@ -374,7 +374,7 @@ public final class VaultView {
             return;
         }
         if(book){
-            if(key>=49&&key<=52)CollectionBook.page(key-49);
+            if(key>=49&&key<=53)CollectionBook.page(key-49);
             return;
         }
         if(key==66&&!spellMenu){toggleHunt();return;}
