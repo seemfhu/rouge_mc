@@ -3,6 +3,7 @@
   "minVersion": "0.8.5",
   "package": "io.embercrypt.mixin",
   "compatibilityLevel": "JAVA_17",
+  "mixins": ["VaultHit"],
   "client": ["VaultCamera", "VaultProjection", "VaultFrustum", "VaultMouse"],
   "injectors": {"defaultRequire": 1}
 }

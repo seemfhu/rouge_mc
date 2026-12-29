@@ -17,8 +17,8 @@ for folder in ('api','classes','tests','iron-src','iron-mock'):
     existing=out/folder
     if existing.exists():shutil.rmtree(existing)
     existing.mkdir()
-def compile_dir(d,src,cp=None):
-    subprocess.run(javac+['-d',str(out/d)]+(['-cp',cp] if cp else [])+[str(p) for p in sorted(Path(src).rglob('*.java'))],check=True)
+def compile_dir(d,src,cp=None,extra=()):
+    subprocess.run(javac+['-d',str(out/d)]+(['-cp',cp] if cp else [])+[str(p) for p in sorted(Path(src).rglob('*.java'))]+list(extra),check=True)
 compile_dir('api','build/signatures')
 subprocess.run([sys.executable,'tools/iron_fixtures.py'],check=True)
 compile_dir('iron-mock','build/iron-src','build/api')
@@ -27,15 +27,20 @@ if iron:
     compile_dir('classes','src/main/java',os.pathsep.join(['build/api',str(iron)]))
 else:
     compile_dir('classes','src/main/java',os.pathsep.join(['build/api','build/iron-mock']))
-compile_dir('tests','tests',os.pathsep.join(['build/classes','build/api','build/iron-mock']))
+# Run the real callback against a test-only damage source. This does not test Mixin weaving.
+probe=out/'tests'/'DamageSource.java'
+source=(out/'signatures/net/minecraft/world/damagesource/DamageSource.java').read_text()
+probe.write_text(source.replace('class DamageSource {','class DamageSource extends io.embercrypt.mixin.VaultHit {'))
+compile_dir('tests','tests',os.pathsep.join(['build/classes','build/api','build/iron-mock']),[str(probe)])
+probe.unlink()
 subprocess.run(['java','-Xverify:all','-cp',os.pathsep.join(['build/tests','build/classes','build/api']),'io.embercrypt.RouteTest'],check=True)
-for t in ['io.embercrypt.NavigationTest','io.embercrypt.RaidTest','io.embercrypt.ClientTest','io.embercrypt.ReplayTest','io.embercrypt.ExpansionTest','io.embercrypt.TierTest','io.embercrypt.CombatTest','io.embercrypt.AimTest','io.embercrypt.SkillTest','io.embercrypt.RuneTest','io.embercrypt.CriticalTest','io.embercrypt.PickerTest','io.embercrypt.BookTest']:
+for t in ['io.embercrypt.NavigationTest','io.embercrypt.RaidTest','io.embercrypt.ClientTest','io.embercrypt.ReplayTest','io.embercrypt.ExpansionTest','io.embercrypt.TierTest','io.embercrypt.CombatTest','io.embercrypt.AimTest','io.embercrypt.SkillTest','io.embercrypt.RuneTest','io.embercrypt.CriticalTest','io.embercrypt.PickerTest','io.embercrypt.BookTest','io.embercrypt.RapidTest']:
     subprocess.run(['java','-Xverify:all','-cp',os.pathsep.join(['build/tests','build/classes','build/api','src/main/resources']),t],check=True)
 subprocess.run(['java','-Dtest.iron=true','-Xverify:all','-cp',
     os.pathsep.join(['build/tests','build/classes','build/api','build/iron-mock']),'io.embercrypt.IronTest'],check=True)
-artifact=out/'EmberCrypt-0.7.0-Forge-1.20.1.jar'
+artifact=out/'EmberCrypt-0.7.1-Forge-1.20.1.jar'
 with ZipFile(artifact,'w',ZIP_DEFLATED,compresslevel=9) as z:
-    z.writestr('META-INF/MANIFEST.MF','Manifest-Version: 1.0\r\nImplementation-Title: EmberCrypt\r\nImplementation-Version: 0.7.0\r\nMixinConfigs: embercrypt.mixins.json\r\n\r\n')
+    z.writestr('META-INF/MANIFEST.MF','Manifest-Version: 1.0\r\nImplementation-Title: EmberCrypt\r\nImplementation-Version: 0.7.1\r\nMixinConfigs: embercrypt.mixins.json\r\n\r\n')
     for folder in [out/'classes',Path('src/main/resources')]:
         for p in sorted(folder.rglob('*')):
             if p.is_file():z.write(p,p.relative_to(folder).as_posix())
@@ -43,9 +48,9 @@ with ZipFile(artifact,'w',ZIP_DEFLATED,compresslevel=9) as z:
         if Path(n).exists():z.write(n)
 with ZipFile(artifact) as z:
     assert z.testzip()==None
-    assert b'version="0.7.0"' in z.read('META-INF/mods.toml')
-    assert b'Implementation-Version: 0.7.0' in z.read('META-INF/MANIFEST.MF')
-    for name in ['Combat','Weapon','DamageRules','CombatStats','Doctrine','EmberCrypt','SkillBook','IronSchool','IronSchoolHooks','Criticals','Skill','Rune','RuneEffects','NumberRules','Elements','RelicSet','client/CollectionBook']:
+    assert b'version="0.7.1"' in z.read('META-INF/mods.toml')
+    assert b'Implementation-Version: 0.7.1' in z.read('META-INF/MANIFEST.MF')
+    for name in ['Combat','Weapon','DungeonHit','DamageRules','CombatStats','Doctrine','EmberCrypt','SkillBook','IronSchool','IronSchoolHooks','Criticals','Skill','Rune','RuneEffects','NumberRules','Elements','RelicSet','client/CollectionBook']:
         assert 'io/embercrypt/'+name+'.class' in z.namelist()
     rules=json.loads(z.read('embercrypt-elements.json'))
     keys=[s for row in rules.values() for s in row]
@@ -63,6 +68,10 @@ with ZipFile(artifact) as z:
             if 'io/redspace/ironsspellbooks/' in str(data):assert 'IronSchool' in name
             if '/mixin/' in name:assert b'RuntimeInvisibleAnnotations' in data and b'RuntimeVisibleAnnotations' in data
         if name.endswith(('.json','.mcmeta')):json.loads(data)
-    for name in json.loads(z.read('embercrypt.mixins.json'))['client']:
+    mixins=json.loads(z.read('embercrypt.mixins.json'))
+    assert 'VaultHit' in mixins['mixins']
+    assert b'm_269533_(Lnet/minecraft/tags/TagKey;)Z' in z.read('io/embercrypt/mixin/VaultHit.class')
+    assert not any(n.startswith('data/minecraft/tags/damage_type/') for n in z.namelist())
+    for name in mixins['mixins']+mixins['client']:
         assert 'io/embercrypt/mixin/'+name+'.class' in z.namelist()
 print('Verified',artifact)

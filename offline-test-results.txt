@@ -1,9 +1,9 @@
-EmberCrypt 0.7.0 | Java 17 bytecode, OpenJDK 21 compiler (source/target 17)
+EmberCrypt 0.7.1 | Java 17 bytecode, OpenJDK 21 compiler (source/target 17)
 Compiled against Iron’s Spells ’n Spellbooks 1.20.1-3.16.4 and offline Forge/Minecraft signatures.
 Also built without an external JAR. Class and resource bytes matched across builds.
-Tests used synthetic fixtures. SkillTest, RuneTest, CriticalTest, BookTest and PickerTest ran without any Iron classes. IronTest exercised the adapter with mock APIs. CriticalTest used synthetic attributes, not the Apothic Attributes mod.
-Six integration tests were run again using the packaged mod. No live Forge session or real mod execution.
-SHA256 2530bc6a8d69dfefec83f195e39b016b293e0aa8d211504e4fe89d380034024a  EmberCrypt-0.7.0-Forge-1.20.1.jar
+Tests used synthetic fixtures. SkillTest, RuneTest, CriticalTest, BookTest, RapidTest and PickerTest ran without any Iron classes. IronTest exercised the adapter with mock APIs. CriticalTest used synthetic attributes, not the Apothic Attributes mod.
+Seven integration tests were run again using the packaged mod. The test fixture invokes the damage callback directly. No live Forge, runtime Mixin weaving or real mod execution.
+SHA256 c7a723df8de28c39eb9d5d11001507dc0d13585657be54b28822f16ba14c687e  EmberCrypt-0.7.1-Forge-1.20.1.jar
 
 Pass: five tiers, branch -1, 11 fights, four ascents, 11330 static columns, no display entities, 46490 blocks.
 Pass: five tiers, branch 1, 12 fights, four ascents, 11330 static columns, no display entities, 46490 blocks.
@@ -34,8 +34,10 @@ Pass (HUD doubles): intro, click, direct selection, shortcut, disabled entries, 
 Pass (test doubles): travel, origin protection, rescue, 8 movement directions, dimension check and view toggle.
 Pass (test doubles): relic rail, collection tabs, five sets, preserve external rules, four damage keys, chase packet, guard filtering, pillar route, stopping range and manual override.
 Pass (test doubles): travel, origin protection, rescue, 8 movement directions, dimension check and view toggle.
-Pass (Iron API doubles): three projectile families, native split and repeat, primary-only impact, target checks, no recursive casts or extra costs.
+Pass (callback fixture): same-tick 9 + 4.5, 13 + 7.8 chain, mixed resonance + echo, four elements, auto melee/bow, skill cooldown and tag isolation, no player, manual or other-room bypass.
+Pass (test doubles): travel, origin protection, rescue, 8 movement directions, dimension check and view toggle.
+Pass (Iron API doubles): three projectile families, tracked cooldown bypass on primary, split and repeat, primary-only impact, target checks, no recursive casts or extra costs.
 Pass (Iron API doubles): diagnostic reasons, isolated API exception and successful retry.
 Pass (Iron API doubles): direct choice, stale inputs, registry fallback, partial, empty and recovered spell list.
 Pass (Iron API doubles): four native starts, veto, mana, native cooldown, range, aim at release, healing, tiers, disabled spell.
-Verified build/EmberCrypt-0.7.0-Forge-1.20.1.jar
+Verified build/EmberCrypt-0.7.1-Forge-1.20.1.jar

@@ -46,7 +46,14 @@ mc('world.item.Item')
 for name in ['BucketItem','BlockItem']:mc('world.item.'+name,'','class',' extends Item')
 mc('world.item.ItemStack','public Item m_41720_(){return null;}')
 mc('world.InteractionHand','MAIN_HAND,OFF_HAND','enum')
-mc('world.damagesource.DamageSource','public Entity m_7639_(){return null;}')
+mc('world.damagesource.DamageSource','private Entity owner;public Entity m_7639_(){return owner;}')
+annotation('org.spongepowered.asm.mixin.Unique','')
+mc('tags.TagKey','''public String id;
+public static <T> TagKey<T> m_203882_(ResourceKey<? extends Registry<T>> key,ResourceLocation id){
+    TagKey<T> tag=new TagKey<>();tag.id=id.toString();return tag;
+}
+public boolean equals(Object o){return o instanceof TagKey<?> t&&id.equals(t.id);}
+public int hashCode(){return id.hashCode();}''','class','<T>')
 mc('world.damagesource.DamageSources','public DamageSource m_269075_(Player p){return new DamageSource();}')
 mc('world.entity.ai.attributes.Attribute')
 mc('world.entity.ai.attributes.Attributes','public static Attribute f_22281_,f_22276_,f_22279_;')
@@ -169,7 +176,7 @@ extend('Registry','default Holder.Reference<T> m_246971_(ResourceKey<T> key){ret
 extend('Registries','public static ResourceKey<Registry<DamageType>> f_268580_;')
 mc('core.RegistryAccess','default <E> Registry<E> m_175515_(ResourceKey<? extends Registry<? extends E>> k){return key->null;}','interface')
 extend('Level','public RegistryAccess m_9598_(){return new RegistryAccess(){};}')
-extend('DamageSource','public DamageSource(){} public Holder<DamageType> type;public DamageSource(Holder<DamageType> t,Entity attacker){type=t;}')
+extend('DamageSource','public DamageSource(){} public Holder<DamageType> type;public DamageSource(Holder<DamageType> t,Entity attacker){type=t;owner=attacker;}')
 api('com.mojang.blaze3d.vertex.PoseStack','public void m_85836_(){} public void m_85849_(){} public void m_85837_(double x,double y,double z){}')
 extend('GuiGraphics','''public PoseStack m_280168_(){return new PoseStack();}public void m_280262_(){}
 public void m_280411_(ResourceLocation key,int x,int y,int width,int height,float u,float v,int rw,int rh,int tw,int th){}''')

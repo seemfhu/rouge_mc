@@ -69,9 +69,25 @@ public final class DamageRules {
         }else return null;
         return mob.m_19880_().contains("ec_guard_"+h.room)?h:null;
     }
-    @SubscribeEvent public static void protect(LivingAttackEvent e){
+    private static boolean pulseAllowed(DamageSource source,LivingEntity target){
+        if(!(target instanceof Mob mob)||!(source.m_7639_() instanceof ServerPlayer p)
+                ||!Raid.valid(p)||mob.m_9236_()!=p.m_284548_())return false;
+        Journey run=EmberCrypt.session(p.m_284548_());
+        return run.phase()==Journey.Phase.COMBAT&&mob.m_19880_().contains("ec_guard_"+run.id());
+    }
+    @SubscribeEvent(priority=EventPriority.HIGHEST) public static void protect(LivingAttackEvent e){
         var source=e.getSource();
-        if((melee(source)||marked(source.m_7640_()))&&allowed(source,e.getEntity())==null)e.setCanceled(true);
+        // Recheck on every victim, including reused sources. Native spell flights
+        // are authorized separately at NORMAL, after this reset.
+        DungeonHit.set(source,false);
+        boolean pulse=source instanceof Elements;
+        if(!pulse&&!melee(source)&&!marked(source.m_7640_()))return;
+        boolean authorized=pulse?pulseAllowed(source,e.getEntity()):allowed(source,e.getEntity())!=null;
+        if(!authorized){
+            e.setCanceled(true);
+            return;
+        }
+        DungeonHit.set(source,true);
     }
     // Resolve base power before Apothic Attributes handles its own critical strike at HIGH.
     @SubscribeEvent(priority=EventPriority.HIGHEST) public static void scale(LivingHurtEvent e){

@@ -63,7 +63,7 @@ final class SkillBook {
                 list.append(" §7").append(s.title).append("(").append(reason==null?"不可用":reason).append(")");
             }
         }
-        EmberCrypt.say(p,"0.7.0  ·  "+status().title+"  "+(Integer.bitCount(mask)-1)+"/4  ·  "+
+        EmberCrypt.say(p,"0.7.1  ·  "+status().title+"  "+(Integer.bitCount(mask)-1)+"/4  ·  "+
             (Criticals.present(p)?"神化暴击":"地牢暴击")+"  ·  "+NumberRules.ensure());
         if(Provider.INSTALLED)EmberCrypt.say(p,list.toString());
         if(status()==Skill.Status.ERROR||errors!=0||status()==Skill.Status.BASIC)

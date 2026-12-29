@@ -75,8 +75,8 @@ final class RuneEffects {
                     if(d<=nearest&&from.m_142582_(m)){nearest=d;next=m;}
                 }
                 if(next==null)break;
-                // A shock may have already damaged the same guard. Let its hurt window expire.
-                long wait=(skill==Skill.SHOCK?12:3)+i*4;
+                // Leave a short visual gap between hops, even after an area shock.
+                long wait=3+i*4;
                 add(new Effect(Kind.ARC,now+wait,skill,next.m_19879_(),power*.6f,Point.at(from),6));
                 pool.remove(next);from=next;
             }
@@ -103,33 +103,31 @@ final class RuneEffects {
         List<Effect> due=new ArrayList<>();
         queue.removeIf(e->{if(e.tick>now)return false;if(e.tick+3>=now)due.add(e);return true;});
         if(due.isEmpty()||p.f_36096_!=p.f_36095_)return;
-        // Same-tick area effects share a single damage call to respect vanilla invulnerability.
-        record Hit(Mob mob,Skill element){}
-        Map<Hit,Float> damage=new LinkedHashMap<>();
+        // Each impact gets its own damage event, even for the same element and tick.
         var pool=Raid.guards(p,run.id(),Skill.RANGE);
         for(Effect e:due){
             Mob target=null;
-            for(Mob m:pool)if(m.m_19879_()==e.target){target=m;break;}
+            for(Mob m:pool)if(m.m_6084_()&&m.m_19879_()==e.target){target=m;break;}
             if(e.kind==Kind.PULSE||e.kind==Kind.REPEAT&&e.skill==Skill.SHOCK){
                 var center=e.kind==Kind.PULSE?(target==null?e.source:Point.at(target)):Point.at(p);
                 ring(p,center,e.radius,24);
-                for(Mob m:pool)if(center.distance(m)<=e.radius*e.radius)damage.merge(new Hit(m,e.skill),e.power,Float::sum);
+                for(Mob m:pool)if(m.m_6084_()&&center.distance(m)<=e.radius*e.radius)
+                    m.m_6469_(Elements.source(p,e.skill),e.power);
             }else if(e.kind==Kind.ARC){
                 if(target==null||e.source.distance(target)>e.radius*e.radius)continue;
-                ray(p,e.source,Point.at(target));damage.merge(new Hit(target,e.skill),e.power,Float::sum);
+                ray(p,e.source,Point.at(target));
+                target.m_6469_(Elements.source(p,e.skill),e.power);
             }else{
-                if(target==null&&e.kind==Kind.REPEAT&&!pool.isEmpty())target=pool.get(0);
+                if(target==null&&e.kind==Kind.REPEAT)for(Mob m:pool)if(m.m_6084_()){target=m;break;}
                 if(target==null)continue;
                 if(e.skill.missile()){
                     if(school!=null)school.bolt(p,e.skill,target,e.power,run);
                 }else{
-                    ray(p,Point.at(p),Point.at(target));damage.merge(new Hit(target,e.skill),e.power,Float::sum);
+                    ray(p,Point.at(p),Point.at(target));
+                    target.m_6469_(Elements.source(p,e.skill),e.power);
                 }
             }
         }
-        damage.forEach((hit,amount)->{
-            if(hit.mob.m_6084_())hit.mob.m_6469_(Elements.source(p,hit.element),amount);
-        });
     }
     private static void ray(ServerPlayer p,Point a,Point b){
         for(int i=1;i<=12;i++){

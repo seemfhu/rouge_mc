@@ -35,6 +35,13 @@ public class IronTest {
             public Entity m_7639_(){return q.m_19749_();}
         };
     }
+    static void checkTracked(AbstractMagicProjectile q,Marked victim,Marked wrong){
+        var src=from(q);
+        var event=RapidTest.attack(victim,src,4);school.protect(event);
+        check(!event.isCanceled()&&RapidTest.rapid(src)&&!RapidTest.answers(src,"bypasses_armor"),"tracked spell hit");
+        var other=RapidTest.attack(wrong,src,4);school.protect(other);
+        check(other.isCanceled()&&!RapidTest.rapid(src),"no cross-room permission");
+    }
     static void projectileTest(Skill s){
         var world=new ArenaField();world.id=RuntimeTest.vault.id;
         var p=new Caster();p.place=world;p.x=.5;p.y=97;p.z=.5;
@@ -54,7 +61,7 @@ public class IronTest {
             s==Skill.ICE?new IcicleProjectile(world,p):new MagicMissileProjectile(world,p);
         q.setDamage(20);
         check(fx.pending()==0,"only a spawned projectile produces copies");
-        world.m_7967_(q);
+        world.m_7967_(q);checkTracked(q,near,wrong);
         check(fx.pending()==2,"split and echo scheduled");
         school.impact(new LivingDamageEvent(near,from(q),0));
         school.impact(new LivingDamageEvent(wrong,from(q),20));
@@ -62,26 +69,26 @@ public class IronTest {
         var disallowed=new LivingAttackEvent(wrong,from(q),20);
         school.protect(disallowed);check(disallowed.isCanceled(),"no cross-room hits");
         var untracked=new LivingAttackEvent(wrong,from(new FireboltProjectile(world,p)),20);
-        school.protect(untracked);check(!untracked.isCanceled(),"unrelated spell untouched");
+        school.protect(untracked);check(!untracked.isCanceled()&&!RapidTest.rapid(untracked.getSource()),"unrelated spell untouched");
         school.impact(new LivingDamageEvent(near,from(q),20));
         school.impact(new LivingDamageEvent(near,from(q),20));
         check(fx.pending()==3&&p.hp==11&&fx.meter(0)==(s.ordinal()+1)*100+18,"credit once");
         world.time=1;book.tick(p,run,k,raid.combat);
-        var split=world.shots.get(1);
+        var split=world.shots.get(1);checkTracked(split,far,wrong);
         check(split.getClass()==q.getClass()&&split.direction.f_82479_<0,"same family, second target");
         approx(split.getDamage(),11);
         school.impact(new LivingDamageEvent(far,from(split),11));
         world.time=3;book.tick(p,run,k,raid.combat);
         approx(far.damage,12);
         world.time=12;book.tick(p,run,k,raid.combat);
-        var echo=world.shots.get(2);
+        var echo=world.shots.get(2);checkTracked(echo,near,wrong);
         check(echo.getClass()==q.getClass()&&echo.direction.f_82479_>0,"repeat original");
         approx(echo.getDamage(),9);
         school.impact(new LivingDamageEvent(near,from(echo),9));
         check(fx.pending()==0&&p.hp==11&&magic.starts==starts+1&&magic.mana==88,"no recursion or extra cost");
         world.time=80;
         var old=new LivingAttackEvent(near,from(echo),9);
-        school.protect(old);check(old.isCanceled(),"expired shot");
+        school.protect(old);check(old.isCanceled()&&!RapidTest.rapid(old.getSource()),"expired shot");
     }
     public static void main(String[] args)throws Exception{
         MinecraftForge.EVENT_BUS=listener->school=(IronSchoolHooks)listener;
@@ -141,7 +148,7 @@ public class IronTest {
         magic.busy=false;book.change(p,k,false);
         for(Skill attack:List.of(Skill.FIRE,Skill.ICE,Skill.ARCANE))projectileTest(attack);
         magic.busy=false;
-        System.out.println("Pass (Iron API doubles): three projectile families, native split and repeat, primary-only impact, target checks, no recursive casts or extra costs.");
+        System.out.println("Pass (Iron API doubles): three projectile families, tracked cooldown bypass on primary, split and repeat, primary-only impact, target checks, no recursive casts or extra costs.");
         SpellRegistry.test.get("irons_spellbooks:firebolt").enabled=false;
         world.time+=50;book.change(p,k,false);check(k.skill==Skill.ICE,"disabled spell skipped");
         panel=book.tick(p,new Journey(14,Journey.Phase.COMBAT),k,combat);check(panel.rank()==6,"floor scaling");

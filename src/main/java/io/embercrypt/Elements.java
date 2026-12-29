@@ -9,7 +9,10 @@ import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageType;
 
 /** The native projectiles keep their own damage types. Only dungeon pulses use these keys. */
-final class Elements {
+final class Elements extends DamageSource {
+    private Elements(ServerPlayer p,Skill skill){
+        super(p.m_284548_().m_9598_().m_175515_(Registries.f_268580_).m_246971_(TYPES.get(skill)),p);
+    }
     private static final EnumMap<Skill,ResourceKey<DamageType>> TYPES=new EnumMap<>(Skill.class);
     private static void add(Skill s,String id){
         TYPES.put(s,ResourceKey.m_135785_(Registries.f_268580_,new ResourceLocation("embercrypt",id)));
@@ -18,7 +21,6 @@ final class Elements {
         add(Skill.SHOCK,"shock");add(Skill.FIRE,"flame");add(Skill.ICE,"frost");add(Skill.ARCANE,"arcane");
     }
     static DamageSource source(ServerPlayer p,Skill s){
-        var types=p.m_284548_().m_9598_().m_175515_(Registries.f_268580_);
-        return new DamageSource(types.m_246971_(TYPES.get(s)),p);
+        return new Elements(p,s);
     }
 }

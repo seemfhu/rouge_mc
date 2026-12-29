@@ -85,8 +85,10 @@ public final class IronSchoolHooks {
         if(!(event.getSource().m_7640_() instanceof AbstractMagicProjectile q)
                 ||!(event.getEntity().m_9236_() instanceof ServerLevel))return;
         Flight f=flights.get(q);
-        if(f!=null&&(!(q.m_19749_() instanceof ServerPlayer p)||!(event.getEntity() instanceof Mob mob)
-                ||!current(f,p,mob)))event.setCanceled(true);
+        if(f==null)return;
+        boolean ok=q.m_19749_() instanceof ServerPlayer p&&event.getEntity() instanceof Mob mob&&current(f,p,mob);
+        DungeonHit.set(event.getSource(),ok);
+        if(!ok)event.setCanceled(true);
     }
     @SubscribeEvent(priority=EventPriority.LOWEST) public void impact(LivingDamageEvent event){
         if(!(event.getAmount()>0)||!(event.getSource().m_7640_() instanceof AbstractMagicProjectile q)
