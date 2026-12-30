@@ -1,14 +1,18 @@
-EmberCrypt 2.0.0-alpha.2 | OpenJDK 21 compiler | Java 17 bytecode | protocol 25
-tools/build.py succeeded. All 59 test suites passed directly against the packaged JAR with -Xverify:all.
-595 unique archive entries. README, license, compiled classes, and resources verified byte-for-byte.
+EmberCrypt 2.0.0-alpha.3 | OpenJDK 21 compiler | Java 17 bytecode | protocol 25
+tools/build.py succeeded. All 60 test suites passed directly against the packaged JAR with -Xverify:all.
+597 unique archive entries. README, license, compiled classes, and resources verified byte-for-byte.
 Tests use offline Forge, Minecraft and optional mod fixtures. They do not test a real Minecraft client,
 Forge startup, production Mixin weaving, GPU rendering, multiplayer latency or external mod JARs.
 Legacy scenario tests cover compatibility code. WaterRun, WaterDodge, WaterRoute, WaterHud, Loadout,
-BlessingCrit, CritTrace, Tide and Passage cover the new campaign or shared travel behavior.
+BlessingCrit, CritTrace, Tide, Bloom and Passage cover the new campaign or shared travel behavior.
 Static interface checks against compiled Apothic Attributes 1.3.7 and ImpactNumbers 0.1.15 passed.
-EGL software GL validation: all three shader paths linked. Revealed area increased monotonically from
+EGL software GL validation: all three passage shader paths linked. Revealed area increased monotonically from
 0 to 96000 pixels on a 400x240 test image. This is not an in-game recording.
-bad29f40ca2cdedb72bdeabd5f5ab6b209354408754ecb0c6691ceebece90777  EmberCrypt-2.0.0-alpha.2-Forge-1.20.1.jar
+The packaged bloom class and GLSL were exercised through a JNI test adapter on Mesa llvmpipe
+OpenGL 3.2 and 4.5 against a simulated world texture. GPU state and alpha were preserved. No GL errors.
+Verified soft and vivid settings, neutral/dark controls, amber/cyan hue, falloff, scissor/stencil bypass,
+repeatability and resize (960x540, 161x119, 1299x731, 1583x1451). No physical GPU or modpack tested.
+fdc9ff8f6fad341ef06a5d8f2dacd1fd729eb465f6ee3cc9922ea3886e873103  EmberCrypt-2.0.0-alpha.3-Forge-1.20.1.jar
 
 [AimTest]
 Pass (test doubles): mouse-to-body projection, range, Tab press/release, style choices and route buttons.
@@ -25,6 +29,8 @@ Pass (server doubles): 36 visits with cache eviction, 20 distinct services, save
 Pass (client doubles): 158 automatic atlas trips, 39519 motion ticks, 4 schools, growth and rune gates, auto exits, compact route clicks, disabled old keys, all eight tiers, shifted replay origin and +18% acceleration.
 [BlessingCritTest]
 Pass (event doubles): manual steering with auto attacks, enchanted free arrows, weapon, spell and secondary damage before native crit, fallback, cleanup and display modes.
+[BloomTest]
+Pass: bloom dimensions, buffer reuse, state rollback on 6 faults, foreign targets, GL 3.2, F9, portal, exit and logout.
 [BookTest]
 Pass (test doubles): relic rail, collection tabs, five sets, preserve external rules, four damage keys, chase packet, guard filtering, pillar route, stopping range and manual override.
 [BuildTest]

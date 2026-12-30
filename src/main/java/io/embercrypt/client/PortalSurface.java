@@ -41,13 +41,13 @@ final class PortalSurface implements AutoCloseable {
     }
 
     PortalSurface(int mode){this.mode=mode;}
-    private static String resource(String file)throws IOException{
+    static String resource(String file)throws IOException{
         try(var in=PortalSurface.class.getResourceAsStream("/assets/embercrypt/shaders/passage/"+file)){
             if(in==null)throw new IOException("Missing passage shader "+file);
             return new String(in.readAllBytes(),StandardCharsets.UTF_8);
         }
     }
-    private void attach(int type,String source)throws IOException{
+    private static void attach(int program,int type,String source)throws IOException{
         int shader=glCreateShader(type);
         if(shader==0)throw new IOException("Shader unavailable");
         try{
@@ -57,11 +57,22 @@ final class PortalSurface implements AutoCloseable {
             glAttachShader(program,shader);
         }finally{glDeleteShader(shader);}
     }
+    // Both passes use the same oversized triangle. The caller owns the returned program.
+    static int link(String fragment)throws IOException{
+        int program=glCreateProgram();
+        if(program==0)throw new IOException("No shader program");
+        boolean linked=false;
+        try{
+            attach(program,35633,resource("pass.vert"));
+            attach(program,35632,fragment);
+            glLinkProgram(program);
+            if(glGetProgrami(program,35714)==0)throw new IOException(glGetProgramInfoLog(program));
+            linked=true;
+            return program;
+        }finally{if(!linked)glDeleteProgram(program);}
+    }
     private void prepare()throws IOException{
         if(program!=0)return;
-        program=glCreateProgram();
-        if(program==0)throw new IOException("No shader program");
-        attach(35633,resource("pass.vert"));
         String fragment=resource("pass.frag");
         if(mode!=FLOOR){
             String library=mode==VICTORY?"#define RETURN 1\n":"#define MIST 1\n";
@@ -69,9 +80,7 @@ final class PortalSurface implements AutoCloseable {
             if(mode==VICTORY)library+="\n"+resource("sea.glsl");
             fragment=fragment.replace("// @scene",library);
         }
-        attach(35632,fragment);
-        glLinkProgram(program);
-        if(glGetProgrami(program,35714)==0)throw new IOException(glGetProgramInfoLog(program));
+        program=link(fragment);
         vao=glGenVertexArrays();
         if(vao==0)throw new IOException("No vertex array");
     }
@@ -93,7 +102,7 @@ final class PortalSurface implements AutoCloseable {
         glCopyTexImage2D(TEX,0,format,0,0,rt.f_83915_,rt.f_83916_,0);
         return glGetError()==0;
     }
-    private static boolean mainTarget(RenderTarget rt){
+    static boolean mainTarget(RenderTarget rt){
         return rt.f_83920_==glGetInteger(36010)&&rt.f_83920_==glGetInteger(36006)&&glGetInteger(32937)==0;
     }
     private boolean updateDepth(RenderTarget rt)throws IOException{
@@ -176,7 +185,7 @@ final class PortalSurface implements AutoCloseable {
     }
 
     /** Match the cached Blaze3D state even on a failed compile or copy. */
-    private static final class State implements AutoCloseable {
+    static final class State implements AutoCloseable {
         final int shader=glGetInteger(35725),array=glGetInteger(34229),slot=glGetInteger(34016);
         final boolean depth=glIsEnabled(DEPTH),cull=glIsEnabled(CULL),blend=glIsEnabled(BLEND),
             write=glGetBoolean(2930);

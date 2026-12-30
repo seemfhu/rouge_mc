@@ -11,7 +11,7 @@ mc('client.gui.screens.ReceivingLevelScreen','','class',' extends Screen')
 mc('client.renderer.LevelRenderer','public boolean m_202430_(BlockPos pos){return true;}')
 extend('ClientLevel','public boolean m_46805_(BlockPos pos){return true;}')
 extend('Camera','public Vec3 m_90583_(){return new Vec3(0,0,0);}')
-extend('Minecraft','public LevelRenderer f_91060_=new LevelRenderer();public boolean m_91104_(){return false;}public RenderTarget m_91385_(){return new RenderTarget();}')
+extend('Minecraft','public LevelRenderer f_91060_=new LevelRenderer();public boolean m_91104_(){return false;}public RenderTarget target=new RenderTarget();public RenderTarget m_91385_(){return target;}')
 api('com.mojang.blaze3d.pipeline.RenderTarget','public int f_83915_=1600,f_83916_=900,f_83920_=0;public boolean f_83919_=true;public int m_83980_(){return 1;}')
 api('org.joml.Matrix3fc','','interface')
 api('org.joml.Matrix3f','','class',' implements Matrix3fc')
@@ -51,6 +51,30 @@ public static int glGetShaderi(int s,int k){return failAt==3?0:1;} public static
 public static int glGetProgrami(int p,int k){return failAt==4?0:1;}public static String glGetProgramInfoLog(int p){return "mock link error";}
 public static int glGetUniformLocation(int p,CharSequence k){return 0;}public static void glUniform1f(int l,float x){} public static void glUniform1i(int l,int x){}
 public static void glUniform3f(int l,float x,float y,float z){} public static void glUniformMatrix4fv(int l,boolean t,float[] data){}
-public static void glDrawArrays(int kind,int first,int n){draws++;if(failAt==5)throw new IllegalStateException("mock GL failure");}
+public static void glDrawArrays(int kind,int first,int n){
+if(attachments.containsKey(glGetInteger(36006))&&attachments.get(glGetInteger(36006))==glGetInteger(32873))
+ throw new AssertionError("texture feedback loop");
+draws++;if(failAt==5||failAt==8&&draws==4)throw new IllegalStateException("mock GL failure");}
 ''')
 extend('Input','public boolean f_108568_,f_108569_,f_108570_,f_108571_,f_108572_;')
+# The bloom pass samples the live colour attachment into a separate pyramid.
+api('org.lwjgl.opengl.GLCapabilities','public boolean OpenGL33=true;')
+api('org.lwjgl.opengl.GL','public static final GLCapabilities caps=new GLCapabilities();public static GLCapabilities getCapabilities(){return caps;}')
+extend('GL33C','''
+public static int[] viewport={0,0,1600,900};
+public static int attachment=71,attachmentType=5890,allocations,checks,samplerChanges;
+public static final java.util.Map<Integer,Integer> attachments=new java.util.HashMap<>();
+public static int glGetFramebufferAttachmentParameteri(int t,int slot,int key){return key==36048?attachmentType:attachment;}
+public static int glGenFramebuffers(){return failAt==7?0:gen();}
+public static void glDeleteFramebuffers(int id){live.remove(id);attachments.remove(id);}
+public static void glBindFramebuffer(int kind,int id){state.put(36006,id);state.put(36010,id);}
+public static void glFramebufferTexture2D(int target,int slot,int t,int id,int level){attachments.put(glGetInteger(36006),id);}
+public static void glGetIntegerv(int key,int[] dst){System.arraycopy(viewport,0,dst,0,4);}
+public static void glViewport(int x,int y,int w,int h){viewport=new int[]{x,y,w,h};}
+public static void glBindSampler(int i,int id){samplerChanges++;state.put(35097,id);}
+public static int glCheckFramebufferStatus(int k){return failAt==6&&++checks==2?36054:36053;}
+public static void glTexImage2D(int t,int l,int f,int w,int h,int b,int c,int p,long ptr){
+ if(w<1||h<1||ptr!=0||f!=35898)throw new AssertionError("unexpected light target");
+ allocations++;
+}
+''')

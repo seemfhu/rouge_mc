@@ -1,7 +1,7 @@
-# 烬石地牢 · 沉月水城 2.0.0-alpha.2
+# 烬石地牢 · 沉月水城 2.0.0-alpha.3
 
 **Minecraft Java 1.20.1 · Forge 47.x · Java 17**
-[下载水城测试版](https://github.com/seemfhu/rouge_mc/raw/main/dist/EmberCrypt-2.0.0-alpha.2-Forge-1.20.1.jar) · [上一版 alpha.1](https://github.com/seemfhu/rouge_mc/raw/main/dist/EmberCrypt-2.0.0-alpha.1-Forge-1.20.1.jar) · [保留的 0.21.0](https://github.com/seemfhu/rouge_mc/raw/main/dist/EmberCrypt-0.21.0-Forge-1.20.1.jar) · [SHA-256](dist/SHA256SUMS) · [测试记录](offline-test-results.txt)
+[下载水城测试版](https://github.com/seemfhu/rouge_mc/raw/main/dist/EmberCrypt-2.0.0-alpha.3-Forge-1.20.1.jar) · [上一版 alpha.2](https://github.com/seemfhu/rouge_mc/raw/main/dist/EmberCrypt-2.0.0-alpha.2-Forge-1.20.1.jar) · [alpha.1](https://github.com/seemfhu/rouge_mc/raw/main/dist/EmberCrypt-2.0.0-alpha.1-Forge-1.20.1.jar) · [保留的 0.21.0](https://github.com/seemfhu/rouge_mc/raw/main/dist/EmberCrypt-0.21.0-Forge-1.20.1.jar) · [SHA-256](dist/SHA256SUMS) · [测试记录](offline-test-results.txt)
 
 带上主世界的装备，选一件武器，沿河岸打通八层水城。角色默认会自己跑图、躲避地面预警和攻击。你可以专心挑祝福，随时接手走位。
 
@@ -9,12 +9,24 @@
 
 *两张图片都由模组的地图生成器和界面代码离线绘制，使用样例角色数据和拉远的镜头。实际画面受视距、材质和光照影响。*
 
+## alpha.3 · 水城泛光
+
+![湖心王庭同一画面，左侧关闭，右侧炫光](docs/water-glow-compare.jpg)
+
+按 **F9** 依次切换 **柔光（默认）→ 炫光 → 关闭**。灯笼、月环和明亮的法术粒子会沿原来的颜色向外泛光。建议在湖心王庭试一下，观察桥边暖光和月环冷光交会的位置。切换只影响本机，重启游戏恢复柔光。F8 仍单独控制雾色和微粒。
+
+[查看炫光全图](docs/water-glow.jpg) · 左右两幅使用相同的水城方块离线渲染底图，右图由本版地牢着色器处理。材质、倒影和镜头取自预览工具。游戏内效果取决于原有亮度、材质和光影设置。
+
+- 仅在地牢正交镜头下生效。血条、选牌和地面预警在泛光之后绘制。入场、换层和返航沿用各自的过场效果。
+- 客户端从当前画面提取亮部，按分辨率用 4 至 6 层小纹理扩散。无需额外光影包，关闭时释放对应缓冲。不会改变方块亮度、刷怪或战斗判定。
+- 兼容性取决于渲染器。遇到其他光影接管渲染目标、多重采样或裁剪时可能跳过处理。若发生着色器错误，会自动停用并记录日志。按 F9 关闭后再按一次可重试。
+
 ## alpha.2 修复
 
 - **暴击跳字**。元素规则表处理伤害类型，暴击倍率随每次伤害事件传递。水城读取神化属性刚判定的倍率，在 ImpactNumbers 原有的跳字入口补上缺失的值，保留脚本已经给出的有效倍率。现有元素规则表和脚本无需改动。未安装神化属性时，跳字与伤害使用同一次地牢判定。
 - **换层扩散**。从玩家实际落点向外展开水纹。遇到同帧到达、截图失败、渲染阶段缺失或着色器异常时，使用游戏界面绘制水幕。下一层在队伍揭幕完成后开战，F7 仍可主动跳过。
 
-从 alpha.1 升级时替换地牢 JAR，保留存档和其他模组。已核对 Apothic Attributes 1.3.7 与 ImpactNumbers 0.1.15 的编译接口。进入水城并打几次怪后用 `/ember status` 查看当前暴击率、爆伤、命中数、神化判定次数、暴击次数和跳字收到的暴击次数。计数从本次入场开始，离场或断线后重置。
+从 alpha.1 或 alpha.2 升至 alpha.3 时替换地牢 JAR，保留存档和其他模组。已核对 Apothic Attributes 1.3.7 与 ImpactNumbers 0.1.15 的编译接口。进入水城并打几次怪后用 `/ember status` 查看当前暴击率、爆伤、命中数、神化判定次数、暴击次数和跳字收到的暴击次数。计数从本次入场开始，离场或断线后重置。
 
 ## 开始之前
 
@@ -31,6 +43,7 @@
 | 点地面、按住拖动或 WASD | 临时接管方向。打开自动时，走完指定路径后会继续探索 |
 | 悬停左上角图标 | 查看已选祝福的等级和效果 |
 | 方括号键 | 缩放正交镜头 |
+| F9 · F8 | 切换泛光档位 · 开关雾色与微粒 |
 | `/ember status` · `/ember rescue` | 查看联动状态，或回到当前安全落点 |
 | `/ember leave` · `/ember again` | 离开地牢，或通关后独自在地牢内重开 |
 
