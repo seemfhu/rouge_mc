@@ -78,3 +78,17 @@ public static void glTexImage2D(int t,int l,int f,int w,int h,int b,int c,int p,
  allocations++;
 }
 ''')
+
+# Only the local audio instances owned by the optional victory film.
+extend('SoundEvent','''public ResourceLocation location;
+public static SoundEvent m_262824_(ResourceLocation id){var sound=new SoundEvent();sound.location=id;return sound;}''')
+mc('client.resources.sounds.SoundInstance','','interface')
+mc('client.resources.sounds.SimpleSoundInstance','''public String id;public float pitch,volume;
+public static SimpleSoundInstance m_119755_(SoundEvent s,float p,float v){
+    var result=new SimpleSoundInstance();result.id=s.location.toString();result.pitch=p;result.volume=v;return result;
+}''','class',' implements SoundInstance')
+mc('client.sounds.SoundManager','''public java.util.List<SoundInstance> started=new java.util.ArrayList<>(),stopped=new java.util.ArrayList<>();
+public boolean fail;
+public void m_120399_(SoundInstance s){stopped.add(s);}
+public void m_120367_(SoundInstance s){if(fail)throw new IllegalStateException("no sound device");started.add(s);}''')
+extend('Minecraft','private final SoundManager audio=new SoundManager(); public SoundManager m_91106_(){return audio;}')

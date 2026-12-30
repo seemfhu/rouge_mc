@@ -1,10 +1,19 @@
-# 烬石地牢 2.3.1 · 雷光落地
+# 烬石地牢 2.3.2 · 星海归航
 
 **Minecraft Java 1.20.1 · Forge 47.x · Java 17**
 
-[下载 2.3.1](https://github.com/seemfhu/rouge_mc/raw/main/dist/EmberCrypt-2.3.1-Forge-1.20.1.jar) · [校验值](dist/SHA256SUMS) · [离线测试记录](offline-test-results.txt) · [历史版本说明](HISTORY.md)
+[下载 2.3.2](https://github.com/seemfhu/rouge_mc/raw/main/dist/EmberCrypt-2.3.2-Forge-1.20.1.jar) · [校验值](dist/SHA256SUMS) · [离线测试记录](offline-test-results.txt) · [历史版本说明](HISTORY.md)
 
 在主世界用**铁锭、金粒、紫水晶碎片各 1 个**无序合成一把**沉月钥匙**。对着空气右键，选好装备后按「确认出征」。钥匙可以反复使用，通关、重玩和返回都可以用按钮完成。
+
+## 2.3.2 · 星海归航
+
+通关第八层后点**「返回主世界」**，或通关后输入 `/ember leave`，会调用 **Skywake 0.7.0 的「星光引航」固定机位过场**。云雾遮住水城后，夜海与帆船浮现，随启航、海浪和引航声回到出发地。等主世界落点加载稳定，金色光带才会展开。正常约 5 秒，加载较慢会延长夜海停留时间。按 **F7** 可跳过画面和声音，落地受伤也会立即恢复视野。
+
+- **安装原版动画**需同时安装 Skywake 0.7.0（帆影换景）、Wishing Fountain 1.2.1 至低于 1.3 的版本，使用 Minecraft 1.20.1 和 Forge 47.3.0 以上的 47.x。联机时服务端和客户端都要满足 Skywake 的依赖要求。地牢 JAR 不含这些模组、船模和声音。
+- 仅调用 Skywake 的画面和音效。地牢负责把玩家送回原位置，不需要星盘、瓶中船或地图。日志中的 `Skywake return voyage · 0.7 fixed camera` 表示首帧已成功绘制。
+- 没装 Skywake 或渲染不可用时，自动使用地牢内置夜海。使用 Skywake 0.10.0 时仍支持它的云雾或金色结尾。任选一个版本安装即可。
+- 入场、换层和「再战一局」沿用短云雾。中途离开、救援和阵亡不触发通关返航。
 
 ## 2.3.1 · 雷光落地
 
@@ -74,9 +83,9 @@
 ## 安装与升级
 
 - **整个存档会启用死亡保留物品。** 服务器启动时开启 `keepInventory`。所有维度的玩家死亡都保留原版背包和经验。卸载后若需恢复，执行 `/gamerule keepInventory false`。第三方饰品、墓碑与特殊死亡流程建议先用备份验证。
-- 升级前请回主世界退出并备份存档。移走旧版地牢 JAR，将 2.3.1 放入 `mods`。联机双方都要更新，网络协议为 29。2.2.0 的未完成水城按已有奥术祝福计算形态，金币从 0 开始，已击败的怪物不补发。2.0 的水城祝福保留原有存储编号，部分效果已调整。推荐从新局开始体验，回退时请使用备份。0.21 的旧流派、双槽和遗物不转入水城。
+- 升级前请回主世界退出并备份存档。移走旧版地牢 JAR，将 2.3.2 放入 `mods`。联机双方都要更新，网络协议为 29。2.2.0 的未完成水城按已有奥术祝福计算形态，金币从 0 开始，已击败的怪物不补发。2.0 的水城祝福保留原有存储编号，部分效果已调整。推荐从新局开始体验，回退时请使用备份。0.21 的旧流派、双槽和遗物不转入水城。
 - 铁魔法、神化属性和 ImpactNumbers 均为可选联动。只装地牢也能用剑、重斧和弓。要用法术书，安装适配 1.20.1 的铁魔法和它所需的依赖。
-- 保留旧版下载 [2.3.0](https://github.com/seemfhu/rouge_mc/raw/main/dist/EmberCrypt-2.3.0-Forge-1.20.1.jar) · [2.2.0](https://github.com/seemfhu/rouge_mc/raw/main/dist/EmberCrypt-2.2.0-Forge-1.20.1.jar) · [2.1.0](https://github.com/seemfhu/rouge_mc/raw/main/dist/EmberCrypt-2.1.0-Forge-1.20.1.jar) · [2.0.0-alpha.3](https://github.com/seemfhu/rouge_mc/raw/main/dist/EmberCrypt-2.0.0-alpha.3-Forge-1.20.1.jar) · [alpha.2](https://github.com/seemfhu/rouge_mc/raw/main/dist/EmberCrypt-2.0.0-alpha.2-Forge-1.20.1.jar) · [alpha.1](https://github.com/seemfhu/rouge_mc/raw/main/dist/EmberCrypt-2.0.0-alpha.1-Forge-1.20.1.jar) · [0.21.0](https://github.com/seemfhu/rouge_mc/raw/main/dist/EmberCrypt-0.21.0-Forge-1.20.1.jar)
+- 保留旧版下载 [2.3.1](https://github.com/seemfhu/rouge_mc/raw/main/dist/EmberCrypt-2.3.1-Forge-1.20.1.jar) · [2.3.0](https://github.com/seemfhu/rouge_mc/raw/main/dist/EmberCrypt-2.3.0-Forge-1.20.1.jar) · [2.2.0](https://github.com/seemfhu/rouge_mc/raw/main/dist/EmberCrypt-2.2.0-Forge-1.20.1.jar) · [2.1.0](https://github.com/seemfhu/rouge_mc/raw/main/dist/EmberCrypt-2.1.0-Forge-1.20.1.jar) · [2.0.0-alpha.3](https://github.com/seemfhu/rouge_mc/raw/main/dist/EmberCrypt-2.0.0-alpha.3-Forge-1.20.1.jar) · [alpha.2](https://github.com/seemfhu/rouge_mc/raw/main/dist/EmberCrypt-2.0.0-alpha.2-Forge-1.20.1.jar) · [alpha.1](https://github.com/seemfhu/rouge_mc/raw/main/dist/EmberCrypt-2.0.0-alpha.1-Forge-1.20.1.jar) · [0.21.0](https://github.com/seemfhu/rouge_mc/raw/main/dist/EmberCrypt-0.21.0-Forge-1.20.1.jar)
 
 ### 装备规则
 

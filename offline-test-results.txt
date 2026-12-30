@@ -1,5 +1,5 @@
-EmberCrypt 2.3.1 | OpenJDK 21 compiler | Java 17 bytecode | protocol 29
-tools/build.py succeeded. All 73 test suites passed directly against the packaged JAR with -Xverify:all.
+EmberCrypt 2.3.2 | OpenJDK 21 compiler | Java 17 bytecode | protocol 29
+tools/build.py succeeded. All 74 test suites passed directly against the packaged JAR with -Xverify:all.
 648 unique archive entries. README, license, compiled classes, and resources verified byte-for-byte.
 Tests use offline Forge, Minecraft and optional mod fixtures. They do not test a real Minecraft client,
 Forge startup, production Mixin weaving, GPU rendering, multiplayer latency or external mod JARs.
@@ -9,6 +9,11 @@ Awakening, WaterStyle, WaterSquad, SpellGear, BlessingCrit, CritTrace, Tide, Blo
 2.3.0 covers group replay and lift clouds, three book forms, owner and hit tracking,
 400 wallet runs, card rerolls, save/reload and client-side coin and XP animation.
 2.3.1 covers filtered chain lightning, homing bonus shots, native veto and expiry, and ground markers.
+2.3.2 tests the 8-argument Skywake movie API, sound cues and 9-argument compatibility via test doubles.
+Static checks used the supplied Skywake 0.7.0 class descriptors. Its Java code was not run.
+All 12 Skywake shader programs linked on Mesa GL 3.2 and 4.5. The movie composite passed 16 cases
+using simulated sea and terrain textures, including occlusion, mist cover and the gold reveal.
+These shader checks do not exercise the real ship mesh, audio device or Minecraft client.
 Mesa software GL 3.2 / 4.5 ground shaders: 47 moves, 4,511,895 samples per profile, foreground occlusion.
 Static interface checks against compiled Apothic Attributes 1.3.7 and ImpactNumbers 0.1.15 passed.
 EGL software GL validation: MIST and RETURN linked. Entry, replay and lift clouds covered and then
@@ -17,7 +22,7 @@ The packaged bloom class and GLSL were exercised through a JNI test adapter on M
 OpenGL 3.2 and 4.5 against a simulated world texture. GPU state and alpha were preserved. No GL errors.
 Verified soft and vivid settings, neutral/dark controls, amber/cyan hue, falloff, scissor/stencil bypass,
 repeatability and resize (960x540, 161x119, 1299x731, 1583x1451). No physical GPU or modpack tested.
-f8866eecf19672849c5dc29dbb1b5f8fb3e30e68d5ebadaff937a10c4e4b752b  EmberCrypt-2.3.1-Forge-1.20.1.jar
+df0fa29876f6d961284b43ffdca176d1678d8adbf24c860e8a98dbccfeb4d4bf  EmberCrypt-2.3.2-Forge-1.20.1.jar
 
 [AimTest]
 Pass (test doubles): mouse-to-body projection, range, Tab press/release, style choices and route buttons.
@@ -80,6 +85,8 @@ Pass: 47 cast meshes at distant coordinates, depth-tested floor, slabs/carpet, g
 Pass: 400 private wallets, draft refresh prices, premium retention, stale token checks, pool exhaustion, co-op, ownerless kills, court isolation and wire format.
 [HarvestTest]
 Pass: projected gold and XP, absorption, instant draft totals, 48 simultaneous gains, sound throttle, world cleanup and no dropped entities.
+[HomecomingTest]
+Pass (Skywake 0.7 API doubles): victory only, short voyage, audio, level swap, stable landing, depth anchor, skip, conflict and fallback.
 [IronAccentTest]
 Pass (test doubles): fire, ice, holy and refraction entities, owner, timing, target, proc, room, veto and fallback.
 [IronLightningTest]
@@ -136,7 +143,7 @@ Pass (test doubles): eight sigils, both active slots and weapon lightning, 256 l
 [SkillTest]
 Pass (no Iron classes): standalone startup, manual fallback, auto shock, save, stale inputs, HUD, protocol 24.
 [SkywakeFilmTest]
-Pass (Skywake adapter doubles): optional loading, entry, both homeward endings, concurrent previews and cleanup.
+Pass (Skywake adapter doubles): optional loading, both homeward endings, concurrent previews and cleanup.
 [SpecCombatTest]
 Pass: 32 awakening and alignment scenarios, 48 cross-school pairs, 384 branch draws, protocol 24, cooldowns and room cleanup.
 [SpecDraftTest]

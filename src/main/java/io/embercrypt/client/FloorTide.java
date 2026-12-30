@@ -48,7 +48,7 @@ public final class FloorTide {
             surface=new PortalSurface(mode);
             last=now;expiry=now+LIMIT;
         }
-        float coverSeconds(){return mode==VICTORY?2.16f:.82f;}
+        float coverSeconds(){return mode==VICTORY?SkywakeFilm.COVER:.82f;}
         float revealSeconds(){
             if(mode==VICTORY)return film==null?1.70f:film.revealSeconds();
             return .92f;
@@ -58,7 +58,7 @@ public final class FloorTide {
             if(cue.mode()==CANCEL)return false;
             if(cue.mode()!=ARRIVE||arrived)return true;
             if(mode!=FAILURE&&(cue.room()<0||cue.room()>=Arena.COUNT))return false;
-            if(mode==FLOOR&&(cue.room()!=room||cue.origin()!=origin))return false;
+            if((mode==FLOOR||mode==VICTORY)&&(cue.room()!=room||cue.origin()!=origin))return false;
             if(mode==FLOOR||mode==ENTRY){
                 // A template id has no spatial meaning on a seeded map. The server
                 // supplied the absolute pad it used, including any rescued terrace.
@@ -95,7 +95,7 @@ public final class FloorTide {
             if(mode==VICTORY&&!probed){
                 probed=true;
                 film=SkywakeFilm.openReturn();
-                LOG.log(System.Logger.Level.INFO,film!=null?"Skywake return voyage":"EmberCrypt return sea");
+                if(film==null)LOG.log(System.Logger.Level.INFO,"EmberCrypt return sea");
             }
             if(film!=null){
                 if(film.draw(e,age,reveal,feet))return;
@@ -140,8 +140,11 @@ public final class FloorTide {
                 VaultView.floorArrived(cue);
             }
         }
+        boolean home=clip!=null&&clip.mode==VICTORY&&!clip.arrived&&cue.token()==clip.token&&mode==ARRIVE;
         if(clip!=null&&!clip.accept(cue))finish(false);
-        if(arrival&&clip!=null&&clip.arrived){
+        // Slow cross-dimension loads get a full destination budget. Repeated
+        // or stale arrival notifications cannot extend the return indefinitely.
+        if((arrival||home)&&clip!=null&&clip.arrived){
             clip.expiry=now+LIMIT;
             clip.last=now;
         }

@@ -4,7 +4,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.client.event.RenderLevelStageEvent;
 
-/** Private test doubles mirror the cinematic API only. No Skywake classes are on the test path. */
+/** Independent doubles for the newer, tinted Skywake 0.10 API. */
 public class SkywakeFilmTest {
     private enum Tier { FAST, BALANCED }
     private static class Deck {}
@@ -35,17 +35,15 @@ public class SkywakeFilmTest {
         }
         private void clear(){clears++;}
     }
-    private static SkywakeFilm open()throws Exception{
-        return new SkywakeFilm(Projection.class,Deck.class,Tier.class,Client.class,false);
-    }
     private static SkywakeFilm returnFilm()throws Exception{
-        return new SkywakeFilm(Projection.class,Deck.class,Tier.class,Client.class,true);
+        return new SkywakeFilm(Projection.class,Deck.class,Tier.class,Client.class);
     }
     private static void check(boolean ok,String test){if(!ok)throw new AssertionError(test);}
 
     public static void main(String[] args)throws Exception{
-        check(SkywakeFilm.open()==null&&SkywakeFilm.openReturn()==null,"absent mod");
-        var film=open();
+        check(SkywakeFilm.openReturn()==null,"absent mod");
+        Client.mistEnding=false;
+        var film=returnFilm();
         var event=new RenderLevelStageEvent();
         var feet=new Vec3(.5,97,5.5);
         check(!film.draw(null,1,-1,null)&&film.draw(event,0,-1,null),"start in world");
@@ -54,27 +52,28 @@ public class SkywakeFilmTest {
         check(!film.draw(null,3.24f,0,feet)&&film.draw(event,3.24f,0,feet),"camera required for wave");
         check(Math.abs(Projection.camera-9.08f)<.001f&&Projection.landing==feet,"destination");
         check(film.draw(event,4.94f,1,feet)&&Projection.reveal==1&&Projection.frames==5,"final frame");
-        check(!Projection.isMist&&film.revealSeconds()==1.7f&&Projection.palettes==0,"entry stays gold");
+        check(!Projection.isMist&&film.revealSeconds()==1.7f&&Projection.palettes==1,"gold homecoming");
         film.close();film.close();
         check(!film.draw(event,0,-1,null)&&Projection.clears==1,"idempotent GL cleanup");
-        film=open();
+        film=returnFilm();
         Client.hold=1;
         check(!film.draw(event,1,-1,null)&&Projection.clears==2,"defer to pending voyage");
         Client.hold=0;
         Client.active=true;
-        try{open();throw new AssertionError("double renderer");}catch(IllegalStateException expected){}
+        try{returnFilm();throw new AssertionError("double renderer");}catch(IllegalStateException expected){}
         Client.active=false;
         Client.sceneAge=.2;
-        try{open();throw new AssertionError("preview still fading");}catch(IllegalStateException expected){}
+        try{returnFilm();throw new AssertionError("preview still fading");}catch(IllegalStateException expected){}
         Client.sceneAge=0;
-        film=open();
+        film=returnFilm();
         Projection.fail=true;
         check(!film.draw(event,0,-1,null)&&Projection.clears==3,"shader failure cleanup");
         Projection.fail=false;
+        Client.mistEnding=true;
         film=returnFilm();
         Client.mistEnding=false;
         check(film.draw(event,0,-1,null)&&film.draw(null,2.16f,-1,null),"homeward cover");
-        check(film.revealSeconds()==3.88f&&Projection.palettes==1,"snapshot native ending");
+        check(film.revealSeconds()==3.88f&&Projection.palettes==4,"snapshot native ending");
         for(float elapsed:new float[]{0,1.72f,1.93f,3.88f})
             check(film.draw(event,3.24f+elapsed,elapsed/film.revealSeconds(),feet)
                 &&Projection.isMist&&Projection.landing==feet,"mist arrival");
@@ -83,6 +82,6 @@ public class SkywakeFilmTest {
         check(film.revealSeconds()==1.70f&&film.draw(event,3.24f,0,feet)&&!Projection.isMist,"gold return");
         Projection.fail=true;
         check(!film.draw(event,3.4f,.1f,feet)&&Projection.clears==5,"homeward failure cleanup");
-        System.out.println("Pass (Skywake adapter doubles): optional loading, entry, both homeward endings, concurrent previews and cleanup.");
+        System.out.println("Pass (Skywake adapter doubles): optional loading, both homeward endings, concurrent previews and cleanup.");
     }
 }
