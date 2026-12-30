@@ -1,10 +1,12 @@
-EmberCrypt 0.12.0 | OpenJDK 21 compiler | Java 17 bytecode
-Both tools/build.py and tools/build.py --iron-jar (Iron's Spells 'n Spellbooks 1.20.1-3.16.4) passed.
-All 492 archive entries match after unpacking. Only io/embercrypt classes were packaged.
-All 25 suites also passed against the packaged JAR using -Xverify:all.
-Minecraft, Forge and optional integrations are exercised with fixtures. The deliberate registry failure in IronTest tests recovery.
-No live Minecraft/Forge launch, third-party execution, Mixin weaving, GPU timing or multiplayer session. The warning preview is an offline render.
-SHA256 07fb3f6d12ea5354667be55ef6e06e6df6141ce8710c0a98cfbecddf0348532b  EmberCrypt-0.12.0-Forge-1.20.1.jar
+EmberCrypt 0.12.1 | Java 17 bytecode, OpenJDK 21 compiler (source/target 17)
+Offline build using the repository's Forge/Minecraft signatures and Iron API fixtures.
+Compared 62 distinct Iron method/field references in the optional adapter with the 0.12.0 artifact. The reference lists matched.
+All 26 suites passed again with the packaged JAR and -Xverify:all. Only IronTest and FormationIronTest loaded the Iron API doubles.
+The intentionally unavailable registry in IronTest exercises error recovery. Attribute tests also use synthetic data.
+The damage fixture calls the Mixin callback directly. Live Forge launch, Mixin weaving, actual third-party behavior, network play and FPS have not been tested.
+HUD previews are offline renders using the test fixture. Checked empty and full sets, three top-level tabs, nine timer fields and passive selection.
+Generated blockstate, block texture and model files are identical to 0.12.0.
+SHA256 db065ff7e929d90e7135df169cf2c4472dd3c96196c8c8753acb623fd291a431  EmberCrypt-0.12.1-Forge-1.20.1.jar
 
 Packaged suites
 RouteTest
@@ -29,11 +31,12 @@ RapidTest
 SigilTest
 FormationTest
 FusionTest
+PassiveTest
 FormationBookTest
 IronTest
 FormationIronTest
 
-Build checks
+Build output (unique checks)
 Pass: 8 tiers, branch -1, 17 fights, 7 ascents, 18992 static columns, no display entities, 85329 blocks.
 Pass: 8 tiers, branch 1, 19 fights, 7 ascents, 18992 static columns, no display entities, 85329 blocks.
 Pass (test doubles): travel, origin protection, rescue, 8 movement directions, dimension check and view toggle.
@@ -53,16 +56,17 @@ Pass (test doubles): held steering without repeats, edge wait and bridge resume,
 Pass (test doubles): 46 automatic trips with prebuilt floors and inertial input, 2048 branch builds, shop, runes, sigils and no duplication.
 Pass (test doubles): native melee hooks, bow flights, ammo, rejected spawn, scoped damage, targeting, cooldown, snapshots, styles, 15 relics.
 Pass (test doubles): mouse-to-body projection, range, Tab press/release, style choices and route buttons.
-Pass (no Iron classes): standalone startup, manual fallback, auto shock, save, stale inputs, HUD, protocol 13.
+Pass (no Iron classes): standalone startup, manual fallback, auto shock, save, stale inputs, HUD, protocol 15.
 Pass (no Iron classes): 500 runs, 3000 drafts, persistence, capped ranks, reroll, upgrade HUD, split, chain, echoes, siphon, resonance and room cleanup.
 Pass (attribute doubles): attributeslib total, equipment updates, stacked boosts, overcrit, single damage roll, fallback and cleanup.
 Pass (HUD doubles): intro, click, direct selection, shortcut, disabled entries, reward precedence, missing mod.
 Pass (test doubles): relic rail, collection tabs, five sets, preserve external rules, four damage keys, chase packet, guard filtering, pillar route, stopping range and manual override.
 Pass (callback fixture): same-tick 9 + 4.5, 13 + 7.8 chain, mixed resonance + echo, four elements, auto melee/bow, skill cooldown and tag isolation, no player, manual or other-room bypass.
-Pass (test doubles): eight sigil mechanics, mixed skill and rune charges, late-room ledger, paired spell packet, fourth tab and altar UI.
+Pass (test doubles): eight sigil mechanics, mixed skill and rune charges, late-room ledger, paired spell packet, third tab and altar UI.
 Pass (no Iron classes): 256 eight-floor draft simulations, 64 fusion paths, 16 pairs and eight triples, legacy saves, upgrades, rerolls, stale actions, automatic blades independent of dash, all eight formation triggers and room isolation.
 Pass (offline): 16 bonus volleys, eight timed fusion patterns, rotation, sight, split and echo targets, chain, fallback damage and 240 ticks of queue saturation.
-Pass (HUD doubles): formation frames and actions, three cards, keyboard and mouse, reroll lockout, 5/6 tabs, all 56 recipe rows, three-way previews, missing ingredients, mouse and keyboard navigation, maximum ranks.
+Pass (offline): eight passive timers, staggered opening, free recasts, five early triggers, shared cooldowns, mode changes, visibility, fusion cooldown, nine packed timers and cleanup.
+Pass (HUD doubles): formation frames and actions, three cards, keyboard and mouse, reroll lockout, unified skills and cooldowns, all 56 recipe rows, three-way previews, missing ingredients, mouse and keyboard navigation, maximum ranks.
 Pass (Iron API doubles): six projectile families, tracked cooldown bypass on primary, split and repeat, primary-only impact, target checks, no recursive casts or extra costs.
 Pass (Iron API doubles): native priority, dual spell rotation, manual swap, cooldown skip, mana fallback, native veto and healing guard.
 Pass (Iron API doubles): diagnostic reasons, isolated API exception and successful retry.
@@ -70,3 +74,4 @@ Pass (Iron API doubles): direct choice, stale inputs, registry fallback, partial
 Pass (Iron API doubles): seven native spells, veto, mana, native cooldown, range, aim at release, healing, tiers, disabled spell.
 Pass (Iron API doubles): 11 formation entities across four pairs, Tempest with all three modifiers, automatic blade, velocity, ownership, targeting, cooldown bypass, same-family split and echo, first-hit chain, no recursion, caps, veto, expiry, reloaded and disabled entities.
 Pass (JAR audit): 40 blockstates, 304 unique models, all face UVs, minimum light, 8 animated sheets and both languages.
+Verified build/EmberCrypt-0.12.1-Forge-1.20.1.jar

@@ -82,10 +82,29 @@ public class BookTest {
         var hud=new AimTest.Hud();hud.draw();
         click(15,50);hud.draw();
         check(hud.has("本局已装备")&&hud.has("淬火之锋")&&hud.has("2/3"),"rail opens owned relic");
-        press(50);hud.draw();check(hud.has("已激活")&&hud.has("缺少")&&hud.has("+30%"),"set");
-        press(51);hud.draw();check(hud.has("法术分裂")&&hud.has("下级")&&hud.has("当前"),"upgrade");
+        check(hud.has("已激活套装  1")&&hud.has("+15%")&&!hud.has("+30%"),"show only current set bonus");
+        click(124,163);hud.draw();
+        check(hud.has("已激活")&&hud.has("缺少")&&hud.has("+30%"),"set inline");
+        click(297,132);hud.draw();check(hud.has("斩决之刃")&&hud.has("尚未获得"),"navigate to missing relic");
+        click(295,132);hud.draw();check(hud.has("缺少 1 件"),"back to set");
+        press(73);click(14,73);hud.draw();
+        check(hud.has("已激活")&&hud.has("缺少")&&hud.has("+30%"),"set badge in combat rail");
+        press(50);hud.draw();check(hud.has("法术分裂")&&hud.has("下级")&&hud.has("当前")&&hud.has("被动技能"),"unified skills");
         press(73);hud.draw();check(!hud.has("烬石图鉴"),"close");
-        press(73);hud.draw();check(hud.has("烬石图鉴"),"hotkey open");press(73);
+        press(73);hud.draw();check(hud.has("烬石图鉴"),"hotkey open");
+        var all=new VaultNet.Frame(0,1,0,0,0x7fff,0,0,0,0,0,0,0,0,0,0);
+        state.set(null,all);hud.draw();
+        check(hud.has("已激活套装  5"),"five active sets");
+        for(var set:RelicSet.values())check(hud.has(set.full),"visible full effect "+set);
+        for(var set:RelicSet.values()){
+            int n=set.ordinal();
+            click(125+141*(n%2),163+13*(n/2));hud.draw();
+            check(hud.has("已集齐")&&hud.has(set.pair),"all set rows accessible "+set);
+        }
+        state.set(null,new VaultNet.Frame(0,1,0,0,0,0,0,0,0,0,0,0,0,0,0));
+        press(73);press(73);hud.draw();
+        check(hud.has("已激活套装  0")&&!hud.has("+15%"),"empty collection has no active bonus");
+        press(73);state.set(null,frame(-1));
         press(66);check(new VaultNet.Action(VaultNet.HUNT,1).equals(SimpleChannel.last),"toggle");
         state.set(null,frame(51));
         for(int i=0;i<130;i++){

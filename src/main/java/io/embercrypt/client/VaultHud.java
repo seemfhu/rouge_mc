@@ -129,9 +129,9 @@ final class VaultHud {
         int first=unlocks.isEmpty()?choices.indexOf(nearest(star,ranks)):0;
         int index=floorMod(first+recipeOffset,choices.size());
         var recipe=choices.get(index);
-        String kind=recipe.triple()?"三阵":"双阵";
+        String kind=recipe.triple()?"三重":"双重";
         String status=!unlocks.isEmpty()?"解锁":recipe.active(ranks)?"已有":"可组";
-        centered(g,cx,y,star.detail,WHITE);
+        centered(g,cx,y,star.timed()?star.detail:star.trigger+"可提前释放  ·  "+star.detail,WHITE);
         centered(g,cx,y+13,status+kind+"  ·  "+recipe.title+"  ·  "+recipe.effect,recipe.triple()?GOLD:MINT);
         var parts=new java.util.StringJoiner(" + ");
         for(var item:recipe.parts)parts.add(item.title);
@@ -146,8 +146,8 @@ final class VaultHud {
             box(g,cx+side*82-25,y-34,51,1,0xff906c46);
             gem(g,cx+side*57,y-34,2,GOLD);
         }
-        centered(g,cx,y-38,"选择星阵  ·  三选一",GOLD);
-        centered(g,cx,y-24,"第 "+(1+f.room()/3)+" 层   ·   重复强化   ·   集齐三阵解锁新法术",DIM);
+        centered(g,cx,y-38,"被动技能  ·  三选一",GOLD);
+        centered(g,cx,y-24,"第 "+(1+f.room()/3)+" 层   ·   免法力   ·   B 自动战斗按冷却释放",DIM);
         for(int i=0;i<3;i++){
             var star=Formation.card(f.offer(),i);if(star==null)continue;
             int x=left+i*a+2,b=a-4,c=x+b/2,n=star.rank(ranks);
@@ -159,11 +159,11 @@ final class VaultHud {
             box(g,x+4,y-9,b-8,1,hue);
             label(g,x+6,y-4,""+(i+1),hue);
             icon(g,star.icon,c-11,y-6,22);
-            String tag=n>0?"强化":!opens?"新阵":recipe.triple()?"三阵":"双阵";
+            String tag=n>0?"强化":!opens?"新增":recipe.triple()?"三重":"双重";
             label(g,x+b-23,y-4,tag,n>0?MINT:opens?tint:DIM);
             centered(g,c,y+16,star.title,hue);
             for(int j=0;j<3;j++)box(g,c-17+12*j,y+28,10,2,j<n?hue:j==n?WHITE:0xff40516b);
-            centered(g,c,y+34,star.trigger,DIM);
+            centered(g,c,y+34,star==Formation.LANCE?star.trigger:"自动  "+star.interval(n+1),DIM);
             centered(g,c,y+46,star.benefit(n+1),WHITE);
             box(g,x+5,y+58,b-10,1,opens?tint:0xff384860);
             String extra=unlocks.size()>1?" +"+(unlocks.size()-1):"";
@@ -176,7 +176,7 @@ final class VaultHud {
         var preview=Formation.card(f.offer(),active);
         if(preview==null){
             centered(g,cx,y+111,"点击或按 1 / 2 / 3 选择   ·   悬停后按 ← → 查看组合",WHITE);
-            centered(g,cx,y+124,"本局有效   ·   I 打开图鉴   ·   6 查看组合",DIM);
+            centered(g,cx,y+124,"同名升级   ·   I → 2 查看技能与组合",DIM);
         }else recipePreview(g,cx,y+109,preview,ranks);
     }
     private static void choices(GuiGraphics g,int w,int h,VaultNet.Frame f){
@@ -311,7 +311,7 @@ final class VaultHud {
         boolean on=f.hunt()>=0;
         frame(g,65,21,67,16,on?0xff17403c:0xff232d40,on?MINT:0xff566178);
         icon(g,28,67,22,14);label(g,83,25,on?"B 追击中":"B 自动战斗",on?MINT:WHITE);
-        if(!VaultView.sheet)rail(g,w,h,f);
+        if(!VaultView.sheet)RelicPanel.rail(g,w,h,f);
         if(VaultView.sheet){
             box(g,6,42,132,24,INK);
             label(g,12,45,Arena.title(f.room()),GOLD);

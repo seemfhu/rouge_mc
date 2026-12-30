@@ -144,7 +144,8 @@ public final class Raid {
         Mob target=state.target();
         var frame=new VaultNet.Frame(run.id(),run.phase().ordinal(),kit.gold,kit.potions,kit.relics,kit.offer,
             target==null?0:target.m_19879_(),target==null?0:(int)ceil(target.m_21223_()),
-            target==null?0:(int)ceil(target.m_21233_()),kit.dash,kit.shock,kit.kills,run.origin,kit.springs,kit.vaults,run.side(),kit.smith,kit.magic,state.stats(),panel,kit.runes,skills.effects.meter(p.m_284548_().m_46467_()),pursuit(p,run,target),kit.sigils,kit.formations);
+            target==null?0:(int)ceil(target.m_21233_()),kit.dash,kit.shock,kit.kills,run.origin,kit.springs,kit.vaults,run.side(),kit.smith,kit.magic,state.stats(),panel,kit.runes,skills.effects.meter(p.m_284548_().m_46467_()),pursuit(p,run,target),kit.sigils,kit.formations,
+            VaultNet.Passives.snapshot(skills.effects.stars,kit,p.m_284548_().m_46467_()));
         if(!frame.equals(last)||p.m_284548_().m_46467_()%40==0){
             VaultNet.sync(p,frame);last=frame;
         }
@@ -170,17 +171,17 @@ public final class Raid {
             if(msg.argument()!=k.offer)return;
             if(Formation.draft(k.offer)){
                 if(msg.key()==VaultNet.REROLL){
-                    if(!k.reroll(ThreadLocalRandom.current()))EmberCrypt.tip(p,"星阵可重抽一次，需要 8 金币。");
+                    if(!k.reroll(ThreadLocalRandom.current()))EmberCrypt.tip(p,"被动技能可重抽一次，需要 8 金币。");
                 }else{
                     int before=k.formations;
                     Formation f=k.pickFormation(msg.key());
                     if(f!=null){
                         var unlocks=Fusion.unlockedBy(f,before);
-                        String info="§f"+f.benefit(f.rank(k.formations))+"  ·  I → 5 查看星阵";
+                        String info="§f"+f.benefit(f.rank(k.formations))+"  ·  I → 2 查看技能";
                         if(!unlocks.isEmpty()){
                             Fusion first=unlocks.get(0);
-                            info=(first.triple()?"§d三阵 · ":"§6双阵 · ")+first.title+
-                                (unlocks.size()>1?" 等 "+unlocks.size()+" 种":"")+"  §fI → 6 查看";
+                            info=(first.triple()?"§d三重组合 · ":"§6双重组合 · ")+first.title+
+                                (unlocks.size()>1?" 等 "+unlocks.size()+" 种":"")+"  §fI → 2 查看";
                         }
                         EmberCrypt.tip(p,"§b"+f.title+" "+f.rank(k.formations)+" 级  "+info);
                     }

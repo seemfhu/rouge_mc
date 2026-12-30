@@ -30,6 +30,16 @@ public class BookPlate extends GuiGraphics {
     public void m_280411_(ResourceLocation loc,int x,int y,int w,int h,float u,float v,int rw,int rh,int tw,int th){
         g.drawImage(atlas,x*S,y*S,(x+w)*S,(y+h)*S,(int)u,(int)v,(int)u+rw,(int)v+rh,null);
     }
+    static void save(String file,VaultNet.Frame f)throws Exception{
+        var draw=new BookPlate();
+        CollectionBook.render(draw,W,H,f);
+        ImageIO.write(draw.surface,"png",new File(file+".png"));
+    }
+    // GUI coordinates relative to the collection contents.
+    static void point(int x,int y){
+        VaultView.u=(x+11-151)*2d/W;
+        VaultView.v=(y+56-94)*2d/H;
+    }
     public static void main(String[] args)throws Exception{
         int mask=Relics.EDGE.bit()|Relics.EMBER.bit()|Relics.LUCK.bit()|Relics.FOCUS.bit()|Relics.HEART.bit()|Relics.THUNDER.bit();
         var stats=new CombatStats(Weapon.SWORD,Doctrine.HAWK,900,325,12,40,200,0,0,0,1700,false,false);
@@ -39,21 +49,28 @@ public class BookPlate extends GuiGraphics {
         var screen=new BookPlate();
         VaultHud.spellPicker(screen,W,H,new Skill.Panel(Skill.FIRE,Skill.ALL,4,76,18,0,true,false,Skill.Status.READY,Skill.ICE));
         ImageIO.write(screen.surface,"png",new File(args[0]+4+".png"));
-        for(int i=0;i<4;i++){
-            var draw=new BookPlate();
-            CollectionBook.page(i);
-            CollectionBook.render(draw,W,H,f);
-            ImageIO.write(draw.surface,"png",new File(args[0]+i+".png"));
-        }
+        CollectionBook.open(-1,f);
+        save(args[0]+0,f);
+        CollectionBook.open(Relics.values().length,f);
+        save(args[0]+1,f);
+        var full=new VaultNet.Frame(20,1,51,3,0x7fff,0,0,0,0,0,0,52,0,0,0,0,2,1,
+                stats,slot,0x159,0,1,0x51);
+        save(args[0]+8,full);
+        CollectionBook.page(1);
+        save(args[0]+2,f);
+        CollectionBook.page(2);
+        save(args[0]+3,f);
         // Sixth floor, six picks including the first triple.
-        var run=new VaultNet.Frame(17,0,51,3,mask,0,0,0,0,0,0,52,0,0,0,0,2,1,
-                stats,slot,0x159,0,-1,0x51,0x126);
-        for(int tab=4;tab<=5;tab++){
-            var page=new BookPlate();
-            CollectionBook.page(tab);
-            CollectionBook.render(page,W,H,run);
-            ImageIO.write(page.surface,"png",new File(args[0]+(tab==4?5:7)+".png"));
-        }
+        var run=new VaultNet.Frame(17,1,51,3,mask,0,0,0,0,0,0,52,0,0,0,0,2,1,
+                stats,new Skill.Panel(Skill.FIRE,Skill.ALL,4,76,18,0,true,false,Skill.Status.READY,Skill.ICE),
+                0x159,0,1,0x51,0x126,new VaultNet.Passives(12|(6<<5)|(9<<20),16<<10));
+        CollectionBook.open(-1,run);
+        CollectionBook.page(1);
+        save(args[0]+5,run);
+        // The same selection is used when the player opens the recipe details.
+        var latest=VaultNet.class.getDeclaredField("latest");latest.setAccessible(true);latest.set(null,run);
+        point(171,103);CollectionBook.click(W,H);VaultView.u=VaultView.v=-1;
+        save(args[0]+7,run);
         // RAIN unlocks a triple and two pairs alongside STAR and LANCE.
         var cards=new BookPlate();
         int offer=0x10000000|(10<<12)|0x521;

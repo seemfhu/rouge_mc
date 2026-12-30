@@ -75,7 +75,7 @@ public final class VaultView {
             var stats=f.stats();
             boolean weapon=stats.weapon().enabled()&&!stats.emptyBow();
             double range=weapon?stats.radius():f.skills().canAim()&&!f.skills().low()?Skill.RANGE:
-                    f.skills().skill()==Skill.SHOCK||f.skills().reserve()==Skill.SHOCK?4:0;
+                    f.skills().skill()==Skill.SHOCK||f.skills().reserve()==Skill.SHOCK?4:f.formations()!=0?Skill.RANGE:0;
             boolean insideCourt=abs(at.x()-f.side()*Arena.ISLE-.5)<(f.room()%3==1?11.5:9.5)
                 &&abs(at.z()-f.origin()-Arena.center(f.room())-.5)<9.5;
             if(range<=0||insideCourt&&at.distance(goal)<Math.max(1.4,range-.5)&&mc.f_91074_.m_142582_(foe)){
@@ -278,7 +278,7 @@ public final class VaultView {
     private static boolean reward(){
         return VaultNet.frame()!=null&&VaultNet.frame().offer()!=0;
     }
-    private static void openSpells(){
+    static void openSpells(){
         stop();sheet=book=secondSlot=false;introduced=true;spellMenu=true;
     }
     private static void selectSpell(int id){
@@ -312,7 +312,7 @@ public final class VaultView {
         if(reward()){
             book=spellMenu=false;stop();if(e.getButton()==0)choose(VaultHud.hover(width,height));
         }else if(book){
-            book=e.getButton()==0&&CollectionBook.click(width,height);
+            book=e.getButton()==0?CollectionBook.click(width,height):CollectionBook.back();
         }else if(spellMenu){
             if(e.getButton()==1)spellMenu=false;
             else if(VaultHud.secondHit(width,height))secondSlot=!secondSlot;
@@ -383,7 +383,7 @@ public final class VaultView {
             return;
         }
         if(book){
-            if(key>=49&&key<=54)CollectionBook.page(key-49);
+            if(key>=49&&key<=51)CollectionBook.page(key-49);
             if(key==263||key==262)CollectionBook.cycleStar(key==263?-1:1);
             return;
         }

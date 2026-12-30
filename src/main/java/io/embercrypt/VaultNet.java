@@ -34,8 +34,34 @@ public final class VaultNet {
     public static final int PICK=0, REROLL=3, POTION=4, SHOCK=5, DASH=6, FOCUS=7, CYCLE=8, AUTO=9, SELECT=10, HUNT=11, RESERVE=12;
     public static final int SHOP=65536, STYLE=65537;
     public static final int[] PRICES={8,16,24,0};
+    // Five bits per timer, rounded up to 0.2 s. Quantize before Frame.equals so the
+    // passive timers alone do not force a full HUD packet on every server tick.
+    public record Passives(int first,int last){
+        public static final Passives EMPTY=new Passives(0,0);
+        private static final Formation[] ALL=Formation.values();
+        private static int sample(int ticks){return Math.min(31,(Math.max(0,ticks)+3)/4);}
+        static Passives snapshot(FormationEffects fx,Kit k,long now){
+            if(k.formations==0)return EMPTY;
+            int a=0,b=0;
+            for(var f:ALL)if(f.rank(k.formations)>0){
+                int i=f.ordinal(),value=sample(fx.remaining(f,k,now));
+                if(i<6)a|=value<<(5*i);else b|=value<<(5*(i-6));
+            }
+            b|=sample(fx.fusionRemaining(now))<<10;
+            return a==0&&b==0?EMPTY:new Passives(a,b);
+        }
+        public int ticks(Formation f){
+            int i=f.ordinal();
+            return 4*((i<6?first>>>(5*i):last>>>(5*(i-6)))&31);
+        }
+        public int fusionTicks(){return 4*((last>>>10)&31);}
+    }
     public record Frame(int room,int phase,int coins,int potions,int relics,int offer,
-                        int target,int life,int maximum,int dash,int shock,int kills,int origin,int springs,int vaults,int side,int smith,int magic,CombatStats stats,Skill.Panel skills,int runes,int meter,int hunt,int sigils,int formations){
+                        int target,int life,int maximum,int dash,int shock,int kills,int origin,int springs,int vaults,int side,int smith,int magic,CombatStats stats,Skill.Panel skills,int runes,int meter,int hunt,int sigils,int formations,Passives passives){
+        public Frame(int room,int phase,int coins,int potions,int relics,int offer,int target,int life,int maximum,int dash,
+                     int shock,int kills,int origin,int springs,int vaults,int side,int smith,int magic,CombatStats stats,Skill.Panel skills,int runes,int meter,int hunt,int sigils,int formations){
+            this(room,phase,coins,potions,relics,offer,target,life,maximum,dash,shock,kills,origin,springs,vaults,side,smith,magic,stats,skills,runes,meter,hunt,sigils,formations,Passives.EMPTY);
+        }
         public Frame(int room,int phase,int coins,int potions,int relics,int offer,int target,int life,int maximum,int dash,
                      int shock,int kills,int origin,int springs,int vaults,int side,int smith,int magic,CombatStats stats,Skill.Panel skills,int runes,int meter,int hunt,int sigils){
             this(room,phase,coins,potions,relics,offer,target,life,maximum,dash,shock,kills,origin,springs,vaults,side,smith,magic,stats,skills,runes,meter,hunt,sigils,0);
@@ -68,11 +94,12 @@ public final class VaultNet {
             for(int x:new int[]{room,phase,coins,potions,relics,offer,target,life,maximum,dash,shock,kills,origin,springs,vaults,side,smith,magic})
                 b.m_130130_(x);
             stats.encode(b);skills.encode(b);b.m_130130_(runes);b.m_130130_(meter);b.m_130130_(hunt);b.m_130130_(sigils);b.m_130130_(formations);
+            b.m_130130_(passives.first());b.m_130130_(passives.last());
         }
         static Frame read(FriendlyByteBuf b){
             return new Frame(b.m_130242_(),b.m_130242_(),b.m_130242_(),b.m_130242_(),
                 b.m_130242_(),b.m_130242_(),b.m_130242_(),b.m_130242_(),b.m_130242_(),
-                b.m_130242_(),b.m_130242_(),b.m_130242_(),b.m_130242_(),b.m_130242_(),b.m_130242_(),b.m_130242_(),b.m_130242_(),b.m_130242_(),CombatStats.read(b),Skill.Panel.read(b),b.m_130242_(),b.m_130242_(),b.m_130242_(),b.m_130242_(),b.m_130242_());
+                b.m_130242_(),b.m_130242_(),b.m_130242_(),b.m_130242_(),b.m_130242_(),b.m_130242_(),b.m_130242_(),b.m_130242_(),b.m_130242_(),CombatStats.read(b),Skill.Panel.read(b),b.m_130242_(),b.m_130242_(),b.m_130242_(),b.m_130242_(),b.m_130242_(),new Passives(b.m_130242_(),b.m_130242_()));
         }
     }
     public record Action(int key,int argument){
@@ -80,7 +107,7 @@ public final class VaultNet {
         static Action read(FriendlyByteBuf b){return new Action(b.m_130242_(),b.m_130242_());}
     }
     static void register(){
-        channel=NetworkRegistry.newSimpleChannel(new ResourceLocation("embercrypt","vault"),()->"14","14"::equals,"14"::equals);
+        channel=NetworkRegistry.newSimpleChannel(new ResourceLocation("embercrypt","vault"),()->"15","15"::equals,"15"::equals);
         channel.registerMessage(3,Battle.class,Battle::encode,Battle::read,(msg,handle)->{
             var ctx=handle.get();
             ctx.enqueueWork(()->{battle=msg;});

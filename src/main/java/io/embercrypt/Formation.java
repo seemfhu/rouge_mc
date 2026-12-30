@@ -5,14 +5,14 @@ import java.util.random.RandomGenerator;
 
 /** Stable save order, two bits per formation. Combinations are derived by Fusion. */
 public enum Formation {
-    STAR("星海落瀑","攻击技能命中","彗星","颗","彗星从目标上方落下，造成范围伤害。间隔 2 秒。",0xffceb2ff,40),
-    RAIN("万箭齐发","每 2 次自动普攻","落箭","支","普攻命中两次，在目标头顶依次落箭。",0xff97dbff,41),
-    LANCE("雷鸣长枪","自动锁定远敌","间隔","秒","有敌人进入视野时，向最远的守卫投掷雷枪。",0xff6adfff,42),
-    SLASH("流影血刃","每 3 秒","血刃","道","自动向近敌斩出贯穿血刃，优先分击不同目标。",0xffff8f95,43),
-    NEEDLE("猩红之刺","每 3 次自动普攻","血刺","枚","普攻命中三次，血刺从肩侧交错射向目标。",0xffff6f95,44),
-    HUNT("猎魂魔箭","击杀守卫","魔箭","支","从阵亡处向存活的守卫发射魔箭。间隔半秒。",0xffc39aff,45),
-    WINGS("霜翼齐射","释放攻击技能","冰锥","枚","冰锥从两翼交叉飞向目标。间隔 2 秒。",0xff77effe,46),
-    DAWN("晨星巡游","每 4 秒","曳光弹","枚","从肩头升起曳光弹，优先追踪生命最低的敌人。",0xffffd67e,47);
+    STAR("星海落瀑","技能命中","彗星","颗","落下彗星，造成范围伤害",0xffceb2ff,40),
+    RAIN("万箭齐发","普攻击中 2 次","落箭","支","从目标上方向下连射魔法箭",0xff97dbff,41),
+    LANCE("雷鸣长枪","锁定最远敌人","间隔","秒","向远处守卫投掷雷枪",0xff6adfff,42),
+    SLASH("流影血刃","优先分击近敌","血刃","道","斩出能贯穿敌群的血刃",0xffff8f95,43),
+    NEEDLE("猩红之刺","普攻击中 3 次","血刺","枚","从两肩交替发射血刺",0xffff6f95,44),
+    HUNT("猎魂魔箭","击杀守卫","魔箭","支","击杀时从阵亡处射出魔箭",0xffc39aff,45),
+    WINGS("霜翼齐射","施放攻击技能","冰锥","枚","从两翼交叉射出冰锥",0xff77effe,46),
+    DAWN("晨星巡游","锁定残血敌人","曳光弹","枚","发射追踪目标的曳光弹",0xffffd67e,47);
 
     public final String title,trigger,detail;
     public final int color,icon;
@@ -35,6 +35,26 @@ public enum Formation {
     }
     public String benefit(int rank){return effect+" "+amount(rank)+" "+unit;}
 
+    /** Combat timer in server ticks. Triggered attacks and automatic casts share the last cast. */
+    public int cooldown(int rank){
+        return switch(this){
+            case LANCE -> 20*amount(Math.max(1,rank));
+            case RAIN,SLASH -> 60;
+            case HUNT -> 100;
+            default -> 80;
+        };
+    }
+    public int minimum(int rank){
+        return switch(this){
+            case STAR,WINGS -> 40;
+            case RAIN -> 20;
+            case NEEDLE -> 30;
+            case HUNT -> 10;
+            default -> cooldown(rank);
+        };
+    }
+    public boolean timed(){return this==LANCE||this==SLASH||this==DAWN;}
+    public String interval(int rank){return cooldown(rank)/20+" 秒";}
     private static final int TAG=0x10000000, AGAIN=1<<17;
     public static boolean draft(int offer){return (offer&0xfffc0000)==TAG;}
     public static boolean refreshed(int offer){return draft(offer)&&(offer&AGAIN)!=0;}

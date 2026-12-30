@@ -56,8 +56,8 @@ public class SigilTest {
         f.encode(buf);check(f.equals(VaultNet.Frame.read(buf))&&buf.values.isEmpty(),"packet");
         var field=VaultNet.class.getDeclaredField("latest");field.setAccessible(true);field.set(null,f);
         var mc=Minecraft.m_91087_();mc.f_91073_=new AimTest.Ground();mc.f_91074_=new ClientTest.Hero();
-        var hud=new AimTest.Hud();PickerTest.press(73);PickerTest.press(52);hud.draw();
-        check(hud.has("已刻印")&&hud.has("2 / 8")&&hud.has("上限减 1 心"),"fourth tab");
+        var hud=new AimTest.Hud();PickerTest.press(73);PickerTest.press(51);hud.draw();
+        check(hud.has("已刻印")&&hud.has("2 / 8")&&hud.has("上限减 1 心"),"third tab");
         PickerTest.press(73);
         int draft=Sigil.draw(16,k.sigils,true,new Random(301));
         field.set(null,TierTest.frame(16,Journey.Phase.OPEN,-1,draft));hud.draw();
@@ -67,6 +67,6 @@ public class SigilTest {
     }
     public static void main(String[] args)throws Exception{
         RuntimeTest.main(args);new EmberCrypt();effects();ledger();
-        System.out.println("Pass (test doubles): eight sigil mechanics, mixed skill and rune charges, late-room ledger, paired spell packet, fourth tab and altar UI.");
+        System.out.println("Pass (test doubles): eight sigil mechanics, mixed skill and rune charges, late-room ledger, paired spell packet, third tab and altar UI.");
     }
 }

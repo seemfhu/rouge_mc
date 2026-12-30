@@ -1,6 +1,7 @@
 package io.embercrypt;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 import net.minecraft.core.particles.ParticleTypes;
@@ -51,13 +52,19 @@ final class FormationEffects {
         }
     }
     private static final int ROOT_LIMIT=32,COPY_LIMIT=48,BUDGET=4;
+    // Existing timed attacks stay first. The five conditional passives gain a timer in auto battle.
+    private static final Formation[] TIMED={LANCE,SLASH,DAWN};
+    private static final Formation[] CONDITIONAL={STAR,RAIN,NEEDLE,HUNT,WINGS};
     private final ArrayList<Order> roots=new ArrayList<>(),copies=new ArrayList<>();
+    private final long[] nextAuto=new long[Formation.values().length],nextTrigger=new long[nextAuto.length];
     private int room=-1,origin,hits,loadout=-1,nextIndex;
-    private long nextLance,nextDawn,nextSlash,nextStar,nextWings,nextHunt,nextFusion,scan;
+    private long nextFusion,scan;
     private List<Fusion> spells=List.of();
     private void clear(){
         roots.clear();copies.clear();hits=0;room=-1;
-        nextLance=nextDawn=nextSlash=nextStar=nextWings=nextHunt=scan=Long.MIN_VALUE;
+        Arrays.fill(nextAuto,0);
+        Arrays.fill(nextTrigger,0);
+        scan=Long.MIN_VALUE;
     }
     private boolean active(ServerPlayer p,Journey run,Kit k){
         if(k.formations==0||k.offer!=0||run.phase()!=Journey.Phase.COMBAT||!Raid.valid(p)){
@@ -67,8 +74,12 @@ final class FormationEffects {
         if(room!=run.id()||origin!=run.origin){
             if(origin!=run.origin){nextIndex=0;loadout=-1;}
             clear();room=run.id();origin=run.origin;
-            nextFusion=p.m_284548_().m_46467_()+12;
+            long now=p.m_284548_().m_46467_();
+            nextFusion=now+12;
+            for(int i=0;i<CONDITIONAL.length;i++)nextAuto[CONDITIONAL[i].ordinal()]=now+20+6*i;
         }
+        // The combat rules block hits from the bridge. Wait without refreshing any timers.
+        if(!Encounter.inCourt(run,p)){roots.clear();copies.clear();return false;}
         if(loadout!=k.formations){
             loadout=k.formations;
             var previous=spells;
@@ -79,12 +90,41 @@ final class FormationEffects {
         return true;
     }
     int pending(){return roots.size()+copies.size();}
+    int remaining(Formation star,Kit k,long now){
+        if(room<0||star.rank(k.formations)==0)return 0;
+        return (int)max(0,(k.hunt?nextAuto:nextTrigger)[star.ordinal()]-now);
+    }
+    int fusionRemaining(long now){
+        return room<0||spells.isEmpty()?0:(int)max(0,nextFusion-now);
+    }
     private void queue(Missile type,long at,int target,int lane,Point source,Pattern path,int spokes){
         if(roots.size()<ROOT_LIMIT)roots.add(new Order(type,at,target,lane,source,path,spokes,Kind.ROOT,0));
     }
-    private void volley(Formation f,Missile type,Kit k,long start,int interval,int target,Point from){
+    // A qualifying event can beat the automatic timer, but both paths restart the same cooldown.
+    // Store both deadlines even in manual mode so switching B cannot grant an extra attack.
+    private void volley(Formation f,Kit k,long now,boolean automatic,int target,Point from){
         int rank=f.rank(k.formations);
-        if(rank==0)return;
+        int id=f.ordinal();
+        if(rank==0||roots.size()>=ROOT_LIMIT||now<(automatic?nextAuto[id]:nextTrigger[id]))return;
+        nextAuto[id]=now+f.cooldown(rank);
+        nextTrigger[id]=now+f.minimum(rank);
+        Missile type=switch(f){
+            case STAR -> Missile.COMET;
+            case RAIN -> Missile.ARROW;
+            case LANCE -> Missile.LANCE_BOLT;
+            case SLASH -> Missile.BLADE;
+            case NEEDLE -> Missile.THORN;
+            case HUNT -> Missile.SEEKER;
+            case WINGS -> Missile.ICE;
+            case DAWN -> Missile.LIGHT;
+        };
+        long start=automatic?now:now+(f==HUNT?2:1);
+        int interval=switch(f){
+            case STAR -> 4;
+            case SLASH,DAWN -> 3;
+            case WINGS -> 1;
+            default -> 2;
+        };
         int n=f==LANCE?1:f.amount(rank);
         for(int i=0;i<n;i++)queue(type,start+i*interval,target,i,from,Pattern.NORMAL,1);
         // Pairs fire once per volley. Bonus missiles cannot trigger another pair.
@@ -145,36 +185,26 @@ final class FormationEffects {
                     target.m_20189_()+2*((1-u)*sin(a)+u*sin(b)),2,.035,.04,.035,.01);
             }
         }
-        EmberCrypt.tip(p,"§d✦  "+spell.title);
     }
     void release(ServerPlayer p,Journey run,Kit k,int target){
         if(WINGS.rank(k.formations)==0||!active(p,run,k))return;
-        long now=p.m_284548_().m_46467_();
-        if(now<nextWings)return;
-        nextWings=now+40;
-        volley(WINGS,Missile.ICE,k,now+1,1,target,null);
+        volley(WINGS,k,p.m_284548_().m_46467_(),false,target,null);
     }
     void impact(ServerPlayer p,Journey run,Kit k,Mob mob){
         if(STAR.rank(k.formations)==0||!active(p,run,k))return;
-        long now=p.m_284548_().m_46467_();
-        if(now<nextStar)return;
-        nextStar=now+40;
-        volley(STAR,Missile.COMET,k,now+1,4,mob.m_19879_(),null);
+        volley(STAR,k,p.m_284548_().m_46467_(),false,mob.m_19879_(),null);
     }
     void strike(ServerPlayer p,Journey run,Kit k,Mob mob){
         if((NEEDLE.rank(k.formations)==0&&RAIN.rank(k.formations)==0)||!active(p,run,k))return;
         long now=p.m_284548_().m_46467_();
         int id=mob.m_19879_();
         hits=hits%6+1;
-        if(hits%2==0)volley(RAIN,Missile.ARROW,k,now+1,2,id,null);
-        if(hits%3==0)volley(NEEDLE,Missile.THORN,k,now+1,2,id,null);
+        if(hits%2==0)volley(RAIN,k,now,false,id,null);
+        if(hits%3==0)volley(NEEDLE,k,now,false,id,null);
     }
     void kill(ServerPlayer p,Journey run,Kit k,Mob mob){
         if(HUNT.rank(k.formations)==0||!active(p,run,k))return;
-        long now=p.m_284548_().m_46467_();
-        if(now<nextHunt)return;
-        nextHunt=now+10;
-        volley(HUNT,Missile.SEEKER,k,now+2,2,mob.m_19879_(),Point.center(mob));
+        volley(HUNT,k,p.m_284548_().m_46467_(),false,mob.m_19879_(),Point.center(mob));
     }
     private static Mob target(Order o,List<Mob> pool){
         if(o.kind==Kind.ROOT&&(o.source!=null||o.target<0)){
@@ -246,6 +276,22 @@ final class FormationEffects {
         for(Order job:jobs)if(job.tick<=now)return true;
         return false;
     }
+    private boolean ready(Formation[] group,Kit k,long now){
+        for(Formation f:group)if(f.rank(k.formations)>0&&now>=nextAuto[f.ordinal()])return true;
+        return false;
+    }
+    private void automatic(Formation[] group,Kit k,long now,List<Mob> pool){
+        for(Formation f:group){
+            if(f.rank(k.formations)==0||now<nextAuto[f.ordinal()])continue;
+            int target=switch(f){
+                case LANCE -> pool.get(pool.size()-1).m_19879_();
+                case DAWN -> pool.stream().min(Comparator.comparingDouble(Mob::m_21223_)).orElseThrow().m_19879_();
+                case SLASH,HUNT -> -1; // Spread across visible guards, firing from the player.
+                default -> pool.get(0).m_19879_();
+            };
+            volley(f,k,now,true,target,null);
+        }
+    }
     private static void drain(List<Order> jobs,List<Order> ready,long now){
         jobs.removeIf(o->{
             if(o.tick>now)return false;
@@ -258,11 +304,8 @@ final class FormationEffects {
         if(!active(p,run,k))return;
         if(p.f_36096_!=p.f_36095_){roots.clear();copies.clear();return;}
         long now=p.m_284548_().m_46467_();
-        int lance=LANCE.rank(k.formations);
-        boolean spear=lance>0&&now>=nextLance,light=DAWN.rank(k.formations)>0&&now>=nextDawn;
-        boolean blade=SLASH.rank(k.formations)>0&&now>=nextSlash;
         boolean fusion=!spells.isEmpty()&&now>=nextFusion;
-        boolean seek=(spear||light||blade||fusion)&&now>=scan;
+        boolean seek=now>=scan&&(fusion||ready(TIMED,k,now)||k.hunt&&ready(CONDITIONAL,k,now));
         if(!seek&&!due(roots,now)&&!due(copies,now))return;
         var pool=Raid.guards(p,room,Skill.RANGE);
         if(pool.isEmpty()){
@@ -273,18 +316,9 @@ final class FormationEffects {
             nextIndex=(nextIndex+1)%spells.size();nextFusion=now+100;
             castFusion(p,spell,now,pool.get(0));
         }
-        if(seek&&spear){
-            nextLance=now+20L*LANCE.amount(lance);
-            volley(LANCE,Missile.LANCE_BOLT,k,now,0,pool.get(pool.size()-1).m_19879_(),null);
-        }
-        if(seek&&blade){
-            nextSlash=now+60;
-            volley(SLASH,Missile.BLADE,k,now,3,-1,null);
-        }
-        if(seek&&light){
-            nextDawn=now+80;
-            int id=pool.stream().min(Comparator.comparingDouble(Mob::m_21223_)).orElseThrow().m_19879_();
-            volley(DAWN,Missile.LIGHT,k,now,3,id,null);
+        if(seek){
+            automatic(TIMED,k,now,pool);
+            if(k.hunt)automatic(CONDITIONAL,k,now,pool);
         }
         // A kill can enqueue another volley. Drain first and keep root attacks ahead of copies.
         var ready=new ArrayList<Order>(BUDGET);
