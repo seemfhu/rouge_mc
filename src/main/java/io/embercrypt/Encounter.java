@@ -23,7 +23,7 @@ final class Encounter {
     private static final class Actor {
         final Bestiary kind;
         final FoeMotion walk=new FoeMotion();
-        int phase=1,index,rest,wait,delay,remaining;
+        int phase=1,index,rest,wait,delay,remaining,strafe;
         List<Cast> zones=List.of();
         Actor(Bestiary kind,int delay){this.kind=kind;this.delay=delay;}
     }
@@ -127,7 +127,10 @@ final class Encounter {
         Bestiary kind=a.kind;
         boolean locked=!a.zones.isEmpty();
         double speed=locked||a.rest>0?0:kind.speed*(1+.09*(a.phase-1));
-        a.walk.tick(level,r,m,p,speed,kind.stop,kind.wide());
+        // Skirmishers take a short lateral step only after the full punish window.
+        boolean reposition=a.strafe>0&&!locked&&a.rest==0;
+        int direction=reposition?((a.index&1)==0?1:-1):0;
+        a.walk.tick(level,r,m,p,speed,kind.stop,kind.wide(),direction);
         if(locked){
             if(--a.remaining>0){
                 if(a.remaining%7==0||a.remaining==3)outline(level,a.zones,height(room)+1,false);
@@ -135,6 +138,7 @@ final class Encounter {
             }
             strike(level,r,port,m,a,players);
             a.rest=a.zones.get(0).move().rest-2*(a.phase-1);
+            if(kind.skirmish())a.strafe=9;
             a.zones=List.of();
             return;
         }
@@ -148,23 +152,31 @@ final class Encounter {
         float yaw=(float)toDegrees(atan2(-dx,dz));
         m.m_146922_(yaw);m.m_5616_(yaw);
         if(a.rest>0){a.rest--;return;}
+        if(reposition){a.strafe--;return;}
         if(a.delay>0){a.delay--;return;}
         if(!visible||!m.m_142582_(p)||spacing>0)return;
         Move move=kind.pattern(a.phase,a.index);
         boolean selfArea=move==Move.QUAKE||move==Move.HAMMER||move==Move.WARD;
         boolean far=d>move.reach-.2;
-        if(far&&(move.shape==Shape.CONE||move.shape==Shape.LANE||selfArea||move.shape==Shape.RING)){
+        boolean placedOnTarget=switch(move){
+            case CINDERS,RIPPLE,BRINE,LOOM,PRISM -> true;
+            default -> false;
+        };
+        if(!placedOnTarget&&far&&(move.shape==Shape.CONE||move.shape==Shape.LANE||selfArea||move.shape==Shape.RING)){
             // Walk in first. Keep a ranged answer for tight corners a large body cannot enter.
             if(++a.wait<14)return;
             move=kind.pursuit();
             if(move.shape==Shape.LANE&&d>move.reach-.2)move=Move.BOLT;
         }
-        int active=0;
+        int active=0,footprints=0;
         for(var b:actors.values())if(!b.zones.isEmpty()){
             if(kind.leader()||b.kind.leader()||++active>=2)return;
+            footprints+=b.zones.size();
         }
-        a.wait=0;
-        a.zones=Patterns.lock(m.m_19879_(),move,m.m_20185_(),m.m_20189_(),p.m_20185_(),p.m_20189_(),a.phase,a.index++);
+        var planned=Patterns.lock(m.m_19879_(),move,m.m_20185_(),m.m_20189_(),p.m_20185_(),p.m_20189_(),a.phase,a.index);
+        if(footprints+planned.size()>3)return;
+        a.wait=0;a.index++;
+        a.zones=planned;
         a.remaining=a.zones.get(0).total();
         spacing=15;
         port.cue(m,"block.note_block.bell",a.phase==1?.8:1.12);

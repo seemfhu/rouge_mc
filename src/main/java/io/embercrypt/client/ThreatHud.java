@@ -168,7 +168,9 @@ final class ThreatHud {
             String phase=switch(b.phase()){case 3->"第三阶段";case 2->"第二阶段";default->"第一阶段";};
             frame(g,x,5,wide,compact?34:18,DARK,0xff875642);
             if(compact){
-                middle(g,x+wide/2,9,b.name(),WHITE);
+                String name=b.name();
+                if(textWidth(name)>wide-2)name=name.substring(name.length()-3);
+                middle(g,x+wide/2,9,name,WHITE);
                 middle(g,x+wide/2,26,phase,GOLD);
             }else{
                 label(g,x+6,8,b.name(),WHITE);

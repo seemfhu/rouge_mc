@@ -19,11 +19,14 @@ forge('event.level.ExplosionEvent','public Level getLevel(){return null;} public
 forge('event.entity.EntityEvent','public Entity getEntity(){return null;}','class',' extends Event')
 forge('event.entity.EntityMobGriefingEvent','','class',' extends EntityEvent')
 forge('event.entity.living.LivingEvent','public LivingEntity getEntity(){return null;}','class',' extends EntityEvent')
+forge('event.entity.living.LivingHealEvent','','class',' extends LivingEvent')
 forge('event.entity.living.LivingDestroyBlockEvent','','class',' extends LivingEvent')
 forge('event.entity.living.LivingDeathEvent','public DamageSource getSource(){return null;}','class',' extends LivingEvent')
 forge('event.entity.player.PlayerEvent','public Player getEntity(){return null;}public static class PlayerChangedDimensionEvent extends PlayerEvent{}','class',' extends LivingEvent')
 forge('event.entity.player.PlayerInteractEvent','''public Level getLevel(){return null;} public ItemStack getItemStack(){return null;}
  public static class LeftClickBlock extends PlayerInteractEvent{} public static class RightClickBlock extends PlayerInteractEvent{}
+ public static class EntityInteract extends PlayerInteractEvent{public Entity getTarget(){return null;}}
+ public static class EntityInteractSpecific extends PlayerInteractEvent{public Entity getTarget(){return null;}}
  public static class RightClickItem extends PlayerInteractEvent{}''','class',' extends PlayerEvent')
 mc('client.MouseHandler','public boolean m_91600_(){return true;}')
 mc('client.gui.Font')
@@ -241,3 +244,5 @@ forge('client.event.ViewportEvent','''public static class ComputeFogColor extend
 
 extend('GuiGraphics','public void m_286007_(Runnable draw){draw.run();}')
 extend('ParticleTypes','public static SimpleParticleType f_123744_;')
+mc('client.gui.screens.PauseScreen','','class',' extends Screen')
+forge('client.event.ScreenEvent','public static class Opening extends ScreenEvent{public Screen getNewScreen(){return null;}}','class',' extends Event')

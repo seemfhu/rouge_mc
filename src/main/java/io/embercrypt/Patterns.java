@@ -37,6 +37,69 @@ final class Patterns {
                     out.add(new Cast(id,move,x-dz*offset,z+dx*offset,dx,dz,ticks,ticks));
                 }
             }
+            case WEB -> {
+                // Three thorn patches overlap at the original target. Slip between two petals.
+                for(int i=0;i<3;i++){
+                    double a=angle+2*PI*i/3;
+                    out.add(new Cast(id,move,tx+1.35*cos(a),tz+1.35*sin(a),dx,dz,ticks,ticks));
+                }
+            }
+            case FANGS,ROAR -> {
+                int spokes=move==FANGS?2:3;
+                for(int i=0;i<spokes;i++){
+                    double a=angle+2*PI*i/spokes;
+                    out.add(new Cast(id,move,x,z,cos(a),sin(a),ticks,ticks));
+                }
+            }
+            case CLAW,BRINE -> {
+                // The bear rakes forward. The priest instead cuts across the approach.
+                boolean sea=move==BRINE;
+                double ax=sea?-dz:dx,az=sea?dx:dz;
+                double ox=sea?tx-ax*move.reach/2:x,oz=sea?tz-az*move.reach/2:z;
+                for(int i=-1;i<=1;i++){
+                    double offset=i*(sea?3.45:2.8);
+                    out.add(new Cast(id,move,ox-az*offset,oz+ax*offset,ax,az,ticks,ticks));
+                }
+            }
+            case AVALANCHE -> {
+                for(int i=-1;i<=1;i++)
+                    out.add(new Cast(id,move,tx+dx*3.5*i,tz+dz*3.5*i,dx,dz,ticks,ticks));
+            }
+            case CINDERS -> {
+                // One circle seals the furnace, one runs through the target on the far side.
+                out.add(new Cast(id,move,x,z,dx,dz,ticks,ticks));
+                out.add(new Cast(id,move,tx+dx*4.25,tz+dz*4.25,dx,dz,ticks,ticks));
+            }
+            case BELLOWS -> {
+                double a=angle+((index&1)==0?.47:-.47);
+                out.add(new Cast(id,move,x,z,cos(a),sin(a),ticks,ticks));
+            }
+            case PRISM,LOOM -> {
+                int count=move==PRISM?2:3;
+                for(int i=0;i<count;i++){
+                    double a=angle+(move==PRISM?(i==0?-.56:.56):PI*i/3);
+                    double ax=cos(a),az=sin(a);
+                    out.add(new Cast(id,move,tx-ax*move.reach/2,tz-az*move.reach/2,ax,az,ticks,ticks));
+                }
+            }
+            case MIRRORS,FAULT -> {
+                out.add(new Cast(id,move,x,z,dx,dz,ticks,ticks));
+                out.add(new Cast(id,move,tx,tz,dx,dz,ticks,ticks));
+            }
+            case RIPPLE -> {
+                for(int i:new int[]{-1,1})
+                    out.add(new Cast(id,move,tx-dz*3.25*i,tz+dx*3.25*i,dx,dz,ticks,ticks));
+            }
+            case TUSKS -> {
+                // One tusk follows the locked line. The other splits away, leaving a wedge.
+                double a=angle+((index&1)==0?.43:-.43);
+                out.add(new Cast(id,move,x,z,dx,dz,ticks,ticks));
+                out.add(new Cast(id,move,x,z,cos(a),sin(a),ticks,ticks));
+            }
+            case VOID_EYE -> {
+                out.add(new Cast(id,move,tx,tz,dx,dz,ticks,ticks));
+                out.add(new Cast(id,move,tx,tz,cos(angle+PI/4),sin(angle+PI/4),ticks,ticks));
+            }
             default -> out.add(new Cast(id,move,x,z,dx,dz,ticks,ticks));
         }
         return List.copyOf(out);

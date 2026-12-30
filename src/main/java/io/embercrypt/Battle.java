@@ -12,10 +12,7 @@ public record Battle(int room,int origin,int side,int leader,int hp,int maxHp,in
         casts=List.copyOf(casts);
         if(casts.size()>3)throw new IllegalArgumentException("Too many danger zones");
     }
-    private static final String[] NAMES={"樱庭守将","霜晶猎手","铸庭监工","月白神射","熔心石王","潮汐领主","沙海执刑者","星蚀之王",
-        "断锋剑客","寒星哨卫","灰烬行刑官","掠影祭司"};
-    public String name(){return leader>=0&&leader<NAMES.length?NAMES[leader]:"";}
-    static String name(int i){return NAMES[i];}
+    public String name(){return Bestiary.leaderName(leader);}
 
     public enum Shape { DISC, RING, LANE, CONE, CROSS }
     public enum Move {
@@ -36,7 +33,7 @@ public record Battle(int room,int origin,int side,int leader,int hp,int maxHp,in
         MOON("月刃狙击","横向离开",LANE,21,1.5,21,18,7),
         ECLIPSE("月蚀双轨","移出双轨",LANE,21,1.08,26,23,8),
         STAR("落星十字","躲进夹角",CROSS,12,1.23,26,22,8),
-        QUAKE("碎岩践踏","远离石王",DISC,4.6,0,28,27,9.5),
+        QUAKE("碎岩践踏","远离敌人",DISC,4.6,0,28,27,9.5),
         RIFT("地脉崩裂","贴近或退远",RING,11,3.2,31,23,9),
         BREAK("裂石冲锤","横向离开",LANE,18,1.85,25,23,8.5),
         TIDE("潮汐回卷","贴近或退远",RING,10.4,2.5,30,22,8),
@@ -48,7 +45,25 @@ public record Battle(int room,int origin,int side,int leader,int hp,int maxHp,in
         NOVA("星核坠落","离开圆心",DISC,3.35,0,25,21,9.5),
         NIGHT("星蚀光轮","贴近或退远",RING,12.2,2.9,34,24,10),
         AXIS("终庭天轴","躲进夹角",CROSS,14,1.59,24,22,9.5),
-        SKY("天幕三连","远离落点",DISC,2.5,0,26,27,10);
+        SKY("天幕三连","远离落点",DISC,2.5,0,26,27,10),
+
+        // The first 30 indices also occur in 0.12 combat snapshots.
+        WEB("棘网围猎","穿出三角",DISC,1.95,0,30,25,6.5),
+        FANGS("剪牙","移至两侧",CONE,5.2,.74,25,21,7),
+        CLAW("凛霜冰爪","钻进爪缝",LANE,7,.76,25,22,7.5),
+        AVALANCHE("雪崩","向侧面跑",DISC,2.3,0,27,24,7.5),
+        CINDERS("余火双环","离开火环",RING,5.4,3.25,29,22,8),
+        BELLOWS("鼓风烈焰","绕到背后",CONE,6.8,1.02,27,25,8.5),
+        PRISM("镜棱交错","横穿交点",LANE,18,1,24,21,8),
+        MIRRORS("对镜","躲进夹角",CROSS,6,1.04,29,25,9),
+        AXE("回旋斧","绕后或退远",CONE,4.9,2.15,31,27,9.5),
+        FAULT("黑曜断层","离开双圆",DISC,2.55,0,26,22,8.5),
+        RIPPLE("漩涡双环","移入环心",RING,5,2.5,28,24,8.5),
+        BRINE("毒潮","穿入潮隙",LANE,16,.84,25,20,8),
+        TUSKS("裂沙牙突","移出双轨",LANE,14,1.05,25,20,9),
+        ROAR("沙海狮吼","钻入扇隙",CONE,6,.59,27,22,9),
+        LOOM("天织","移入夹角",LANE,18,.8,29,22,9.5),
+        VOID_EYE("虚空之眼","离开星心",CROSS,6,.95,31,26,10);
 
         public final String title,hint;
         public final Shape shape;

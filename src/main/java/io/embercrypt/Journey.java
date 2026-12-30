@@ -14,6 +14,7 @@ public final class Journey {
         void message(String text);
         void chime(int id);
         default void select(int room,int side){}
+        default void visit(int room,boolean arrive){}
     }
     final Encounter encounter=new Encounter();
     private int room,age,side;
@@ -48,10 +49,10 @@ public final class Journey {
                     if(role().fight()){
                         world.spawn(room);
                         world.message(room==0?"§6避开红区  §f警示线变白时即将命中  ·  走到区外或躲到柱后":
-                            title(room)+"  §f"+role().title+"守卫已现身");
+                            title(room)+"  §f"+(room%3==0?"前厅守卫":Bestiary.party(room,origin,side).get(0).title())+"已现身");
                         switchTo(Phase.COMBAT,world);
                     }else{
-                        world.chime(room);switchTo(Phase.OPEN,world);
+                        world.visit(room,true);world.chime(room);switchTo(Phase.OPEN,world);
                     }
                 }
             }
@@ -59,7 +60,7 @@ public final class Journey {
                 if(age>=10&&age%5==0&&inside&&!world.alive(room)){
                     world.chime(room);
                     if(room==COUNT-1){
-                        world.message("§6星蚀之王已败！  §f/ember again 再来一局，/ember leave 返回");
+                        world.message("§6终庭首领已败！  §f/ember again 再来一局，/ember leave 返回");
                         switchTo(Phase.COMPLETE,world);
                     }else{
                         world.message(room%3==0?"§6前厅已清空  §f选择第二间，踏入门厅后锁定路线":
@@ -71,6 +72,7 @@ public final class Journey {
             // RISE is reserved for pre-0.7 saves. No new session writes it.
             case OPEN, RISE -> {
                 if((atDoor||phase==Phase.RISE)&&room<COUNT-1){
+                    if(!role().fight())world.visit(room,false);
                     if(room%3==2)world.floor(room+1);
                     else world.seal(room,true);
                     world.chime(room);

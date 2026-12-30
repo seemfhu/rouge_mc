@@ -25,6 +25,20 @@ public final class Protection {
     @SubscribeEvent public static void use(PlayerInteractEvent.RightClickBlock e){
         if(locked(e.getLevel()))e.setCanceled(true);
     }
+    // Keep taming, feeding, saddling and bartering out of scripted encounters.
+    private static void checkTarget(PlayerInteractEvent e,net.minecraft.world.entity.Entity target){
+        if(locked(e.getLevel())&&target.m_19880_().stream().anyMatch(s->s.startsWith("ec_visitor_")||s.startsWith("ec_guard_")))
+            e.setCanceled(true);
+    }
+    @SubscribeEvent public static void interact(PlayerInteractEvent.EntityInteract e){checkTarget(e,e.getTarget());}
+    @SubscribeEvent public static void specific(PlayerInteractEvent.EntityInteractSpecific e){checkTarget(e,e.getTarget());}
+    // A witch can drink healing potions independently of its scripted turn.
+    @SubscribeEvent public static void heal(net.minecraftforge.event.entity.living.LivingHealEvent e){
+        var mob=e.getEntity();
+        if(!(mob instanceof net.minecraft.world.entity.Mob)||!locked(mob.m_9236_()))return;
+        var kind=Bestiary.identify(mob.m_19880_());
+        if(kind==Bestiary.DEEP||kind==Bestiary.BREWER)e.setCanceled(true);
+    }
     @SubscribeEvent public static void bucket(PlayerInteractEvent.RightClickItem e){
         if(!locked(e.getLevel()))return;
         Item item=e.getItemStack().m_41720_();

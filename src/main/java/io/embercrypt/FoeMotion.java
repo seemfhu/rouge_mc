@@ -28,6 +28,11 @@ final class FoeMotion {
 
     void tick(ServerLevel level, Journey run, Mob mob, ServerPlayer target,
               double speed, double stop, boolean wide) {
+        tick(level,run,mob,target,speed,stop,wide,0);
+    }
+
+    void tick(ServerLevel level, Journey run, Mob mob, ServerPlayer target,
+              double speed, double stop, boolean wide, int strafe) {
         if (!mob.m_6084_() || run.pending() || run.phase()!=Journey.Phase.COMBAT) return;
         mob.m_20334_(0,0,0);
         Court court = new Court(level,run,wide);
@@ -50,6 +55,23 @@ final class FoeMotion {
             return;
         }
         Point player = new Point(target.m_20185_(),target.m_20189_());
+        if (strafe!=0 && court.inside(player) && at.distance(player)<=stop && mob.m_142582_(target)) {
+            reset();
+            double d=at.distance(player);
+            if(d<.001)return;
+            double dx=(at.x()-player.x())/d,dz=(at.z()-player.z())/d;
+            // Step away diagonally. Try the other shoulder once before conceding a corner.
+            for(int sign:new int[]{strafe,-strafe}){
+                Point to=new Point(at.x()+speed*(.6*dx-.8*sign*dz),at.z()+speed*(.6*dz+.8*sign*dx));
+                Surface end=court.support(to,to);
+                if(base.joins(end)&&court.clear(at,to)){
+                    mob.m_6034_(to.x(),court.y+end.rise(),to.z());
+                    lastSafe=to;
+                    break;
+                }
+            }
+            return;
+        }
         if (at.distance(player)<=stop && mob.m_142582_(target)) {
             reset();
             return;
@@ -72,7 +94,7 @@ final class FoeMotion {
         if (d>2 || !base.joins(end) || !court.clear(at,to)) {
             // A displaced start may no longer line up with the next tile centre.
             reset();
-            Point middle=at.tile().center();
+            Point middle=wide?new Point(rint(at.x()*2)/2,rint(at.z()*2)/2):at.tile().center();
             if (!middle.equals(at) && court.clear(at,middle)) {
                 path.add(middle);
                 goal=player.tile();

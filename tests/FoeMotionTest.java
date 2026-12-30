@@ -71,7 +71,9 @@ public final class FoeMotionTest {
         }
         double distance(Hero h){return hypot(x-h.x,z-h.z);}
     }
-    private static int simulations,stairs;
+    private static int simulations,stairs,balconies;
+    // The end of a one-wide balcony may only be in range of a heavy hunter's
+    // backup attack. This still requires clear sight and a nearby firing lane.
     private static void chase(World level,Journey run,Guard m,Hero p,boolean wide,double stop){
         double stride=.182,r=wide?.99:.37;
         FoeMotion ai=new FoeMotion();
@@ -94,6 +96,10 @@ public final class FoeMotionTest {
                 return;
             }
         }
+        if(wide && stop==4.5 && run.role()==Branch.HUNT && m.distance(p)<=6.5 && m.m_142582_(p)){
+            simulations++;balconies++;
+            return;
+        }
         throw new AssertionError("blocked in room "+run.id()+" wide="+wide+" at "+m.x+","+m.z+" to "+p.x+","+p.z);
     }
     private static void chamber(Journey run){
@@ -102,14 +108,15 @@ public final class FoeMotionTest {
         Hero p=new Hero(w,y);
         int[][] pads=run.id()%3==0 ? new int[][]{{-3,-3},{3,-3},{0,-6}} : new int[][]{{0,-2}};
         for (var pad:pads) for(boolean wide:new boolean[]{false,true}){
-            if (wide && run.id()%3!=2) continue;
+            boolean boss=run.role()==Branch.BOSS,hunt=run.role()==Branch.HUNT;
+            int tier=run.id()/3;
+            if (wide && !(boss || hunt && Bestiary.wideHunt(tier))) continue;
             double a=x+pad[0], b=z+pad[1];
             double spawn=FoeMotion.spawnY(w,run.id(),(int)floor(a),(int)floor(b),wide);
             check(w.supports(a,spawn,b,wide?.99:.37),"clear spawn");
-            // Full boss floor including all outer balconies for every real profile.
-            // Also stress-test the inner court with a ravager on the other six tiers.
-            boolean boss=run.id()%3==2;
-            int step=boss?1:4, edge=wide&&!Bestiary.values()[run.id()/3].wide()?8:12;
+            // Full boss and hunt floors, including outer balconies and terraces.
+            boolean broadBoss=Bestiary.boss(tier,run.origin,false).wide()||Bestiary.boss(tier,run.origin,true).wide();
+            int step=boss||hunt?1:4, edge=wide&&boss&&!broadBoss?8:12;
             for (int i=-edge;i<=edge;i+=step) for (int j=-edge;j<=edge;j+=step) {
                 p.x=x+i;p.z=z+j;p.y=w.support(p.x,p.z,.3);
                 if(!w.supports(p.x,p.y,p.z,.3))continue;
@@ -139,11 +146,47 @@ public final class FoeMotionTest {
         }
         check(m.distance(p)<=1,"reroute around new obstacle");
     }
+    static void hunterClearance(){
+        Journey run=new Journey(10,Journey.Phase.COMBAT,-1024,1);
+        check(run.role()==Branch.HUNT,"hunt fixture");
+        World w=new World(run);
+        double x=run.x()+.5,y=height(run.id())+1,z=run.origin+center(run.id())+.5;
+        Hero p=new Hero(w,y);
+        p.x=x-9;p.z=z+2;p.y=w.support(p.x,p.z,.3);
+        chase(w,run,new Guard(w,x,w.support(x,z-2,.99),z-2),p,true,4.5);
+
+        // Force a real 2-block opening with no route around either side.
+        int row=(int)floor(z);
+        for(int i=-9;i<=9;i++) if(i!=0 && i!=1)
+            w.blocks.put(new BlockPos(run.x()+i,(int)y+2,row),SOLID);
+        p.x=x;p.z=z+5;p.y=w.support(p.x,p.z,.3);
+        chase(w,run,new Guard(w,x,w.support(x,z-3,.99),z-3),p,true,1.7);
+
+        // Strafe uses the same swept footprint and must stop on wind-up.
+        Guard m=new Guard(w,x,w.support(x,z-3,.99),z-3);
+        p.z=z-1;p.y=w.support(p.x,p.z,.3);
+        FoeMotion ai=new FoeMotion();
+        ai.tick(w,run,m,p,.15,4,true,1);
+        check(m.x>x && m.z<z-3 && w.supports(m.x,m.y,m.z,.975),"clear strafe");
+        double mx=m.x,mz=m.z;
+        ai.tick(w,run,m,p,0,4,true,1);
+        check(m.x==mx && m.z==mz,"brake during strafe");
+    }
     public static void main(String[] args){
+        hunterClearance();
         movingTarget();
         for(int id=0;id<COUNT;id++){
             if(id%3==1) chamber(new Journey(id,Journey.Phase.COMBAT,-1024,-1));
             chamber(new Journey(id,Journey.Phase.COMBAT,-1024,1));
+            // Exercise both possible hunts on all eight tiers, including migrated origins.
+            if(id%3==1)for(int side:new int[]{-1,1}){
+                boolean found=false;
+                for(int k=0;k<40;k++)if(Branch.at(id,side,-512*k)==Branch.HUNT){
+                    if(k!=2)chamber(new Journey(id,Journey.Phase.COMBAT,-512*k,side));
+                    found=true;break;
+                }
+                check(found,"hunt seed for "+id+" / "+side);
+            }
         }
         Journey run=new Journey(0,Journey.Phase.COMBAT);
         World w=new World(run);
@@ -168,6 +211,6 @@ public final class FoeMotionTest {
         ai.tick(w,run,m,null,0,1,false);
         check(w.supports(m.x,m.y,m.z,.35),"unsafe last waypoint rejected");
         check(stairs>100,"exercise the terraces");
-        System.out.println("Pass (test doubles): "+simulations+" guard chases across 32 arenas, "+stairs+" half-block steps, broad footprints, cover, braking, boundary and void recovery.");
+        System.out.println("Pass (test doubles): "+simulations+" guard chases across 32 arenas, "+stairs+" half-block steps, "+balconies+" ranged balcony approaches, broad footprints, cover, braking, boundary and void recovery.");
     }
 }

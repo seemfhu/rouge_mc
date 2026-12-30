@@ -117,6 +117,22 @@ final class VaultWorld implements Journey.Port {
             block(x,Y+4,z,open?hue(gate):"amethyst_block");
         }
     }
+    public void visit(int id,boolean arrive){
+        Branch role=Branch.at(id,side,origin);
+        if(role.fight())return;
+        int x=Visitor.x(side),y=height(id)+1,z=Visitor.z(id,origin);
+        var area=new net.minecraft.world.phys.AABB(x-16,y-4,z-16,x+17,y+5,z+17);
+        boolean found=false;
+        for(var m:level.m_45976_(net.minecraft.world.entity.Mob.class,area)){
+            var tags=m.m_19880_();
+            if(!tags.contains("ec_visitor_"+id)||!tags.contains("ec_run_"+origin))continue;
+            if(!arrive||found)m.m_146870_();
+            found=true;
+        }
+        if(!arrive||found)return;
+        var support=Ground.read(level,x,y-1,z);
+        if(support.walkable())run(Visitor.at(role).summon(id,origin,side,support.rise()));
+    }
     public void spawn(int id){
         int slot=0;
         for(var kind:Bestiary.party(id,origin,side))run(kind.summon(id,origin,side,slot++,level));

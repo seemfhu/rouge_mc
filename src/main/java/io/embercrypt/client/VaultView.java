@@ -37,7 +37,7 @@ public final class VaultView {
     private static Point rejected,lastGoal;
     private static boolean held;
     private static int holdTicks;
-    static boolean sheet,spellMenu,book,secondSlot;
+    static boolean sheet,spellMenu,book,guide,secondSlot;
     private static boolean pursuing,manual;
     private static int chaseTicks,lastPrey=-1,evadeTicks;
     private static void manualControl(){
@@ -186,18 +186,19 @@ public final class VaultView {
         if(e.phase!=TickEvent.Phase.END)return;
         var mc=Minecraft.m_91087_();
         if(previous!=mc.f_91073_){
-            previous=mc.f_91073_;stop();camera=null;lastFocus=focusAge=0;sheet=spellMenu=book=manual=introduced=false;u=.18;v=.14;
+            previous=mc.f_91073_;stop();camera=null;lastFocus=focusAge=0;sheet=spellMenu=book=guide=manual=introduced=false;u=.18;v=.14;
             if(!inside())VaultNet.clear();
         }
         var state=VaultNet.frame();
         if(state==null||state.hunt()<0)manual=false;
         if(state==null||state.hunt()<0||state.phase()!=Journey.Phase.COMBAT.ordinal())evadeTicks=0;
         else if(evadeTicks>0)evadeTicks--;
+        if(!active()||!FieldGuide.allowed(state))guide=false;
         if(state==null||!active()||state.offer()!=0)spellMenu=book=false;
         else{
             if(introOrigin!=state.origin()){introOrigin=state.origin();introduced=false;}
             // Never take over movement in a fight or during a crossing.
-            if(!book&&!introduced&&ready()&&state.skills().expanded()&&!walking()
+            if(!book&&!guide&&!introduced&&ready()&&state.skills().expanded()&&!walking()
                     &&(state.phase()==0||state.phase()==2)){
                 introduced=true;
                 if(!state.skills().automatic()&&state.hunt()<0)openSpells();
@@ -266,7 +267,10 @@ public final class VaultView {
         if(path.isEmpty()){miss=8;rejected=goal;}
     }
     private static boolean choosing(){
-        return book||spellMenu||reward();
+        return guide||book||spellMenu||reward();
+    }
+    private static void showGuide(){
+        stop();guide=true;FieldGuide.open(VaultNet.frame());
     }
     private static boolean reward(){
         return VaultNet.frame()!=null&&VaultNet.frame().offer()!=0;
@@ -303,13 +307,17 @@ public final class VaultView {
         if(e.getAction()!=1)return; // Allow releases to clear a previously held vanilla key.
         e.setCanceled(true);
         if(reward()){
-            book=spellMenu=false;stop();if(e.getButton()==0)choose(VaultHud.hover(width,height));
+            guide=book=spellMenu=false;stop();if(e.getButton()==0)choose(VaultHud.hover(width,height));
+        }else if(guide){
+            guide=e.getButton()==0&&FieldGuide.click(width,height);
         }else if(book){
             book=e.getButton()==0?CollectionBook.click(width,height):CollectionBook.back();
         }else if(spellMenu){
             if(e.getButton()==1)spellMenu=false;
             else if(VaultHud.secondHit(width,height))secondSlot=!secondSlot;
             else selectSpell(VaultHud.spellHit(width,height));
+        }else if(e.getButton()==0&&!sheet&&FieldGuide.hit(width,height,VaultNet.frame())){
+            showGuide();
         }else if(e.getButton()==0&&VaultNet.frame()!=null&&CollectionBook.huntHit(width,height)){
             toggleHunt();
         }else if(e.getButton()==0&&VaultNet.frame()!=null&&!sheet&&
@@ -350,6 +358,15 @@ public final class VaultView {
             g.m_280262_();
         }finally{pose.m_85849_();}
     }
+    // Vanilla can open the pause screen before Forge delivers the ESC key event.
+    @SubscribeEvent public static void opening(ScreenEvent.Opening e){
+        if(!guide||e.getNewScreen()==null)return;
+        guide=false;
+        var mc=Minecraft.m_91087_();
+        if(e.getNewScreen() instanceof net.minecraft.client.gui.screens.PauseScreen
+                &&mc.f_91080_==null&&mc.m_91302_()&&active()&&FieldGuide.allowed(VaultNet.frame()))
+            e.setCanceled(true);
+    }
     @SubscribeEvent public static void key(InputEvent.Key e){
         if(e.getKey()==258){
             sheet=e.getAction()!=0&&ready()&&!choosing();
@@ -358,15 +375,23 @@ public final class VaultView {
         if(e.getAction()!=1||!inside()||Minecraft.m_91087_().f_91080_!=null)return;
         int key=e.getKey();
         if(key==297){VaultAir.toggle();return;} // F8
-        if(key==VaultKeys.CAMERA){manualControl();enabled=!enabled;stop();sheet=spellMenu=book=false;return;}
+        if(key==VaultKeys.CAMERA){manualControl();enabled=!enabled;stop();sheet=spellMenu=book=guide=false;return;}
         if(reward()){
-            book=spellMenu=false;
+            guide=book=spellMenu=false;
             if(key>=49&&key<=51)choose(key-49);
             if(key==VaultKeys.REROLL)choose(3);
             if(key==263||key==262)VaultHud.browseRecipes(width,height,key==263?-1:1);
             return;
         }
         if(!active())return;
+        if(guide){
+            if(key==74||key==256)guide=false;
+            else if(key==263||key==262)FieldGuide.turn(key==263?-1:1);
+            return;
+        }
+        if(key==74&&!book&&!spellMenu&&!sheet&&FieldGuide.allowed(VaultNet.frame())){
+            showGuide();return;
+        }
         if(key==73&&VaultNet.frame()!=null){
             if(book)book=false;else showBook(-1);
             return;

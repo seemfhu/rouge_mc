@@ -467,6 +467,7 @@ final class VaultHud {
         int w=g.m_280182_(),h=g.m_280206_();
         if(f!=null&&f.room()>=0&&f.room()<Arena.COUNT){
             if(f.offer()!=0)choices(g,w,h,f);
+            else if(VaultView.guide&&FieldGuide.allowed(f))FieldGuide.render(g,w,h,f);
             else if(VaultView.book)CollectionBook.render(g,w,h,f);
             else if(VaultView.spellMenu)spellPicker(g,w,h,f.skills());
             else{
@@ -474,6 +475,7 @@ final class VaultHud {
                 overview(g,w,h,f);skillPanel(g,w,f);
                 if(VaultView.sheet)attributes(g,f);
                 else{
+                    FieldGuide.button(g,w,h,f);
                     if(h>=220&&(!Crossing.fork(f)||w>=460||h>=268))map(g,w,f);
                     if(f.phase()==4){
                         box(g,w/2-79,buttonY(h),158,23,0xff14202c);

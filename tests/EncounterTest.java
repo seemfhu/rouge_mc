@@ -116,8 +116,9 @@ public final class EncounterTest {
     }
     static final class Fight {
         World w;Journey r;VaultWorld port;Hero player;Enemy boss;
-        Fight(int room,Bestiary b){
-            var dimension=RuntimeTest.vault.id;ReplayTest.load(6,room,-1024,Journey.Phase.COMBAT,0);RuntimeTest.vault.id=dimension;
+        Fight(int room,Bestiary b){this(room,b,-1024);}
+        Fight(int room,Bestiary b,int origin){
+            var dimension=RuntimeTest.vault.id;ReplayTest.load(6,room,origin,Journey.Phase.COMBAT,0);RuntimeTest.vault.id=dimension;
             w=new World(room);
             r=EmberCrypt.session(w);port=new VaultWorld(w,r.origin);
             player=new Hero(w,r);boss=new Enemy(w,r,b);
@@ -147,7 +148,7 @@ public final class EncounterTest {
         }
     }
     static void hills(){
-        var fight=new Fight(14,Bestiary.CORE);
+        var fight=new Fight(14,Bestiary.CORE,0);
         var w=fight.w;
         w.build(14,fight.r.origin);
         var p=fight.player;
@@ -159,7 +160,7 @@ public final class EncounterTest {
         p.x=x;p.z=z;p.y=w.height+2;
         double start=FoeMotion.spawnY(w,14,0,(int)floor(fight.boss.z),true);
         fight.port.spawn(14);
-        check(start>w.height+1&&Double.parseDouble(w.commands.get(0).split(" ")[3])==start,
+        check(w.commands.get(0).startsWith("summon minecraft:ravager ")&&start>w.height+1&&Double.parseDouble(w.commands.get(0).split(" ")[3])==start,
             "ravager summoned on upper step");
         fight.boss.y=start;
         var cast=fight.windup();
@@ -261,8 +262,8 @@ public final class EncounterTest {
         }
     }
     static void profiles(){
-        for(int tier=0;tier<TIERS;tier++){
-            var kind=Bestiary.values()[tier];
+        for(int tier=0;tier<TIERS;tier++)for(boolean alternate:new boolean[]{false,true}){
+            var kind=Bestiary.boss(tier,0,alternate);
             var f=new Fight(tier*3+2,kind);
             for(int stage=1;stage<=kind.patterns.length;stage++){
                 f.boss.hp=stage==1?f.boss.maxHp:stage==2?f.boss.maxHp*.45f:f.boss.maxHp*.2f;
@@ -291,6 +292,6 @@ public final class EncounterTest {
     public static void main(String[] args)throws Exception{
         RuntimeTest.main(args);new EmberCrypt();
         rosters();duel();cancel();practice();profiles();hills();
-        System.out.println("Pass (test doubles): 40 routes with four distinct hunts each, eight boss scripts, overlapping hits, pause, reload, cover, co-op, locked telegraphs, stagger and punish windows.");
+        System.out.println("Pass (test doubles): 40 routes with four distinct hunts each, sixteen boss scripts, overlapping hits, pause, reload, cover, co-op, locked telegraphs, stagger and punish windows.");
     }
 }
