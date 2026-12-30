@@ -51,7 +51,7 @@ public final class EmberCrypt {
             .then(Commands.m_82127_("leave").executes(EmberCrypt::leave))
             .then(Commands.m_82127_("status").executes(ctx->{
                 var p=ctx.getSource().m_81375_();
-                say(p,"2.2.0  ·  战术视界  ·  "+(Criticals.present(p)?"神化暴击":"地牢暴击")+"  ·  "+NumberRules.ensure());
+                say(p,"2.3.0  ·  星海拾光  ·  "+(Criticals.present(p)?"神化暴击":"地牢暴击")+"  ·  "+NumberRules.ensure());
                 if(vault(p.m_284548_())&&session(p.m_284548_()).modern())say(p,CritTrace.status(p,Raid.of(p)));
                 say(p,(Weapon.Books.TYPE!=null?"铁魔法法术书已接入":"未检测到铁魔法法术书")+"  ·  B 切换自动移动");
                 return 1;
@@ -170,6 +170,11 @@ public final class EmberCrypt {
         }
         int origin=old.origin-Atlas.EXPEDITION;
         if(origin< -29000000){say(p,"路线已到达世界边界。");return 0;}
+        if(VaultNet.online()){
+            if(Passage.replaying(old))return 0;
+            Passage.replayGate(old,List.of(p));
+            return 1;
+        }
         // A separate stretch of void preserves every previous chest and platform.
         var port=new VaultWorld(level,origin);
         RUNS.put(level,old.modern()?port.startWater(old.seed()):port.start(old.seed()));
@@ -185,8 +190,9 @@ public final class EmberCrypt {
                 Collections.nCopies(5,net.minecraft.world.item.ItemStack.f_41583_),List.of(),0));
     }
     static Journey restart(ServerLevel level,Journey old){
-        if(current(level)!=old||!old.modern()||old.phase()!=Journey.Phase.COMPLETE||old.origin-Atlas.EXPEDITION< -29000000)return null;
-        var next=new VaultWorld(level,old.origin-Atlas.EXPEDITION).startWater(old.seed());
+        if(current(level)!=old||old.phase()!=Journey.Phase.COMPLETE||old.origin-Atlas.EXPEDITION< -29000000)return null;
+        var port=new VaultWorld(level,old.origin-Atlas.EXPEDITION);
+        var next=old.modern()?port.startWater(old.seed()):port.start(old.seed());
         RUNS.put(level,next);
         return next;
     }
@@ -229,7 +235,7 @@ public final class EmberCrypt {
         if(event.phase!=TickEvent.Phase.END||!(event.level instanceof ServerLevel level))return;
         Passage.tickTravel(level);
         if(!vault(level))return;
-        Departure.tryReplay(level);
+        if(Departure.tryReplay(level))return;
         Treasure.closeLids(level);
         if(level.m_6907_().isEmpty()){
             var paused=RUNS.get(level);

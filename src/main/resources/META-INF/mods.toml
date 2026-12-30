@@ -3,11 +3,12 @@ loaderVersion="[47,48)"
 license="MIT"
 [[mods]]
 modId="embercrypt"
-version="2.2.0"
-displayName="烬石地牢 · 战术视界 | Emberstone Vault"
+version="2.3.0"
+displayName="烬石地牢 · 星海拾光 | Emberstone Vault"
 authors="Emberstone"
 description='''
 右键沉月钥匙或输入 /ember enter，确认装备后挑战八层沉月水城。
+入场、换层和再战统一使用云雾过场。拾取局内金币刷新祝福，积累奥术祝福将普攻进化为魔法箭和星海落瀑。
 贴地预警与脚下标记提示危险，按背包键查看装备、祝福、进化或离开地牢。通关可以再战。
 选择剑、重斧、弓或铁魔法法术书，积攒剑势、崩山劈击、游走齐射或元素共鸣。B 切换自动跑图与手动移动。
 击败守卫、精英和首领，选择通用与武器祝福。双闸封印潮汐，单闸速通额外获得一次祝福。

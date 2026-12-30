@@ -242,6 +242,10 @@ public final class TacticalScreen extends Screen {
         if(limit<width(prefix)+20)prefix="";
         label(g,a,mid-10,fit(prefix.isEmpty()?role(weapon):prefix+title,limit),tone);
         String perk=weapon==Weapon.SPELL?affinity(stack):trait(weapon);
+        if(!book&&weapon==Weapon.SPELL){
+            String attack="奥术飞弹 · "+perk;
+            if(width(attack)<=limit)perk=attack;
+        }
         if(width(perk)>limit)perk=passive(weapon);
         label(g,a,mid+2,fit(perk,limit),WHITE);
         if(!book)hit(x,y,w,h,()->selected=i);
@@ -260,13 +264,26 @@ public final class TacticalScreen extends Screen {
             var weapon=item(0).weapon();
             var f=VaultNet.frame();int cx=a+mid/2,top=y+header+3;
             frame(g,a,top,mid,h-header-3,BASE,EDGE);
-            center(g,cx,top+7,passive(weapon),hue(weapon));
+            int n=0;
+            if(weapon==Weapon.SPELL)for(Card c:CARDS)if(c.arcane())n+=rank(c);
+            var form=Blessings.form(n);
+            boolean mage=weapon==Weapon.SPELL;
+            center(g,cx,top+7,mage?form.title:passive(weapon),hue(weapon));
             String effect=trait(weapon);
             if((weapon==Weapon.SPELL&&rank(Card.CHORUS)>0)||(family(weapon)==0&&rank(Card.TEMPEST)>0))
                 effect=weapon==Weapon.AXE?"每击劈向敌群":effect.replace("3","2");
             center(g,cx,top+21,fit(effect,mid-6),WHITE);
-            if(f!=null)center(g,cx,top+35,fit("距离 "+f.stats().distance()+" 格",mid-6),DIM);
-            if(h>115)center(g,cx,top+53,"装备已锁定",MINT);
+            if(mage){
+                center(g,cx,top+35,fit(form.progress(n),mid-6),MINT);
+                if(h>115)center(g,cx,top+53,fit(switch(form){
+                    case MISSILE -> "追踪敌人 · 14 格";
+                    case ARROW -> "贯穿 · 主弹威力 +15%";
+                    case CASCADE -> "主彗星与两颗落星溅射";
+                },mid-6),VIOLET);
+            }else{
+                if(f!=null)center(g,cx,top+35,fit("距离 "+f.stats().distance()+" 格",mid-6),DIM);
+                if(h>115)center(g,cx,top+53,"装备已锁定",MINT);
+            }
         }else{
             int step=(h+3)/3;
             for(int i=0;i<3;i++){
@@ -333,8 +350,8 @@ public final class TacticalScreen extends Screen {
             case DRAW->"箭矢基础威力 +"+15*n+"%";
             case SPLIT->"每轮追加 "+n+" 支追击箭";
             case VOLLEY->(rank(Card.SALVO)>0?"每轮":"每 2 轮")+"加射 "+n+" 箭";
-            case STAR->"飞弹基础威力 +"+2*n;
-            case BOUNCE->"飞弹多弹射 "+n+" 次";
+            case STAR->"法术基础威力 +"+2*n;
+            case BOUNCE->"主弹多弹射 "+n+" 次";
             case DOUBLE->"偶数发副弹威力 +"+25*n+"%";
             case EDGE->"剑气与斧劈范围 +"+n+" 格";
             case LEECH->"每 3 击回复 "+n+" 点生命";
@@ -408,7 +425,9 @@ public final class TacticalScreen extends Screen {
             if(flag(Tactics.UNARMORED))notes.add("护甲未穿齐");
         }
         String hint=book?"战斗继续，请留意预警":"确认后锁定本局装备";
-        if(w>=330&&!book)hint+=" · ↑↓ 选流派，←→ 换武器";
+        if(!book&&!groups.isEmpty()&&item(selected).weapon()==Weapon.SPELL)
+            hint="奥术祝福总等级 2 → 魔法箭 · 5 → 星海落瀑";
+        else if(w>=330&&!book)hint+=" · ↑↓ 选流派，←→ 换武器";
         center(g,x+w/2,y,fit(notes.isEmpty()?hint:String.join(" · ",notes),w-4),notes.isEmpty()?DIM:GOLD);
         int bw=min(103,w/2-5),a=x+w/2;
         if(book){

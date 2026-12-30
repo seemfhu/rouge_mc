@@ -9,6 +9,7 @@ interface MagicSchool {
     default String formations(){return "地牢元素";}
     // Only a successfully inserted root may emit copies. Never replay a veto as fallback damage.
     enum Dispatch { SENT, REJECTED, FALLBACK }
+    default Dispatch fire(ServerPlayer p,Journey r,Mob target,Awakening.Shot shot){return Dispatch.FALLBACK;}
     default Dispatch conjure(ServerPlayer p,Journey run,Mob target,FormationEffects.Shot shot){return Dispatch.FALLBACK;}
     default boolean tremor(ServerPlayer p,double radius){return false;}
     default boolean projectiles(){return true;}

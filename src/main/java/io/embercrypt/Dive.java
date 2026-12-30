@@ -43,12 +43,19 @@ final class Dive {
             if(kit.offer==0&&(msg.argument()==0||msg.argument()==1)){
                 kit.hunt=msg.argument()==1;data.m_128405_("manual",kit.hunt?0:1);
             }
+        }else if(msg.key()==VaultNet.REROLL){
+            if(kit.offer>0&&msg.argument()==kit.offer&&build.refresh(kit.offer,ThreadLocalRandom.current())){
+                kit.offer=build.token();panel=null;
+            }
         }else if(kit.offer>0&&msg.argument()==kit.offer&&build.choose(kit.offer,msg.key())){
             kit.offer=0;panel=null;
         }
     }
-    void kill(ServerPlayer p){
-        build.kill();kit.kills++;data.m_128405_("defeats",kit.kills);
+    void kill(ServerPlayer p,Journey run,Mob defeated,Bestiary foe){
+        int coins=build.kill(foe);
+        kit.kills++;data.m_128405_("defeats",kit.kills);
+        VaultNet.harvest(p,new VaultNet.HarvestCue(defeated.m_20185_(),defeated.m_20186_(),defeated.m_20189_(),
+            run.origin,run.seed(),run.id()/3,coins,1));
         if(build.rank(MEND)>0)p.m_5634_(build.rank(MEND));
     }
     private void settle(ServerPlayer p,Journey run){
@@ -61,8 +68,11 @@ final class Dive {
             }
         }else if(run.role().fight()){
             boolean elite=Moon.gate(n)&&Moon.gates(run.visited())==2&&Moon.first(run.visited())!=n;
+            int before=build.xp();
             if(build.clear(floor,n,elite||n==Moon.BOSS)){
-                if(n==Moon.BOSS&&Moon.gates(run.visited())==1)for(int i=0;i<Blessings.GOAL;i++)build.kill();
+                if(n==Moon.BOSS&&Moon.gates(run.visited())==1)build.singleGateBonus();
+                if(build.xp()>before)VaultNet.harvest(p,new VaultNet.HarvestCue(p.m_20185_(),p.m_20186_(),p.m_20189_(),
+                    run.origin,run.seed(),floor,0,build.xp()-before));
                 p.m_5634_(n==Moon.BOSS?6:2);
             }
         }
@@ -92,7 +102,7 @@ final class Dive {
         var target=state.target();
         // Keep an already-ready teammate at the checkpoint while a draft is open.
         int hunt=ready?raid.pursuit(p,run,target):kit.offer!=0&&kit.hunt?0:-1;
-        var frame=new VaultNet.Frame(run.id(),run.phase().ordinal(),0,0,0,kit.offer,
+        var frame=new VaultNet.Frame(run.id(),run.phase().ordinal(),build.coins(),0,0,kit.offer,
             target==null?0:target.m_19879_(),target==null?0:(int)ceil(target.m_21223_()),
             target==null?0:(int)ceil(target.m_21233_()),0,0,kit.kills,run.origin,0,0,0,0,0,
             state.stats(),Skill.Panel.EMPTY,0,0,hunt,0,0,VaultNet.Passives.EMPTY,run.seed(),run.node(),run.visited());
@@ -100,7 +110,7 @@ final class Dive {
         if(!frame.equals(last)||refresh){VaultNet.sync(p,frame);last=frame;}
         if(panel==null||panel.offer()!=kit.offer||panel.xp()!=build.xp()||refresh||kit.offer==-1){
             var choices=kit.offer==-1?gear.choices(p):List.<Loadout.Choice>of();
-            var next=new VaultNet.Water(run.origin,kit.offer,build.xp(),build.level(),build.premium(),choices,build.hand(),build.ranks());
+            var next=new VaultNet.Water(run.origin,kit.offer,build.xp(),build.level(),build.premium(),choices,build.hand(),build.ranks(),build.refreshPrice());
             if(!next.equals(panel)||refresh){VaultNet.water(p,next);panel=next;}
         }
     }

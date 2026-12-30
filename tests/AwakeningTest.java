@@ -169,6 +169,39 @@ public class AwakeningTest {
         approx(m.damage,old);approx(wizard.scale(p,m,false,false),1);
         m.visible=false;check(!wizard.launch(p,run,m),"no shot through walls");
     }
+    static void bookForms(){
+        city.guards.clear();
+        var front=new Guard(40,5);
+        var back=new Guard(41,7);
+        var hidden=new Guard(42,6);hidden.visible=false;
+        var b=new Blessings();
+        var data=new CompoundTag();b.bind(data);b.equip(Weapon.SPELL,8);b.focus(1.3f,Skill.ICE);
+        b.add(CHANCE);b.add(POWER);b.add(STAR);
+        check(b.form()==Blessings.Form.MISSILE&&Blessings.arcaneRanks(b.ranks())==1,"only arcane ranks evolve a book");
+        var style=new Awakening(b);
+        check(style.launch(p,run,front),"base missile");
+        for(int i=0;i<12;i++)style.tick(p,run);
+        approx(front.damage,b.arcane());approx(back.damage,0);
+        b.add(STAR);style.reset();front.damage=0;
+        check(b.form()==Blessings.Form.ARROW,"two earned ranks");
+        check(style.launch(p,run,front),"arrow fallback");
+        for(int i=0;i<12;i++)style.tick(p,run);
+        approx(front.damage,b.arcane()*1.15f);approx(back.damage,front.damage);approx(hidden.damage,0);
+        b.add(ORBIT);b.add(EMBER);b.add(CHAIN);b.save();
+        var restored=new Blessings();restored.bind(data);restored.equip(Weapon.SPELL,8);
+        check(restored.form()==Blessings.Form.CASCADE&&Blessings.arcaneRanks(restored.ranks())==5,"persistent form");
+        restored.equip(Weapon.BOW,0);
+        check(restored.form()==Blessings.Form.MISSILE,"refund also removes stale form");
+        style.reset();front.damage=back.damage=0;
+        check(style.launch(p,run,front),"rain fallback");
+        for(int i=0;i<5;i++)style.tick(p,run);
+        approx(front.damage,b.mainSpell());
+        for(int i=0;i<10;i++)style.tick(p,run);
+        approx(front.damage,b.arcane()*1.55f);approx(back.damage,front.damage);approx(hidden.damage,0);
+        style.launch(p,run,front);style.reset();front.damage=0;
+        for(int i=0;i<15;i++)style.tick(p,run);
+        approx(front.damage,0);
+    }
     static void drafts(){
         var random=new Random(7182);
         var found=EnumSet.noneOf(Blessings.Card.class);
@@ -208,7 +241,7 @@ public class AwakeningTest {
         city=new City();city.id=RuntimeTest.vault.id;
         p=new Duelist();p.place=city;p.x=.5;p.y=97;p.z=.5;
         raid=Raid.of(p);run=EmberCrypt.session(city);
-        blades();archery();spells();drafts();
-        System.out.println("Pass: melee chains, parry, native speed, scoped durability, real volleys, pierce, single-target returns, four affinities, refunds and 256 drafts through all "+Blessings.Card.values().length+" cards.");
+        blades();archery();spells();bookForms();drafts();
+        System.out.println("Pass: melee chains, parry, native speed, scoped durability, real volleys, pierce, single-target returns, four affinities, three book forms, piercing, delayed splash, refunds and 256 drafts through all "+Blessings.Card.values().length+" cards.");
     }
 }

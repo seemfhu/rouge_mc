@@ -4,7 +4,7 @@ import java.util.*;
 import java.util.random.RandomGenerator;
 import net.minecraft.nbt.CompoundTag;
 
-/** All progression in a water run lives here. No old paths, skill slots or currencies. */
+/** All progression in a water run lives here. The wallet is private to this expedition. */
 public final class Blessings {
     public static final int GOAL=5;
     private enum School { ALL, BLADE, BOW, ARCANE }
@@ -23,8 +23,8 @@ public final class Blessings {
         DRAW("满弦","箭矢基础威力 +15%",13,4,School.BOW),
         SPLIT("散射","额外射出一支追击箭",17,3,School.BOW),
         VOLLEY("连珠","每 2 轮齐射加射一箭",29,4,School.BOW),
-        STAR("星核","飞弹基础威力 +2",19,4,School.ARCANE),
-        BOUNCE("折光","飞弹多弹射 1 次",25,3,School.ARCANE),
+        STAR("星核","法术基础威力 +2",19,4,School.ARCANE),
+        BOUNCE("折光","主弹多弹射 1 次",25,3,School.ARCANE),
         DOUBLE("复唱","偶数发副弹威力 +25%",18,4,School.ARCANE),
         ECLIPSE("月蚀","暴击率 +10% · 爆伤 +35%",4,1,School.ALL),
         STORM("磁暴","跳电每 2 击触发并溅射",40,1,School.ALL),
@@ -72,6 +72,7 @@ public final class Blessings {
             case PYRE->"余烬 2＋星核";case SHATTER->"凝霜 2＋复唱";case ARC->"引雷 2＋折光";
             case CHORUS->"流星＋复唱";default->"";
         };}
+        public boolean arcane(){return school==School.ARCANE;}
         public boolean rare(){return cap==1;}
         public String group(){return switch(school){
             case ALL->"通用";case BLADE->"近战";case BOW->"弓术";case ARCANE->"奥术";
@@ -81,7 +82,7 @@ public final class Blessings {
     static final Card[] ALL=Card.values();
     private final int[] ranks=new int[ALL.length];
     private Weapon style=Weapon.OTHER;
-    private int slots,paid,clears,xp,picks,refund;
+    private int slots,paid,clears,xp,picks,refund,coins,refreshes;
     private Skill affinity=Skill.ARCANE;
     private float bookPower=1;
     void focus(float factor,Skill element){
@@ -103,6 +104,38 @@ public final class Blessings {
     int critChance(){return rank(Card.CHANCE)*8+rank(Card.ECLIPSE)*10;}
     int critDamage(){return rank(Card.CRIT)*25+rank(Card.ECLIPSE)*35;}
     float power(){return 1+.12f*rank(Card.POWER);}
+    // Derive the attack from earned ranks, never from a second progression counter.
+    // Old saves, premium picks and refunds consequently use exactly the same thresholds.
+    public enum Form {
+        MISSILE("奥术飞弹","magic_missile",1.7f,1),
+        ARROW("魔法箭","magic_arrow",2.3f,1.15f),
+        CASCADE("星海落瀑","starfall",1.7f,1.15f);
+        public final String title;
+        final String spell;
+        final float speed,power;
+        Form(String title,String spell,float speed,float power){
+            this.title=title;this.spell=spell;this.speed=speed;this.power=power;
+        }
+        public String progress(int n){
+            return "奥术 "+n+switch(this){
+                case MISSILE->"/2 → 魔法箭";
+                case ARROW->"/5 → 星海落瀑";
+                case CASCADE->" · 已觉醒";
+            };
+        }
+    }
+    public static Form form(int n){return n>=5?Form.CASCADE:n>=2?Form.ARROW:Form.MISSILE;}
+    public static int arcaneRanks(List<Integer> ranks){
+        int n=0;
+        for(Card c:ALL)if(c.arcane()&&c.ordinal()<ranks.size())n+=ranks.get(c.ordinal());
+        return n;
+    }
+    Form form(){
+        int n=0;
+        for(Card c:ALL)if(c.arcane())n+=rank(c);
+        return form(n);
+    }
+    float mainSpell(){return arcane()*form().power;}
     float arcane(){return (7+Math.min(16,slots)*.35f)*bookPower+rank(Card.STAR)*2;}
     int interval(int base){return Math.max(3,Math.round(base*(1-.08f*rank(Card.HASTE))));}
     int token(){return hand;}
@@ -148,7 +181,14 @@ public final class Blessings {
         else if(site==Moon.SOUTH&&tier==0)xp+=2;
         save();return true;
     }
-    void kill(){xp++;save();}
+    void kill(){kill(null);}
+    int kill(Bestiary foe){
+        int gold=foe==null?2:switch(foe.rank){case GUARD->2;case ELITE->3;case BOSS->6;};
+        coins+=gold;xp++;save();
+        return gold;
+    }
+    int coins(){return coins;}
+    void singleGateBonus(){xp+=GOAL;save();}
     // A book nudges the draft, but never closes the other elemental branches.
     private Card resonance(){
         return switch(affinity){
@@ -163,14 +203,24 @@ public final class Blessings {
     void draft(RandomGenerator random){
         if(hand!=0||school()==School.ALL||refund==0&&clears==0&&xp<GOAL)return;
         premium=refund==0&&clears>0;
+        var pool=pool();
+        if(pool.isEmpty()){clears=xp=refund=0;save();return;}
+        refreshes=0;
+        issue(draw(pool,random,false));
+    }
+    private ArrayList<Card> pool(){
         var pool=new ArrayList<Card>();
         for(Card c:ALL)if(accepts(c))pool.add(c);
-        if(pool.isEmpty()){clears=xp=refund=0;save();return;}
-        var selected=new ArrayList<Card>();
-        // One weapon upgrade, one universal and one evolution/flex pick when possible.
         // A forced re-specialization only refunds spent school ranks into that school.
-        boolean replacing=refund>0&&pool.stream().anyMatch(c->c.school!=School.ALL);
-        if(replacing)pool.removeIf(c->c.school==School.ALL);
+        if(refund>0&&pool.stream().anyMatch(c->c.school!=School.ALL))pool.removeIf(c->c.school==School.ALL);
+        return pool;
+    }
+    private List<Card> draw(ArrayList<Card> pool,RandomGenerator random,boolean redraw){
+        var selected=new ArrayList<Card>();
+        // Prefer three new faces. Only draw from the old hand to fill an exhausted pool.
+        var reserve=new ArrayList<Card>();
+        if(redraw)for(var c:offers)if(pool.remove(c))reserve.add(c);
+        // One weapon upgrade, one universal and one evolution/flex pick when possible.
         for(int i=0;i<3&&!pool.isEmpty();i++){
             final int slot=i;
             List<Card> subset=pool.stream().filter(c->switch(slot){
@@ -181,7 +231,24 @@ public final class Blessings {
             if(subset.isEmpty())subset=pool;
             Card next=pick(subset,random);pool.remove(next);selected.add(next);
         }
-        offers=List.copyOf(selected);
+        while(selected.size()<3&&!reserve.isEmpty())selected.add(reserve.remove(random.nextInt(reserve.size())));
+        return List.copyOf(selected);
+    }
+    int refreshPrice(){
+        if(hand<=0||pool().stream().allMatch(offers::contains))return 0;
+        return 6+4*refreshes;
+    }
+    boolean refresh(int token,RandomGenerator random){
+        if(token!=hand||hand<=0)return false;
+        int price=refreshPrice();
+        if(price<=0||coins<price)return false;
+        var next=draw(pool(),random,true);
+        if(next.stream().allMatch(offers::contains))return false;
+        coins-=price;refreshes++;
+        issue(next);return true;
+    }
+    private void issue(List<Card> next){
+        offers=next;
         serial=serial==Integer.MAX_VALUE?1:serial+1;
         hand=serial;save();
     }
@@ -192,13 +259,15 @@ public final class Blessings {
         ranks[c.ordinal()]+=c.gain(rank(c),premium);
         if(refund>0)refund--;
         else{if(premium)clears--;else xp-=GOAL;picks++;}
-        hand=0;offers=List.of();premium=false;save();return true;
+        hand=0;offers=List.of();premium=false;refreshes=0;save();return true;
     }
     void bind(CompoundTag tag){
         data=tag;
         for(Card c:ALL)ranks[c.ordinal()]=Math.min(c.cap,Math.max(0,read(c.name())));
         refund=Math.min(80,Math.max(0,read("refund")));xp=read("xp");clears=read("pending");picks=read("picks");paid=read("paid");serial=read("serial");
         hand=read("hand");premium=read("premium")==1;
+        coins=Math.min(1000000,Math.max(0,read("coins")));
+        refreshes=Math.min(1000,Math.max(0,read("refreshes")));
         var list=new ArrayList<Card>();
         for(int i=0;i<3;i++){int id=read("slot"+i)-1;if(id>=0&&id<ALL.length)list.add(ALL[id]);}
         offers=List.copyOf(list);
@@ -223,6 +292,7 @@ public final class Blessings {
         data.m_128405_("refund",refund);data.m_128405_("xp",xp);data.m_128405_("pending",clears);data.m_128405_("paid",paid);
         data.m_128405_("picks",picks);data.m_128405_("serial",serial);data.m_128405_("hand",hand);
         data.m_128405_("premium",premium?1:0);
+        data.m_128405_("coins",coins);data.m_128405_("refreshes",refreshes);
         for(int i=0;i<3;i++)data.m_128405_("slot"+i,i<offers.size()?offers.get(i).ordinal()+1:0);
     }
 }

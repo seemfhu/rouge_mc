@@ -165,7 +165,7 @@ public final class PassageTest {
         check(!Passage.gate(level,next,true));
         int last=net.read(FLOOR).token();net.read(FLOOR);
         Passage.covered(a,t);Passage.covered(b,t);
-        for(int i=0;i<7;i++)check(!Passage.gate(level,next,true));
+        for(int i=0;i<31;i++)check(!Passage.gate(level,next,true));
         check(Passage.gate(level,next,true));
         Passage.cancelFloor(next);
         check(net.read(CANCEL).token()==last&&net.read(CANCEL).token()==last&&net.sent.isEmpty());
@@ -302,6 +302,26 @@ public final class PassageTest {
         Passage.tickTravel(level);
         check(net.read(ARRIVE).token()==cue.token()&&p.place==home&&net.sent.isEmpty());
     }
+    static void legacyReplay()throws Exception{
+        var key=RuntimeTest.vault.id;
+        ReplayTest.load(6,COUNT-1,-1024,COMPLETE,0);
+        var saved=RuntimeTest.vault.m_7654_();
+        var level=new Level(){public net.minecraft.server.MinecraftServer m_7654_(){return saved;}};
+        level.id=key;RuntimeTest.vault=level;
+        var p=new Traveller();RuntimeTest.player=p;p.place=level;level.players.add(p);
+        var old=EmberCrypt.session(level);
+        check(RuntimeTest.invoke("again")==1&&RuntimeTest.invoke("again")==0);
+        var cue=net.read(FLOOR);
+        check(cue.room()==0&&cue.origin()==old.origin-Atlas.EXPEDITION);
+        check(Departure.tryReplay(level)&&EmberCrypt.current(level)==old);
+        Passage.covered(p,cue.token());
+        check(Departure.tryReplay(level));
+        var next=EmberCrypt.current(level);
+        check(next!=old&&!next.modern()&&next.origin==cue.origin()&&next.id()==0);
+        check(net.read(ARRIVE).token()==cue.token()&&Passage.revealing(next));
+        Passage.covered(p,-cue.token());
+        check(!Passage.revealing(next)&&net.sent.isEmpty());
+    }
     static void deaths(){
         var p=new Traveller();
         var death=new LivingDeathEvent(){public ServerPlayer getEntity(){return p;}};
@@ -340,7 +360,7 @@ public final class PassageTest {
     public static void main(String[] args)throws Exception{
         RuntimeTest.main(args);
         var f=VaultNet.class.getDeclaredField("channel");f.setAccessible(true);f.set(null,net);
-        codec();entry();floor();allAscents(false);allAscents(true);victory();deaths();terrace();
-        System.out.println("Pass: server travel handshake, stale/foreign ACK, entry and group timeouts, cancellation, return point, no room/recovery effects, 7 legacy + 7 water ascents awaiting full reveal, saved terrace and legacy pad, velocity, victory, actual respawn and logout.");
+        codec();entry();floor();allAscents(false);allAscents(true);victory();deaths();terrace();legacyReplay();
+        System.out.println("Pass: server travel handshake, stale/foreign ACK, entry and group timeouts, cancellation, return point, no room/recovery effects, 7 legacy + 7 water ascents awaiting full reveal, saved terrace and legacy pad, velocity, victory, actual respawn, logout and covered legacy replay.");
     }
 }

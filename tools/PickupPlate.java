@@ -22,8 +22,9 @@ import static java.lang.Math.*;
 import static io.embercrypt.client.VaultHud.*;
 
 /** Offline animation fixture. Compile with BookPlate after tools/build.py.
- * The combatants and counters illustrate the scene. Spoils drives the real effect at 20 ticks/s.
- * java -cp build/api:build/classes:build/tests io.embercrypt.client.PickupPlate frames
+ * The combatants and counters illustrate the scene at 20 ticks/s.
+ * Append "harvest" for the water-city gold and XP effects instead of classic Spoils.
+ * java -cp build/api:build/classes:build/tests io.embercrypt.client.PickupPlate frames [harvest]
  */
 public final class PickupPlate extends BookPlate {
     static final int ROOM=11,DECK=Arena.height(ROOM),HIT=10,COUNT=72;
@@ -203,37 +204,46 @@ public final class PickupPlate extends BookPlate {
             }
         }
     }
-    void status(VaultNet.Frame f){
+    void status(VaultNet.Frame f,boolean harvest,int xp){
         CollectionBook.frame(this,8,8,110,20,0xeb11172b,0xff706b92);
-        label(this,15,14,"月白神殿",0xffe1ccff);label(this,62,14,"离线演示",DIM);
+        label(this,15,14,harvest?"击杀奖励":"月白神殿",0xffe1ccff);label(this,62,14,"离线演示",DIM);
         CollectionBook.frame(this,W-90,8,82,20,0xeb11172b,0xff706b92);
+        if(harvest){
+            PickupHud.coin(this,W-76,18,.2,255);label(this,W-67,14,""+f.coins(),GOLD);
+            PickupHud.shard(this,W-36,18,.2,255);label(this,W-27,14,xp+"/"+Blessings.GOAL,0xff79f8e8);
+            return;
+        }
         CollectionBook.icon(this,22,W-84,11,14);label(this,W-67,14,""+f.coins(),GOLD);
         CollectionBook.icon(this,30,W-44,11,14);label(this,W-27,14,""+f.potions(),0xffffaff4);
     }
 
     static double ease(double a){a=max(0,min(1,a));return a*a*(3-2*a);}
     @SuppressWarnings("unchecked")
-    void render(File dir)throws Exception{
+    void render(File dir,boolean harvest)throws Exception{
         var mc=Minecraft.m_91087_();
         mc.f_91073_=floor;mc.f_91074_=hero;mc.f_91062_=new net.minecraft.client.gui.Font();
         var latest=VaultNet.class.getDeclaredField("latest");latest.setAccessible(true);
-        var drops=VaultNet.class.getDeclaredField("drops");drops.setAccessible(true);
-        var queue=(ArrayDeque<VaultNet.Burst>)drops.get(null);
+        var drops=VaultNet.class.getDeclaredField(harvest?"harvests":"drops");drops.setAccessible(true);
+        var queue=(ArrayDeque<Object>)drops.get(null);
+        int seed=0x82ed000b;
         dir.mkdirs();
         for(int t=0;t<COUNT;t++){
-            hero.side=-1.94+1.48*(ease((t-12)/14.)-ease((t-49)/14.));
+            double walk=ease((t-12)/14.)-ease((t-49)/14.);
+            hero.side=harvest?-1.35+1.35*walk:-1.94+1.48*walk;
             boolean paid=t>=HIT&&t<64;
-            var f=new VaultNet.Frame(ROOM,1,paid?35:27,paid?3:2,0,0,0,0,0,0,0,0,0,0,0);
-            latest.set(null,f);
-            if(t==HIT)queue.add(new VaultNet.Burst(BX,feet(BX,BZ),BZ,List.of(),0,0,ROOM/3,8,1,0,0,0));
-            Spoils.tick(true);
+            int coins=27+(paid?(harvest?6:8):0);
+            var f=new VaultNet.Frame(ROOM,1,coins,harvest?0:paid?3:2,0,0,0,0,0,0,0,0,0,0,0);
+            latest.set(null,harvest?f.route(seed,Moon.BOSS,1):f);
+            if(t==HIT)queue.add(harvest?new VaultNet.HarvestCue(BX,feet(BX,BZ),BZ,0,seed,ROOM/3,6,1)
+                :new VaultNet.Burst(BX,feet(BX,BZ),BZ,List.of(),0,0,ROOM/3,8,1,0,0,0));
+            if(harvest)Harvest.tick(true);else Spoils.tick(true);
             g.drawImage(scene,0,0,null);
             if(t>=64)g.setComposite(AlphaComposite.SrcOver.derive((float)ease((t-64)/7.)));
             wisp(t);
             g.setComposite(AlphaComposite.SrcOver);
             mage(t);
-            Spoils.draw(this,camera,0f);
-            status(f);
+            if(harvest)Harvest.draw(this,camera,0f);else Spoils.draw(this,camera,0f);
+            status(f,harvest,paid?4:3);
             // Hide the counter reset as the preview returns to its opening pose.
             double cut=1-ease(abs(t-64)/7.);
             if(cut>0)box(this,W-89,9,80,18,((int)round(255*cut)<<24)|0x11172b);
@@ -245,5 +255,7 @@ public final class PickupPlate extends BookPlate {
         }
         g.dispose();pen.dispose();
     }
-    public static void main(String[] args)throws Exception{new PickupPlate().render(new File(args[0]));}
+    public static void main(String[] args)throws Exception{
+        new PickupPlate().render(new File(args[0]),args.length>1&&args[1].equals("harvest"));
+    }
 }

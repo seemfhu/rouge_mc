@@ -14,6 +14,7 @@ import io.redspace.ironsspellbooks.entity.spells.ice_block.IceBlockProjectile;
 import io.redspace.ironsspellbooks.entity.spells.icicle.IcicleProjectile;
 import io.redspace.ironsspellbooks.entity.spells.lightning_lance.LightningLanceProjectile;
 import io.redspace.ironsspellbooks.entity.spells.magic_arrow.MagicArrowProjectile;
+import io.redspace.ironsspellbooks.entity.spells.magic_missile.MagicMissileProjectile;
 import io.redspace.ironsspellbooks.entity.spells.poison_arrow.PoisonArrow;
 import io.redspace.ironsspellbooks.entity.spells.small_magic_arrow.SmallMagicArrow;
 import net.minecraft.server.level.ServerPlayer;
@@ -29,6 +30,30 @@ final class IronSchoolEntities {
     private static final class VaultPoison extends PoisonArrow {
         VaultPoison(Level level,LivingEntity owner){super(level,owner);}
         @Override public void createPoisonCloud(Vec3 location){}
+    }
+
+    static AbstractMagicProjectile automatic(ServerPlayer p,Mob target,Awakening.Shot s){
+        var world=p.m_284548_();
+        AbstractMagicProjectile q=switch(s.form()){
+            case MISSILE -> new MagicMissileProjectile(world,p);
+            case ARROW -> new MagicArrowProjectile(world,p);
+            case CASCADE -> {
+                var comet=new Comet(world,p);
+                comet.setExplosionRadius(Awakening.Shot.RADIUS);
+                yield comet;
+            }
+        };
+        if(q.m_19749_()!=p)throw new IllegalStateException("Unexpected book projectile owner");
+        q.setDamage(s.damage());
+        q.m_6034_(s.x(),s.y(),s.z());
+        q.m_20242_(true);
+        q.setHomingTarget(target);
+        double x=target.m_20185_()-s.x(),y=(target.m_20186_()+target.m_20188_())*.5-s.y(),z=target.m_20189_()-s.z();
+        double scale=s.form().speed/max(.001,sqrt(x*x+y*y+z*z));
+        q.m_146922_((float)toDegrees(atan2(x,z)));
+        q.m_146926_((float)toDegrees(atan2(y,hypot(x,z))));
+        q.m_20334_(x*scale,y*scale,z*scale);
+        return q;
     }
 
     static AbstractMagicProjectile create(ServerPlayer p,Mob victim,FormationEffects.Shot s){

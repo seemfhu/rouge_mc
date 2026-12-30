@@ -32,36 +32,34 @@ public final class TideTest {
     static final PassageCue departure=new PassageCue(7,FLOOR,3,0);
     static final PassageCue arrival=new PassageCue(7,ARRIVE,3,0);
     static void clips(){
-        var missed=new FloorTide.Clip(departure,0);
-        check(missed.accept(arrival)&&missed.compat&&!missed.shown,"late floor uses a veil without recapturing");
+        var late=new FloorTide.Clip(departure,0);
+        check(late.accept(arrival)&&late.age==.82f&&late.reveal<0,"late floor begins under closed clouds");
         check(!new FloorTide.Clip(departure,0).accept(new PassageCue(7,ARRIVE,6,0)),"wrong destination refused");
         var c=new FloorTide.Clip(departure,0);
-        c.shown=true;c.cover();
+        c.cover();
         check(c.accept(new PassageCue(8,CANCEL,0,0))&&!c.arrived,"stale cancellation");
         check(c.accept(arrival),"floor arrival");
         c.step(50000000L,true,false);
-        check(c.reveal==0,"first live terrain frame");
+        check(c.reveal<0,"one live terrain frame is insufficient");
+        c.step(100000000L,true,false);
+        check(c.reveal==0,"two stable live frames");
         c.step(1000000000L,true,true);
         check(c.reveal==0,"pause");
         c.step(2000000000L,true,false);
-        check(c.reveal>0&&c.reveal<.09,"hitch clamp");
-        for(int i=1;i<=13;i++)c.step(2000000000L+i*100000000L,true,false);
-        check(c.reveal==1,"1.20s floor reveal");
-        var lag=new FloorTide.Clip(departure,0);
-        lag.shown=true;lag.accept(arrival);
-        for(int i=1;i<=3;i++)lag.step(i*100000000L,false,false);
-        check(lag.reveal<0,"terrain must not be revealed over unmeshed chunks");
-        for(int i=4;i<=16;i++)lag.step(i*100000000L,false,false);
-        check(lag.reveal>=0&&lag.reveal<.1,"missing mesh notification bounded");
-        for(int mode:new int[]{ENTRY,FAILURE}){
-            var e=new FloorTide.Clip(new PassageCue(7,mode,-1,0),0);
+        check(c.reveal>0&&c.reveal<.11,"hitch clamp");
+        for(int i=1;i<=9;i++)c.step(2000000000L+i*100000000L,true,false);
+        check(c.reveal==1,"0.92s cloud reveal");
+        for(int i=1;i<=60;i++)late.step(i*100000000L,false,false);
+        check(late.reveal<0,"keep unmeshed chunks covered");
+        for(int mode:new int[]{ENTRY,FLOOR,FAILURE}){
+            var e=new FloorTide.Clip(new PassageCue(7,mode,3,0),0);
             for(int i=1;i<=9;i++)e.step(i*100000000L,true,false);
             e.cover();
             check(e.sent&&e.reveal<0&&e.accept(arrival),"covered destination wait");
             e.step(1000000000L,true,false);e.step(1100000000L,false,false);
             check(e.readyFrames==0&&e.reveal<0,"transient chunk loss");
             for(int i=12;i<=23;i++)e.step(i*100000000L,true,false);
-            check(e.reveal==1&&e.film==null&&!e.probed&&e.coverSeconds()==.82f,"short pixel curtain");
+            check(e.reveal==1&&e.film==null&&!e.probed&&e.coverSeconds()==.82f&&e.revealSeconds()==.92f,"short pixel curtain");
             check(!e.timedOut(11000000000L)&&e.timedOut(13000000000L),"deadline");
         }
         var v=new FloorTide.Clip(new PassageCue(7,VICTORY,3,0),0);
@@ -105,13 +103,17 @@ public final class TideTest {
         mc.f_91073_=world;
         var f=new VaultNet.Frame(3,0,0,0,0,0,0,0,0,0,0,0,0,0,0);
         var field=VaultNet.class.getDeclaredField("latest");field.setAccessible(true);field.set(null,f);
-        var c=new FloorTide.Clip(departure,0);c.shown=true;c.accept(arrival);
+        var c=new FloorTide.Clip(departure,0);c.accept(arrival);
         check(!FloorTide.terrain(c,mc,pad),"unloaded");
         world.loaded=true;world.air=true;
         check(!FloorTide.terrain(c,mc,pad),"absent floor");
         world.air=false;
         mc.f_91060_=new LevelRenderer(){public boolean m_202430_(BlockPos p){return false;}};
         check(!FloorTide.terrain(c,mc,pad),"uncompiled");
+        c.landAge=1.6f;
+        check(FloorTide.terrain(c,mc,pad),"loaded pad fallback without mesh notification");
+        world.loaded=false;check(!FloorTide.terrain(c,mc,pad),"never release absent chunks");
+        world.loaded=true;
         mc.f_91060_=new LevelRenderer();
         check(FloorTide.terrain(c,mc,pad),"solid loaded landing");
         check(FloorTide.terrain(c,mc,new Vec3(.5,Arena.height(3)+1,-96.5)),"walked away from pad");
@@ -128,7 +130,6 @@ public final class TideTest {
             var arrived=new PassageCue(65,ARRIVE,3,origin,world.x,world.z,rise);
             var floor=new FloorTide.Clip(new PassageCue(65,FLOOR,3,origin),0);
             var entry=new FloorTide.Clip(new PassageCue(65,ENTRY,-1,0),0);
-            floor.shown=true;
             check(floor.accept(arrived)&&entry.accept(arrived),"mapped arrival");
             var landing=floor.landing;
             check(landing.f_82479_==world.x+.5&&landing.f_82481_==world.z+.5&&
@@ -136,7 +137,7 @@ public final class TideTest {
             world.rise=(rise+1)%5;
             check(!FloorTide.terrain(floor,mc,landing),"stale terrace rejected");
             world.rise=rise;
-            check(FloorTide.terrain(floor,mc,pad)&&floor.landing==landing,"moving hero, fixed wave");
+            check(!FloorTide.terrain(floor,mc,pad)&&FloorTide.terrain(floor,mc,landing),"lift awaits real pad");
             check(!FloorTide.terrain(entry,mc,pad)&&FloorTide.terrain(entry,mc,landing),"entry awaits real pad");
         }
         var invalid=new FloorTide.Clip(new PassageCue(65,ENTRY,-1,0),0);
@@ -158,24 +159,35 @@ public final class TideTest {
         var hud=new RenderGuiEvent.Pre();FloorTide.hud(hud);check(hud.isCanceled(),"no old HUD during lift");
         var hand=new RenderHandEvent();FloorTide.hand(hand);check(hand.isCanceled(),"hand hidden");
         var preEntities=new RenderLevelStageEvent(){public Stage getStage(){return Stage.AFTER_CUTOUT_BLOCKS;}};
-        colourCopies=depthCopies=draws=0;
-        FloorTide.render(event);
-        check(colourCopies==0&&draws==0,"never capture hero or effects after entities");
+        var active=FloorTide.class.getDeclaredField("clip");active.setAccessible(true);
+        var playing=(FloorTide.Clip)active.get(null);
+        colourCopies=depthCopies=draws=0;SimpleChannel.last=null;
         FloorTide.render(preEntities);
-        check(colourCopies==1&&draws==0&&lastAck()==7,"only coverage acknowledged");
+        check(draws==0&&SimpleChannel.last==null,"no capture or ACK during terrain rendering");
+        for(int i=0;i<9;i++){
+            playing.last=System.nanoTime()-100_000_000L;
+            FloorTide.render(event);
+            if(i<8)check(SimpleChannel.last==null,"no ACK before the clouds close");
+        }
+        check(colourCopies==0&&depthCopies==0&&draws==9&&lastAck()==7,"cloud cover acknowledged without texture capture");
+        var loading=new ScreenEvent.Render.Pre(){
+            public net.minecraft.client.gui.screens.Screen getScreen(){
+                return new net.minecraft.client.gui.screens.ReceivingLevelScreen();
+            }
+        };
+        FloorTide.bridge(loading);
+        check(loading.isCanceled()&&draws==10&&lastAck()==7,"reuse cloud layer on loading screen");
         FloorTide.receive(arrival,System.nanoTime());
-        VaultView.tick(endTick); // destination packet can beat the next Atlas frame
-        FloorTide.render(preEntities);
-        check(draws==1&&colourCopies==1&&lastAck()==7,"drawing over destination still holds server");
+        VaultView.tick(endTick);
+        FloorTide.render(event);
+        check(draws==11&&colourCopies==0&&lastAck()==7,"drawing over destination still holds server");
         field.set(null,f);VaultView.tick(endTick);
         Input keys=new Input();keys.f_108567_=1;keys.f_108572_=true;
         VaultView.movement(new MovementInputUpdateEvent(){public Input getInput(){return keys;}});
         check(keys.f_108567_==0&&!keys.f_108572_,"movement locked until reveal");
-        var active=FloorTide.class.getDeclaredField("clip");active.setAccessible(true);
-        var playing=(FloorTide.Clip)active.get(null);
         for(int i=0;i<16&&FloorTide.active();i++){
             playing.last=System.nanoTime()-100_000_000L;
-            FloorTide.render(preEntities);
+            FloorTide.render(event);
             if(i<10)check(FloorTide.blocking()&&lastAck()==7,"no early reveal ACK");
         }
         check(!FloorTide.active()&&lastAck()==-7&&live.isEmpty(),"reveal ACK only after last frame");
@@ -213,78 +225,81 @@ public final class TideTest {
         health=18;
         FloorTide.tick(tick);
         check(!FloorTide.active(),"unsafe landing skips return");
-        FloorTide.receive(departure,System.nanoTime());
-        for(int i=0;i<3;i++)FloorTide.render(event);
-        check(FloorTide.active()&&live.isEmpty()&&lastAck()==7,"missing terrain stage switches to water veil");
-        FloorTide.receive(new PassageCue(7,CANCEL,3,0),System.nanoTime());
-        waves(preEntities,active);
+        transitions(active);
+        // A skipped same-dimension replay cannot reopen the previous victory.
+        var won=new VaultNet.Frame(23,io.embercrypt.Journey.Phase.COMPLETE.ordinal(),0,0,0,0,0,0,0,0,0,0,0,0,0);
+        field.set(null,won);
+        FloorTide.receive(new PassageCue(600,FLOOR,0,-Atlas.EXPEDITION),System.nanoTime());
+        FloorTide.skip(skip);check(VaultNet.frame()==won&&lastAck()==600,"wait for replay commit");
+        FloorTide.receive(new PassageCue(600,ARRIVE,0,-Atlas.EXPEDITION),System.nanoTime());
+        check(VaultNet.frame()==null&&lastAck()==-600&&VaultView.ground()==Arena.height(0)+1,"retire old victory");
         FloorTide.receive(departure,System.nanoTime());
         FloorTide.logout(new ClientPlayerNetworkEvent.LoggingOut());
         check(!FloorTide.active(),"disconnect");
     }
     static class Canvas extends GuiGraphics {
-        int crest,curtain,draws,batch,min=10000,max;
+        int draws,batch;
+        final int[] top=new int[m_280182_()],bottom=new int[m_280182_()];
         public void m_286007_(Runnable lines){batch++;lines.run();}
-        public void m_280509_(int x,int y,int right,int bottom,int rgba){
-            check(x>=0&&y>=0&&right<=m_280182_()&&bottom<=m_280206_()&&right>x&&bottom>y,"clamped strips");
+        public void m_280509_(int x,int y,int right,int end,int rgba){
+            check(x>=0&&y>=0&&right<=m_280182_()&&end<=m_280206_()&&right>x&&end>y,"clamped strips");
             draws++;
-            if((rgba&0xffffff)==0xe1fffa){
-                crest++;min=Math.min(min,x);max=Math.max(max,right);
+            for(int i=x;i<right;i++){
+                if(y<=top[i])top[i]=Math.max(top[i],end);
+                if(end>=m_280206_()-bottom[i])bottom[i]=Math.max(bottom[i],m_280206_()-y);
             }
-            if((rgba&0xffffff)==0x09223c)curtain++;
+        }
+        boolean opaque(){
+            for(int x=0;x<top.length;x++)if(top[x]+bottom[x]<m_280206_())return false;
+            return true;
         }
     }
-    static void waves(RenderLevelStageEvent terrain,java.lang.reflect.Field active)throws Exception{
-        // Run these under a displaced camera, as on a frame just after a delayed teleport.
-        VaultView.anchor(pad.f_82479_+1,pad.f_82480_+1.16,pad.f_82481_+2);
-        var wake=FloorTide.Wake.at(pad,400/240f);
-        var point=VaultView.projection().project(pad.f_82479_,pad.f_82480_,pad.f_82481_);
-        check(Math.abs(2*wake.x()-1-point.x())<.0001&&Math.abs(2*wake.y()-1-point.z())<.0001,"project actual landing");
-        check(wake.radius(0)<0&&wake.radius(1)>wake.reach(),"front travels past all corners");
-        var first=new Canvas();wake.paint(first,400,240,.16f,false);
-        var second=new Canvas();wake.paint(second,400,240,.36f,true);
-        check(first.crest>0&&first.curtain==0&&second.curtain>0&&first.max-first.min<second.max-second.min,
-                "one expanding rim and compatibility curtain");
-        check(second.draws<=2400&&first.batch==1&&second.batch==1,"bounded, batched native drawing");
+    static void transitions(java.lang.reflect.Field active)throws Exception{
+        var closed=new Canvas();FloorTide.clouds(closed,400,240,1,.82f);
+        var open=new Canvas();FloorTide.clouds(open,400,240,0,1.82f);
+        check(closed.opaque()&&closed.draws<=1440&&closed.batch==1&&open.draws==0,"bounded cloud fallback");
         for(int path=-4;path<=5;path++){
-            // -4 long generation wait, -3 no level events, -2 both packets in one frame, -1 no cutout stage, 0 normal, 1-5 GL faults
+            // -4 late generator, -3 no world events, -2 same-frame arrival,
+            // -1 entry, 0 lift, 1-2 unused texture failures, 3-5 GL faults.
             failAt=Math.max(path,0);colourCopies=depthCopies=draws=0;
             int token=200+path;
-            var outgoing=new PassageCue(token,FLOOR,3,0);
+            var outgoing=new PassageCue(token,path==-1?ENTRY:FLOOR,3,0);
             var incoming=new PassageCue(token,ARRIVE,3,0);
             SimpleChannel.last=null;
             FloorTide.receive(outgoing,System.nanoTime()-(path==-4?13_000_000_000L:0L));
             if(path==-4){
                 FloorTide.render(event);
-                check(lastAck()==token&&!FloorTide.active(),"late generator releases only the outgoing capture");
+                check(lastAck()==token&&!FloorTide.active(),"late generator releases only the source");
             }else if(path!=-2){
-                if(path>=0)FloorTide.render(terrain);
-                if(path!=-3)FloorTide.render(event);
-                FloorTide.hud(new RenderGuiEvent.Pre(){public GuiGraphics getGuiGraphics(){return new Canvas();}});
+                var first=(FloorTide.Clip)active.get(null);
+                for(int i=0;i<9;i++){
+                    first.last=System.nanoTime()-100_000_000L;
+                    if(path!=-3)FloorTide.render(event);
+                    var canvas=new Canvas();
+                    FloorTide.hud(new RenderGuiEvent.Pre(){public GuiGraphics getGuiGraphics(){return canvas;}});
+                    if(i<8)check(SimpleChannel.last==null,"no early cover "+path);
+                    if(i==8)check(canvas.opaque()==(path==-3||path>=3),"only compatibility paths draw HUD clouds");
+                }
                 check(lastAck()==token&&FloorTide.active(),"first ACK only "+path);
             }
             FloorTide.receive(incoming,System.nanoTime());
             var playing=(FloorTide.Clip)active.get(null);
             check(playing!=null&&playing.arrived,"arrival retained "+path);
-            int crests=0,curtains=0,frames=0;
+            int frames=0;
             while(FloorTide.active()&&frames<20){
                 playing.last=System.nanoTime()-100_000_000L;
-                if(path>=0||path==-2)FloorTide.render(terrain);
                 if(path!=-3)FloorTide.render(event);
                 var canvas=new Canvas();
                 var gui=new RenderGuiEvent.Pre(){public GuiGraphics getGuiGraphics(){return canvas;}};
                 FloorTide.hud(gui);
                 if(FloorTide.active()){
-                    check(gui.isCanceled()&&canvas.batch==1,"veil hidden HUD once per frame");
+                    check(gui.isCanceled()&&canvas.batch<=1,"veil hidden HUD once per frame");
                     check(SimpleChannel.last==null||lastAck()==token,"no early ACK on path "+path);
                 }
-                if(canvas.crest>0)crests++;
-                if(canvas.curtain>0)curtains++;
                 frames++;
             }
-            check(frames>=12&&frames<20&&crests>=6&&lastAck()==-token,"full wave before ACK "+path);
-            check((curtains>0)==(path!=0&&path!=2),"only failed captures use veil "+path);
-            check(live.isEmpty()&&(path>=0||colourCopies==0),"no leaked or late capture "+path);
+            check(frames==12&&lastAck()==-token,"full clouds before ACK "+path);
+            check(live.isEmpty()&&colourCopies==0&&depthCopies==0,"no leaks or captures "+path);
         }
         failAt=0;
     }
@@ -299,26 +314,25 @@ public final class TideTest {
             colourCopies=depthCopies=draws=0;failAt=failure;
             boolean failed=false;
             try(var surface=new PortalSurface(FLOOR)){
-                surface.draw(event,0,-1,pad,3);
-                surface.draw(event,1,-1,pad,3);
-                for(int i=0;i<6;i++)surface.draw(event,1+i*.1f,i*.19f,pad,3);
-                check(colourCopies==1&&draws==6,"capture exactly once");
-                check(depthCopies==(failure==2?2:7),"only read new depth during reveal");
+                surface.draw(event,0,-1,pad);
+                surface.draw(event,1,-1,pad);
+                for(int i=0;i<6;i++)surface.draw(event,1+i*.1f,i*.19f,pad);
+                check(colourCopies==0&&depthCopies==0&&draws==8,"all mist frames use no capture");
             }catch(IOException|IllegalStateException ex){failed=true;}
-            check(failed==(failure!=0&&failure!=2),"depth alone can fail");
+            check(failed==(failure>=3),"texture copy failures do not affect clouds");
             check(before.equals(state)&&flags.equals(enabled)&&live.isEmpty(),"restore GL on path "+failure);
         }
         failAt=0;colourCopies=depthCopies=0;
         try(var local=new PortalSurface(VICTORY)){
-            local.draw(event,1,-1,pad,0);local.draw(null,2.5f,-1,null,0);
-            local.draw(event,4,.51f,pad,0);
+            local.draw(event,1,-1,pad);local.draw(null,2.5f,-1,null);
+            local.draw(event,4,.51f,pad);
             check(colourCopies==0&&depthCopies==1,"built-in movie");
         }
-        for(int mode:new int[]{ENTRY,FAILURE}){
+        for(int mode:new int[]{ENTRY,FLOOR,FAILURE}){
             colourCopies=depthCopies=draws=0;
             try(var local=new PortalSurface(mode)){
-                local.draw(event,.4f,-1,pad,0);local.draw(null,1,-1,null,0);
-                local.draw(event,1.3f,.51f,pad,0);
+                local.draw(event,.4f,-1,pad);local.draw(null,1,-1,null);
+                local.draw(event,1.3f,.51f,pad);
                 check(colourCopies==0&&depthCopies==0&&draws==3,"pure pixel mist needs no captures");
             }
         }
@@ -326,6 +340,6 @@ public final class TideTest {
     }
     public static void main(String[] args)throws Exception{
         clips();terrain();surface();
-        System.out.println("Pass: seeded and legacy lifts, five terrace levels, stale HUD, projected ripples, missed capture, skipped render hooks, two-stage ACK, input lock, clouds, victory, respawn, F7, GL rollback.");
+        System.out.println("Pass: seeded and legacy lifts, five terrace levels, stale HUD, replay reset, skipped render hooks, two-stage ACK, input lock, identical lift and entry clouds, victory, respawn, F7, GL rollback.");
     }
 }

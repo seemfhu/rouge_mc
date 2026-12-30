@@ -67,18 +67,20 @@ public final class AwakeningPlate extends BookPlate {
             else m_280509_(x+i+1,y+j+1,x+i+2,y+j+2,0xff000000|palette[c-'0']);
         }
     }
-    private static void save(File file,boolean equipment)throws Exception{
+    private static void save(File file,boolean equipment,boolean mage)throws Exception{
         var canvas=new AwakeningPlate();
         int offer=equipment?-1:29;
-        var frame=new VaultNet.Frame(0,equipment?0:2,0,0,0,offer,0,0,0,0,0,0,0,0,0)
-            .route(0x82ed0418,Moon.SOUTH,Moon.mark(0,Moon.SOUTH));
-        var ranks=Arrays.stream(Card.values()).map(c->!equipment&&(c==Card.DRAW||c==Card.SPLIT)?1:0).toList();
+        var frame=new VaultNet.Frame(mage?4:0,equipment?0:2,equipment?0:22,0,0,offer,0,0,0,0,0,0,0,0,0)
+            .route(0x82ed0418,mage?Moon.EAST:Moon.SOUTH,mage?Moon.mark(Moon.mark(Moon.mark(0,Moon.SOUTH),Moon.WEST),Moon.EAST):Moon.mark(0,Moon.SOUTH));
+        var ranks=Arrays.stream(Card.values()).map(c->mage?(c==Card.STAR||c==Card.POWER?2:c==Card.BOUNCE||c==Card.CRIT?1:0):
+                !equipment&&(c==Card.DRAW||c==Card.SPLIT)?1:0).toList();
         var choices=List.of(example(1,Weapon.SWORD,"霜月长剑"),example(2,Weapon.AXE,"玄铁重斧"),
             example(3,Weapon.BOW,"风息长弓"),example(4,Weapon.SPELL,"星辰魔典"));
-        var hand=new VaultNet.Water(0,offer,equipment?0:3,equipment?1:4,!equipment,
-            equipment?choices:List.of(),equipment?List.of():List.of(Card.RAIN,Card.CHANCE,Card.SIGHT),ranks);
+        var hand=new VaultNet.Water(0,offer,equipment?0:mage?4:3,equipment?1:mage?6:4,!equipment,
+            equipment?choices:List.of(),equipment?List.of():mage?List.of(Card.DOUBLE,Card.CHANCE,Card.NOVA):
+                List.of(Card.RAIN,Card.CHANCE,Card.SIGHT),ranks,equipment?0:6);
         var field=VaultNet.class.getDeclaredField("water");field.setAccessible(true);field.set(null,hand);
-        VaultView.u=-.9;VaultView.v=.8;
+        VaultView.u=mage?-.5:-.9;VaultView.v=mage?.35:.8;
         VaultHud.render(canvas,frame);
         if(canvas.labels.size()<15)throw new AssertionError("No cards drawn");
         canvas.g.dispose();
@@ -94,7 +96,8 @@ public final class AwakeningPlate extends BookPlate {
     public static void main(String[] args)throws Exception{
         var dir=new File(args.length==0?"docs":args[0]);dir.mkdirs();
         Minecraft.m_91087_().f_91074_=new LocalPlayer();
-        save(new File(dir,"awakening.jpg"),true);
-        save(new File(dir,"awakening-blessings.jpg"),false);
+        save(new File(dir,"awakening.jpg"),true,false);
+        save(new File(dir,"awakening-blessings.jpg"),false,false);
+        save(new File(dir,"starfall.jpg"),false,true);
     }
 }

@@ -117,16 +117,21 @@ public final class Raid {
     }
     @SubscribeEvent(priority=net.minecraftforge.eventbus.api.EventPriority.LOWEST)
     public static void death(LivingDeathEvent e){
-        if(!(e.getEntity() instanceof Mob m)||!(e.getSource().m_7639_() instanceof ServerPlayer p))return;
-        if(!EmberCrypt.vault(p.m_284548_())||m.m_9236_()!=p.m_284548_())return;
-        var run=EmberCrypt.session(p.m_284548_());
+        if(e.isCanceled()||!(e.getEntity() instanceof Mob m)||
+                !(m.m_9236_() instanceof net.minecraft.server.level.ServerLevel level)||!EmberCrypt.vault(level))return;
+        var run=EmberCrypt.session(level);
+        if(run.modern()){
+            // Fire ticks and other delayed damage can lose their owner. The party
+            // earned this defeat if and only if the guard belongs to its live court.
+            if(run.phase()!=Journey.Phase.COMBAT||!Encounter.tagged(m,run))return;
+            var foe=Bestiary.identify(m.m_19880_());
+            for(var member:level.m_6907_())if(valid(member))of(member).dive.kill(member,run,m,foe);
+            return;
+        }
+        if(!(e.getSource().m_7639_() instanceof ServerPlayer p)||p.m_284548_()!=level)return;
         boolean city=Moon.city(run.atlas());
         if(city&&!Encounter.tagged(m,run))return;
         if(run.phase()==Journey.Phase.COMBAT&&m.m_19880_().contains("ec_guard_"+run.id())){
-            if(run.modern()){
-                for(var member:p.m_284548_().m_6907_())if(valid(member))of(member).dive.kill(member);
-                return;
-            }
             var r=of(p);var k=r.kit;
             r.skills.effects.stars.kill(p,run,k,m);
             if(k.has(Sigil.ASH))r.skills.effects.burst(p,run,m,8+run.id()/3,Skill.FIRE);

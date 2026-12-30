@@ -320,6 +320,85 @@ public class FormationIronTest {
         p.place=RuntimeTest.over;world.expire();
         check(world.shots.stream().allMatch(q->q.removed),"owner left");
     }
+    static void modernBook(){
+        var shots=new ArrayList<AbstractMagicProjectile>();
+        var field=new BlessingCritTest.Water(){
+            @Override public boolean m_7967_(Entity entity){
+                if(reject)return false;
+                var q=(AbstractMagicProjectile)entity;
+                var event=new EntityJoinLevelEvent(q);listener.reload(event);
+                check(!event.isCanceled(),"book shot tracked before insertion");
+                listener.spawned(event);shots.add(q);return true;
+            }
+        };
+        field.id=RuntimeTest.vault.id;
+        var p=new User(){public double m_20188_(){return 98.62;}public int m_19879_(){return 1001;}};
+        p.place=field;p.x=p.z=.5;p.y=97;
+        var raid=Raid.of(p);var run=EmberCrypt.session(field);
+        var style=raid.dive.style;var b=raid.kit.blessings;
+        b.equip(Weapon.SPELL,8);b.focus(1.3f,Skill.ICE);
+        class Target extends Marked{
+            Target(int id,double x){super(id,x,run.id(),true);world=field;field.guards.add(this);}
+            public Set<String> m_19880_(){return Set.of(tag,"ec_run_"+run.origin,"ec_node_"+run.node());}
+            public double m_20188_(){return 98.6;}
+        }
+        var target=new Target(1,5);
+        var other=new Target(2,7);
+        check(style.launch(p,run,target),"book launch");
+        var missile=shots.get(0);
+        check(missile instanceof io.redspace.ironsspellbooks.entity.spells.magic_missile.MagicMissileProjectile
+            &&missile.m_19749_()==p&&missile.tracking==target,"real missile owner and lock");
+        approx(missile.getDamage(),b.arcane());
+        for(int i=0;i<12;i++)style.tick(p,run);
+        approx(target.damage,0);
+        b.add(Blessings.Card.STAR);b.add(Blessings.Card.ORBIT);
+        check(style.launch(p,run,target)&&shots.get(1) instanceof MagicArrowProjectile,"native piercing arrow");
+        var arrow=shots.get(1);
+        approx(arrow.getDamage(),b.arcane()*1.15f);
+        check(arrow.direction.f_82479_>missile.direction.f_82479_,"increased velocity");
+        b.add(Blessings.Card.RIME);b.add(Blessings.Card.RIME);b.add(Blessings.Card.EMBER);
+        check(style.launch(p,run,target),"book starfall");
+        for(int t=1;t<=5;t++){
+            style.tick(p,run);
+            check(shots.size()==3+t/2,"staggered descent");
+        }
+        for(int i=2;i<5;i++){
+            var comet=shots.get(i);
+            check(comet instanceof Comet&&comet.y>104&&comet.direction.f_82480_<0&&comet.radius==3.25f
+                &&comet.tracking==target&&comet.m_19749_()==p,"falling comet");
+            approx(comet.getDamage(),b.arcane()*(i==2?1.15f:.20f));
+        }
+        for(var q:shots){
+            var source=IronTest.from(q);
+            for(var m:List.of(target,other)){
+                var hit=RapidTest.attack(m,source,q.getDamage());listener.protect(hit);
+                check(!hit.isCanceled()&&RapidTest.rapid(source),"book shot allowed against guard");
+                listener.impact(new LivingDamageEvent(m,source,q.getDamage()));
+            }
+            var repeat=RapidTest.attack(target,source,q.getDamage());listener.protect(repeat);
+            check(repeat.isCanceled(),"cannot hit the same mob on block and entity contact");
+        }
+        style.tick(p,run);
+        // Three leaders and two secondary comets, each with two contacts. Only one resonance.
+        approx(target.damage,11);approx(other.damage,0);
+        check(shots.size()==6&&shots.get(5).getClass()==missile.getClass(),"exactly one orbit from three primaries");
+        style.reset();field.reject=true;target.damage=0;
+        check(!style.launch(p,run,target),"vetoed starfall");
+        field.reject=false;
+        for(int t=0;t<15;t++)style.tick(p,run);
+        check(target.damage==0&&shots.size()==6,"no copies or fallback on entity veto");
+        var star=SpellRegistry.test.get("irons_spellbooks:starfall");
+        star.enabled=false;
+        check(style.launch(p,run,target),"disabled native family falls back");
+        for(int t=0;t<13;t++)style.tick(p,run);
+        star.enabled=true;
+        approx(target.damage,b.arcane()*1.55f);
+        check(shots.size()==6,"no disabled family emitted");
+        field.time=14;
+        var end=new TickEvent.LevelTickEvent();end.phase=TickEvent.Phase.END;end.level=field;
+        listener.expire(end);
+        check(shots.stream().allMatch(q->q.removed),"expire old book projectiles");
+    }
     public static void main(String[] args)throws Exception{
         MinecraftForge.EVENT_BUS=l->listener=(IronSchoolHooks)l;
         RuntimeTest.main(args);new EmberCrypt();
@@ -333,7 +412,7 @@ public class FormationIronTest {
         check(families.size()==11,"legacy formation entities "+families);
         skills(families);
         check(families.size()==15,"all native entities "+families);
-        runes();tempest();limits();
-        System.out.println("Pass (Iron API doubles): 15 entities, cloudless poison, timed ice block, fire arrow splash, firebolt, adjustable lightning, first-impact rune, four passive pairs, Tempest with all modifiers, automatic blade, velocity, ownership, targeting, cooldown bypass, split, echo, caps, veto, expiry, reloaded and disabled entities.");
+        runes();tempest();limits();modernBook();
+        System.out.println("Pass (Iron API doubles): three book forms, native resonance, splash deduplication, 15 entities, cloudless poison, timed ice block, fire arrow splash, firebolt, adjustable lightning, first-impact rune, four passive pairs, Tempest with all modifiers, automatic blade, velocity, ownership, targeting, cooldown bypass, split, echo, caps, veto, expiry, reloaded and disabled entities.");
     }
 }

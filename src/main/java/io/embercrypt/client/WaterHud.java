@@ -82,11 +82,15 @@ final class WaterHud {
     }
     private record Deck(int center,int top,int pitch,int size,int height){
         Deck(int w,int h,Water d){
-            this(w/2,d.offer()<0?(h-GEAR_H)/2:min(h-CARD_H-24,h/2-CARD_H/2+21),
+            this(w/2,d.offer()<0?(h-GEAR_H)/2:min(h-CARD_H-30,h/2-CARD_H/2+21),
                 min(d.offer()<0?126:120,(w-6)/max(1,count(d))),count(d),d.offer()<0?GEAR_H:CARD_H);
         }
         int left(int i){return center-size*pitch/2+i*pitch+2;}
         int width(){return pitch-4;}
+        int footer(){return top+height+5;}
+        int bar(){return min(304,pitch*3-6);}
+        int refreshLeft(){return center+bar()/2-98;}
+        boolean refreshHit(int x,int y){return hit(x,y,refreshLeft(),footer(),98,21);}
         int arrow(int i,int direction){return left(i)+(direction<0?4:width()-22);}
         int turn(int i,int x,int y){
             if(!racks.get(i).multiple())return 0;
@@ -103,10 +107,17 @@ final class WaterHud {
         if(d.offer()<0)VaultNet.act(VaultNet.EQUIP,racks.get(slot).choice().id());
         else if(d.offer()>0)VaultNet.act(slot,d.offer());
     }
+    private static boolean affordable(Frame f,Water d){
+        return d.offer()>0&&d.refreshPrice()>0&&f.coins()>=d.refreshPrice();
+    }
+    private static void refresh(Frame f,Water d){
+        if(affordable(f,d))VaultNet.act(VaultNet.REROLL,d.offer());
+    }
     static void key(int key,Frame f){
         var d=current(f);
         if(d==null||f.phase()==Journey.Phase.COMPLETE.ordinal())return;
         if(f.offer()==0){if(key==66)VaultView.toggle();return;}
+        if(key==VaultKeys.REROLL){refresh(f,d);return;}
         if(key>=49&&key<=51)select(d,key-49);
         if(d.offer()>=0||racks.isEmpty())return;
         if(key==263||key==262)racks.get(focus).turn(key==263?-1:1);
@@ -122,6 +133,7 @@ final class WaterHud {
         if(f.phase()==Journey.Phase.COMPLETE.ordinal())return false;
         if(f.offer()!=0){
             var deck=new Deck(w,h,d);
+            if(d.offer()>0&&deck.refreshHit(x,y)){refresh(f,d);return true;}
             int i=deck.hover(x,y);
             if(i>=0&&d.offer()<0){
                 int dir=deck.turn(i,x,y);
@@ -130,7 +142,7 @@ final class WaterHud {
             select(d,i);return true;
         }
         if(hit(x,y,w-74,7,67,21)){VaultView.toggle();return true;}
-        return hit(x,y,7,7,146,42)||hoverBlessing(d,x,y)!=null;
+        return hit(x,y,7,7,146,42)||hit(x,y,156,7,walletWidth(w),20)||hoverBlessing(d,x,y)!=null;
     }
     static int width(String s){return Minecraft.m_91087_().f_91062_.m_92895_(s);}
     static String fit(String text,int limit){
@@ -168,6 +180,14 @@ final class WaterHud {
         center(g,81,37,Moon.name(f.node()),WHITE);
         int gates=Moon.gates(f.visited());
         label(g,109,37,"水闸 "+gates+"/2",gates==2?MINT:DIM);
+    }
+    private static int walletWidth(int w){return min(46,max(0,w-233));}
+    private static void wallet(GuiGraphics g,int w,Frame f){
+        int span=walletWidth(w);
+        if(span<22)return;
+        frame(g,156,7,span,20,DEEP,0xff926c3a);
+        if(span>=36)PickupHud.coin(g,165,17,.24,255);
+        center(g,156+(span+(span>=36?13:0))/2,13,""+f.coins(),GOLD);
     }
     private static void mode(GuiGraphics g,int w,Frame f,int x,int y){
         int a=w-74;
@@ -240,10 +260,11 @@ final class WaterHud {
         int x=156,y=32,span=min(w-x-5,136);
         if(span<85)return;
         frame(g,x,y,span,45,DEEP,hue(type));
-        String heading=role(type)+" · "+passive(type);
+        int arcane=Blessings.arcaneRanks(d.ranks());
+        String heading=role(type)+" · "+(type==Weapon.SPELL?Blessings.form(arcane).title:passive(type));
         center(g,x+span/2,y+6,fit(heading,span-8),hue(type));
         center(g,x+span/2,y+19,fit(action,span-8),WHITE);
-        center(g,x+span/2,y+32,fit("距离 "+stats.distance()+" 格",span-8),DIM);
+        center(g,x+span/2,y+32,fit(type==Weapon.SPELL?Blessings.form(arcane).progress(arcane):"距离 "+stats.distance()+" 格",span-8),DIM);
     }
     private static void tile(GuiGraphics g,int x,int y,int w,int height,int i,int hue,boolean hot){
         frame(g,x+1,y+2,w,height,0xb507101a,0x7307111c);
@@ -362,7 +383,50 @@ final class WaterHud {
         for(int i=0;i<36;i++)if(bag.m_8020_(i).m_41619_())return false;
         return true;
     }
-    private static void deal(GuiGraphics g,int w,int h,Water d,int px,int py){
+    private static void draftHeader(GuiGraphics g,Deck deck,Water d,int hot){
+        int n=Blessings.arcaneRanks(d.ranks());
+        String title=d.premium()?"潮汐祝福 · 至多升两级":"选择祝福";
+        String next="";
+        if(n>0||d.cards().stream().anyMatch(Card::arcane)){
+            var form=Blessings.form(n);
+            next=form==Blessings.Form.CASCADE?form.title+" · 已觉醒":form.progress(n);
+            if(hot>=0){
+                Card c=d.cards().get(hot);
+                if(c.arcane()){
+                    int after=n+c.gain(d.ranks().get(c.ordinal()),d.premium());
+                    var upgraded=Blessings.form(after);
+                    if(form!=upgraded)next="选中觉醒 → "+upgraded.title;
+                    else if(form!=Blessings.Form.CASCADE)next=form.progress(after);
+                }
+            }
+        }
+        int tw=width(title)+20,pw=next.isEmpty()?0:width(next)+22;
+        int a=deck.center-(tw+pw)/2,y=deck.top-24;
+        frame(g,a,y,tw+pw,19,DEEP,EDGE);
+        center(g,a+tw/2,y+6,title,d.premium()?GOLD:MINT);
+        if(pw>0){
+            box(g,a+tw,y+4,1,11,EDGE);
+            center(g,a+tw+pw/2,y+6,next,next.startsWith("选中")?GOLD:0xffd2bdff);
+        }
+    }
+    private static void draftFooter(GuiGraphics g,Frame f,Deck deck,Water d,int px,int py){
+        int x=deck.center-deck.bar()/2,y=deck.footer(),r=deck.refreshLeft();
+        frame(g,x,y,r-x-4,21,DEEP,EDGE);
+        PickupHud.coin(g,x+11,y+10,.22,255);
+        label(g,x+21,y+7,""+f.coins(),GOLD);
+        box(g,x+48,y+5,1,11,EDGE);
+        boolean hover=deck.refreshHit(px,py),enabled=affordable(f,d);
+        String hint=deck.size==3?"1 / 2 / 3  选牌":deck.size==2?"1 / 2  选牌":"1  选牌";
+        if(hover)hint=d.refreshPrice()==0?"没有新候选":enabled?"保留品质换牌":"还差 "+(d.refreshPrice()-f.coins())+" 金币";
+        center(g,(x+48+r-4)/2,y+7,fit(hint,r-x-59),hover?WHITE:DIM);
+        int ink=enabled?hover?WHITE:GOLD:DIM;
+        frame(g,r,y,98,21,enabled?hover?0xff745020:0xff49351f:DEEP,enabled?ink:EDGE);
+        frame(g,r+5,y+4,14,13,DEEP,enabled?GOLD:EDGE);
+        center(g,r+12,y+7,VaultKeys.REROLL_NAME,ink);
+        String line=d.refreshPrice()==0?"无可刷新":"刷新  "+d.refreshPrice()+" 金";
+        center(g,r+57,y+7,line,ink);
+    }
+    private static void deal(GuiGraphics g,int w,int h,Frame f,Water d,int px,int py){
         var deck=new Deck(w,h,d);
         boolean equip=d.offer()<0;
         int hot=deck.hover(px,py),cx=w/2,y=deck.top;
@@ -377,26 +441,28 @@ final class WaterHud {
             mouseX=px;mouseY=py;
             if(hot>=0&&racks.get(hot).multiple())focus=hot;
         }
-        String title=equip?"武器觉醒":d.premium()?"潮汐祝福 · 至多升两级":"选择祝福";
-        frame(g,cx-68,y-24,136,18,DEEP,EDGE);
-        center(g,cx,y-19,title,d.premium()&&!equip?GOLD:MINT);
+        if(equip){
+            frame(g,cx-68,y-24,136,18,DEEP,EDGE);
+            center(g,cx,y-19,"武器觉醒",MINT);
+        }else draftHeader(g,deck,d,hot);
         for(int i=0;i<deck.size;i++){
             if(equip)equipment(g,deck,i,i==hot,deck.turn(i,px,py));
             else blessing(g,d.cards().get(i),d,deck.left(i),y,deck.width(),i,i==hot);
         }
+        if(!equip){draftFooter(g,f,deck,d,px,py);return;}
         String note;
-        if(equip&&hot>=0)note=hint(racks.get(hot));
-        else if(equip&&packed())note="佩戴的法术书需要背包留一格";
-        else if(equip&&racks.stream().anyMatch(Rack::multiple))note="← → 切换同类  ·  悬停图标查看属性";
-        else note=equip?"悬停图标查看属性":d.premium()?"显示每级效果":"选完继续探索";
+        if(hot>=0)note=hint(racks.get(hot));
+        else if(packed())note="佩戴的法术书需要背包留一格";
+        else if(racks.stream().anyMatch(Rack::multiple))note="← → 切换同类  ·  悬停图标查看属性";
+        else note="悬停图标查看属性";
         String keys=deck.size==1?"1":deck.size==2?"1 / 2":"1 / 2 / 3";
-        String footer=equip&&hot>=0?note:keys+" 或点击选择  ·  "+note;
-        if(width(footer)>w-24&&equip&&hot<0)footer="点击选择 · "+note;
+        String footer=hot>=0?note:keys+" 或点击选择  ·  "+note;
+        if(width(footer)>w-24&&hot<0)footer="点击选择 · "+note;
         footer=fit(footer,w-24);
         int span=width(footer)+18;
         frame(g,cx-span/2,y+deck.height+5,span,17,DEEP,EDGE);
         center(g,cx,y+deck.height+10,footer,DIM);
-        if(equip&&hot>=0&&hit(px,py,deck.left(hot)+deck.width()/2-10,y+20,20,20)){
+        if(hot>=0&&hit(px,py,deck.left(hot)+deck.width()/2-10,y+20,20,20)){
             var stack=racks.get(hot).choice().icon();
             if(!stack.m_41619_())g.m_280153_(Minecraft.m_91087_().f_91062_,stack,px,py);
         }
@@ -412,8 +478,9 @@ final class WaterHud {
             frame(g,w/2-111,h-53,222,45,DEEP,GOLD);
             center(g,w/2,h-44,"沉月水城 · 通关",GOLD);
             center(g,w/2,h-27,"挑战完成 · 选择再战或返回",WHITE);
-        }else if(d.offer()!=0)deal(g,w,h,d,x,y);
-        else mode(g,w,f,x,y);
+        }else if(d.offer()!=0)deal(g,w,h,f,d,x,y);
+        else{wallet(g,w,f);mode(g,w,f,x,y);}
+        if(d.offer()>0)Harvest.deal(g);
         if(d.offer()==0){
             blessings(g,w,d,x,y);
             if(!complete&&hit(x,y,7,7,146,42))passiveTip(g,w,f,d);

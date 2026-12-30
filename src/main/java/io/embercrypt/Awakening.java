@@ -10,6 +10,7 @@ import net.minecraft.world.entity.projectile.AbstractArrow;
 import net.minecraft.world.item.BowItem;
 import net.minecraft.world.item.ItemStack;
 import static io.embercrypt.Blessings.Card.*;
+import io.embercrypt.Blessings.Form;
 import static java.lang.Math.*;
 
 /**
@@ -25,6 +26,7 @@ final class Awakening {
     private record Impact(Mob target,Weapon weapon,boolean fragment){}
     private final Deque<Impact> hits=new ArrayDeque<>();
     private final List<Bolt> bolts=new ArrayList<>();
+    private final Deque<Rain> rain=new ArrayDeque<>();
     private final Map<Mob,Debuff> effects=new IdentityHashMap<>();
     private static final class Debuff {
         int broken,shock,ice,heat,burn;
@@ -32,7 +34,7 @@ final class Awakening {
     }
     Awakening(Blessings build){b=build;}
     void reset(){
-        strikes=rounds=blocks=0;marked=null;hits.clear();bolts.clear();effects.clear();
+        strikes=rounds=blocks=0;marked=null;hits.clear();bolts.clear();rain.clear();effects.clear();
     }
     private boolean blade(){
         return switch(b.weapon()){case FIST,SWORD,AXE -> true;default -> false;};
@@ -208,44 +210,94 @@ final class Awakening {
         area(p,r,m,3+b.rank(FRAG),Skill.FIRE,force);
     }
 
+    // One dispatch path for book attacks, including the two delayed drops. A rejected
+    // Forge spawn cannot spend a round, create copies, or replay as dungeon damage.
+    record Shot(Form form,float damage,boolean primary,double x,double y,double z){
+        static final float RADIUS=3.25f;
+    }
+    private record Rain(Mob target,float damage,double side,int delay){}
     private static final class Bolt {
         Mob target;
-        final float damage;
-        final boolean primary;
+        final Shot shot;
         double x,y,z;
         int age;
-        Bolt(ServerPlayer p,Mob m,float amount,boolean leader,double side){
-            target=m;damage=amount;primary=leader;
-            x=p.m_20185_()+side;y=p.m_20188_()-.24+abs(side);z=p.m_20189_()-side*.45;
-        }
+        Bolt(Mob m,Shot s){target=m;shot=s;x=s.x;y=s.y;z=s.z;}
     }
-    boolean launch(ServerPlayer p,Journey r,Mob target){
-        if(b.weapon()!=Weapon.SPELL||!valid(p,r,target)||bolts.size()>=12)return false;
-        p.m_21011_(InteractionHand.MAIN_HAND,true);
-        bolts.add(new Bolt(p,target,b.arcane(),true,0));
-        if(++rounds%2==0&&b.rank(DOUBLE)>0)
-            bolts.add(new Bolt(p,target,b.arcane()*.25f*b.rank(DOUBLE),false,-.6));
+    private boolean release(ServerPlayer p,Journey r,Mob m,Form form,float damage,boolean primary,double side){
+        boolean sky=form==Form.CASCADE;
+        double x=sky?m.m_20185_()-1.6+side:p.m_20185_()+side;
+        double y=sky?m.m_20186_()+8+abs(side):p.m_20188_()-.24+abs(side);
+        double z=sky?m.m_20189_()-1.6-side:p.m_20189_()-side*.45;
+        var shot=new Shot(form,damage,primary,x,y,z);
+        var provider=SkillBook.provider();
+        if(provider!=null)switch(provider.fire(p,r,m,shot)){
+            case SENT -> {return true;}
+            case REJECTED -> {return false;}
+            case FALLBACK -> {}
+        }
+        if(bolts.size()>=(primary?12:11))return false;
+        bolts.add(new Bolt(m,shot));
         return true;
     }
+    boolean launch(ServerPlayer p,Journey r,Mob target){
+        if(b.weapon()!=Weapon.SPELL||!valid(p,r,target))return false;
+        Form form=b.form();
+        float base=b.arcane();
+        if(!release(p,r,target,form,base*form.power,true,0))return false;
+        p.m_21011_(InteractionHand.MAIN_HAND,true);
+        if(form==Form.CASCADE&&rain.size()<=4){
+            rain.add(new Rain(target,base*.20f,-1.35,2));
+            rain.add(new Rain(target,base*.20f,1.35,4));
+        }
+        if(++rounds%2==0&&b.rank(DOUBLE)>0)
+            release(p,r,target,form==Form.MISSILE?form:Form.ARROW,base*.25f*b.rank(DOUBLE),false,-.6);
+        return true;
+    }
+    private static Mob retarget(ServerPlayer p,Journey r,Mob target){
+        if(valid(p,r,target))return target;
+        for(var m:Raid.guards(p,r.id(),14))if(valid(p,r,m))return m;
+        return null;
+    }
     private void fly(ServerPlayer p,Journey r){
-        for(var it=bolts.iterator();it.hasNext();){
-            Bolt bolt=it.next();Mob m=bolt.target;
-            if(++bolt.age>20){it.remove();continue;}
-            if(!valid(p,r,m)){
-                var next=Raid.guards(p,r.id(),14);
-                if(next.isEmpty()||!valid(p,r,next.get(0))){it.remove();continue;}
-                m=bolt.target=next.get(0);
+        for(int i=rain.size();i>0;i--){
+            var drop=rain.removeFirst();
+            if(drop.delay>1)rain.addLast(new Rain(drop.target,drop.damage,drop.side,drop.delay-1));
+            else{
+                var m=retarget(p,r,drop.target);
+                if(m!=null)release(p,r,m,Form.CASCADE,drop.damage,false,drop.side);
             }
+        }
+        for(var it=bolts.iterator();it.hasNext();){
+            Bolt bolt=it.next();var s=bolt.shot;
+            if(++bolt.age>20){it.remove();continue;}
+            Mob m=bolt.target=retarget(p,r,bolt.target);
+            if(m==null){it.remove();continue;}
             double dx=m.m_20185_()-bolt.x,dy=(m.m_20186_()+m.m_20188_())*.5-bolt.y,dz=m.m_20189_()-bolt.z;
-            double step=min(1,1.7/max(.001,sqrt(dx*dx+dy*dy+dz*dz)));
+            double step=min(1,s.form.speed/max(.001,sqrt(dx*dx+dy*dy+dz*dz)));
             for(int i=0;i<3;i++){
                 bolt.x+=dx*step/3;bolt.y+=dy*step/3;bolt.z+=dz*step/3;
-                p.m_284548_().m_8767_(bolt.primary?ParticleTypes.f_175830_:ParticleTypes.f_123810_,
+                p.m_284548_().m_8767_(s.form==Form.MISSILE?ParticleTypes.f_175830_:ParticleTypes.f_123810_,
                     bolt.x,bolt.y+.12*sin(bolt.age+i*2),bolt.z,2,.04,.04,.04,.01);
             }
             if(step<1)continue;
             it.remove();
-            if(m.m_6469_(Elements.source(p,Skill.ARCANE),bolt.damage)&&bolt.primary)echo(m,Weapon.SPELL);
+            if(m.m_6469_(Elements.source(p,Skill.ARCANE),s.damage)&&s.primary)echo(m,Weapon.SPELL);
+            if(s.form==Form.CASCADE){
+                p.m_284548_().m_8767_(ParticleTypes.f_175830_,bolt.x,bolt.y,bolt.z,14,.7,.26,.7,.09);
+                area(p,r,m,Shot.RADIUS,Skill.ARCANE,s.damage);
+            }else if(s.form==Form.ARROW)pierce(p,r,m,s);
+        }
+    }
+    private void pierce(ServerPlayer p,Journey r,Mob target,Shot shot){
+        double dx=target.m_20185_()-shot.x,dz=target.m_20189_()-shot.z;
+        double length=hypot(dx,dz);
+        if(length<.01)return;
+        double ux=dx/length,uz=dz/length;
+        for(Mob other:Raid.guards(p,r.id(),18)){
+            if(other==target)continue;
+            double x=other.m_20185_()-shot.x,z=other.m_20189_()-shot.z;
+            double along=x*ux+z*uz;
+            if(along>0&&along<=18&&abs(x*uz-z*ux)<.75)hit(p,r,other,Skill.ARCANE,shot.damage);
         }
     }
     private void resonate(ServerPlayer p,Journey r,Mob m,int n){
@@ -258,8 +310,9 @@ final class Awakening {
             chain(p,r,m,Skill.ARCANE,b.rank(BOUNCE),b.arcane()*.42f*(1+b.rank(NOVA)));
         if(n%(3-b.rank(CHORUS))!=0)return;
         int stars=b.rank(ORBIT)+(b.affinity()==Skill.ARCANE?1:0);
-        for(int i=0;i<stars&&bolts.size()<12;i++)
-            bolts.add(new Bolt(p,m,b.arcane()*.45f,false,(i%2==0?1:-1)*(.48+.28*i)));
+        Mob next=stars>0?retarget(p,r,m):null;
+        if(next!=null)for(int i=0;i<stars;i++)
+            release(p,r,next,Form.MISSILE,b.arcane()*.45f,false,(i%2==0?1:-1)*(.48+.28*i));
         int thunder=b.rank(CHAIN)+(b.affinity()==Skill.LIGHTNING?1:0);
         if(thunder>0){
             hit(p,r,m,Skill.LIGHTNING,4);

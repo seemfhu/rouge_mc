@@ -345,6 +345,7 @@ public final class VaultView {
         else if(water()&&override>0){if(path.isEmpty())override--;}
         else if(!awaitingMap(state))advance(state);
         Spoils.tick(inside());
+        Harvest.tick(inside());
         VaultAir.tick(state);
         if(miss>0)miss--;
     }
@@ -487,6 +488,7 @@ public final class VaultView {
                 if(foe!=null&&foe.m_6084_())VaultHud.foe(g,camera,foe,f);
             }
         }
+        if(camera!=null&&!sheet)Harvest.draw(g,camera,e.getPartialTick());
         g.m_280262_();
         var pose=g.m_280168_();
         pose.m_85836_();

@@ -16,16 +16,20 @@ public final class VaultNet {
     public static Battle battle(){return battle;}
     public static Frame frame(){return latest;}
     private static final ArrayDeque<Burst> drops=new ArrayDeque<>();
-    public static void clear(){latest=null;battle=null;water=null;drops.clear();}
+    public static void clear(){latest=null;battle=null;water=null;drops.clear();harvests.clear();}
     private static volatile Water water;
     public static Water water(){return water;}
     public static final int EQUIP=15;
     /** Private equipment and card offers are only transmitted to their owner. */
     public record Water(int origin,int offer,int xp,int level,boolean premium,List<Loadout.Choice> choices,
-                        List<Blessings.Card> cards,List<Integer> ranks){
+                        List<Blessings.Card> cards,List<Integer> ranks,int refreshPrice){
+        public Water(int origin,int offer,int xp,int level,boolean premium,List<Loadout.Choice> choices,
+                     List<Blessings.Card> cards,List<Integer> ranks){
+            this(origin,offer,xp,level,premium,choices,cards,ranks,0);
+        }
         public Water{
             choices=List.copyOf(choices);cards=List.copyOf(cards);ranks=List.copyOf(ranks);
-            if(choices.size()>Loadout.MAX_CHOICES||cards.size()>3||ranks.size()!=Blessings.ALL.length)
+            if(refreshPrice<0||choices.size()>Loadout.MAX_CHOICES||cards.size()>3||ranks.size()!=Blessings.ALL.length)
                 throw new IllegalArgumentException("Invalid water hand");
         }
         void encode(FriendlyByteBuf b){
@@ -35,6 +39,7 @@ public final class VaultNet {
             b.m_130130_(cards.size());
             for(var c:cards)b.m_130130_(c.ordinal());
             for(int n:ranks)b.m_130130_(n);
+            b.m_130130_(refreshPrice);
         }
         static Water read(FriendlyByteBuf b){
             int origin=b.m_130242_(),offer=b.m_130242_(),xp=b.m_130242_(),level=b.m_130242_();
@@ -53,7 +58,7 @@ public final class VaultNet {
             }
             var ranks=new ArrayList<Integer>();
             for(var c:Blessings.ALL)ranks.add(b.m_130242_());
-            return new Water(origin,offer,xp,level,premium,choices,cards,ranks);
+            return new Water(origin,offer,xp,level,premium,choices,cards,ranks,b.m_130242_());
         }
     }
     static void water(ServerPlayer p,Water data){channel.send(PacketDistributor.PLAYER.with(()->p),data);}
@@ -84,6 +89,29 @@ public final class VaultNet {
     static boolean online(){return channel!=null;}
     static void cue(ServerPlayer player,PassageCue cue){
         channel.send(PacketDistributor.PLAYER.with(()->player),cue);
+    }
+    // A cosmetic receipt, never a pickup request. The wallet already belongs to the server.
+    private static final ArrayDeque<HarvestCue> harvests=new ArrayDeque<>();
+    public static HarvestCue pollHarvest(){return harvests.poll();}
+    static void harvest(ServerPlayer p,HarvestCue cue){
+        if(channel!=null)channel.send(PacketDistributor.PLAYER.with(()->p),cue);
+    }
+    public record HarvestCue(double x,double y,double z,int origin,int seed,int tier,int gold,int xp){
+        public HarvestCue{
+            if(!Double.isFinite(x)||!Double.isFinite(y)||!Double.isFinite(z)||
+               Math.abs(x)>30000000||Math.abs(z)>30000000||Math.abs(y)>4096||
+               tier<0||tier>=Arena.TIERS||gold<0||gold>65535||xp<0||xp>65535||gold+xp==0)
+                throw new IllegalArgumentException("Invalid harvest receipt");
+        }
+        void encode(FriendlyByteBuf b){
+            Burst.writePosition(b,x);Burst.writePosition(b,y);Burst.writePosition(b,z);
+            b.m_130130_(origin);b.m_130130_(seed);b.m_130130_(tier);
+            b.m_130130_(gold);b.m_130130_(xp);
+        }
+        static HarvestCue read(FriendlyByteBuf b){
+            return new HarvestCue(Burst.readPosition(b),Burst.readPosition(b),Burst.readPosition(b),
+                b.m_130242_(),b.m_130242_(),b.m_130242_(),b.m_130242_(),b.m_130242_());
+        }
     }
     public static Burst pollBurst(){return drops.poll();}
     /** Owner-only visual receipt. Source coordinates denote the feet or chest base. */
@@ -219,7 +247,15 @@ public final class VaultNet {
         if(channel!=null)channel.sendToServer(new Tactics.Decision(action,token,value));
     }
     static void register(){
-        channel=NetworkRegistry.newSimpleChannel(new ResourceLocation("embercrypt","vault"),()->"27","27"::equals,"27"::equals);
+        channel=NetworkRegistry.newSimpleChannel(new ResourceLocation("embercrypt","vault"),()->"28","28"::equals,"28"::equals);
+        channel.registerMessage(9,HarvestCue.class,HarvestCue::encode,HarvestCue::read,(msg,handle)->{
+            var ctx=handle.get();
+            ctx.enqueueWork(()->{
+                if(harvests.size()>=48)harvests.removeFirst();
+                harvests.addLast(msg);
+            });
+            ctx.setPacketHandled(true);
+        },Optional.of(NetworkDirection.PLAY_TO_CLIENT));
         channel.registerMessage(7,Tactics.Sheet.class,Tactics.Sheet::encode,Tactics.Sheet::read,(msg,handle)->{
             var ctx=handle.get();
             ctx.enqueueWork(()->{readySheet=msg;waiting=msg.mode()==Tactics.WAIT;});

@@ -12,34 +12,15 @@ import java.nio.charset.StandardCharsets;
 import static org.lwjgl.opengl.GL33C.*;
 import static io.embercrypt.VaultNet.PassageCue.*;
 
-/** A single GPU-only departure capture and a short pass over the live destination.
- * Nothing is read back to the CPU or rendered recursively. Render thread only. */
+/** All dungeon transfers use the same procedural clouds. Only the return
+ * voyage can sample world depth. Nothing captures the outgoing terrain. */
 final class PortalSurface implements AutoCloseable {
-    private static final int TEX=3553, UNIT=33984, RGBA8=32856, DEPTH24=33190;
+    private static final int TEX=3553, UNIT=33984, DEPTH24=33190;
     private static final int DEPTH=2929,CULL=2884,BLEND=3042,ADD=32774;
-    private static final int[] COLOURS={
-        0xff99bf,0x79e7ff,0xff803b,0xd1a0ff,0xff4777,0x39efd2,0xffc14c,0xad8eff
-    };
     private final int mode;
-    private int program,vao,film,oldDepth,liveDepth;
+    private int program,vao,liveDepth;
     private int depthWidth,depthHeight;
-    private boolean captured,depthDisabled,oldValid;
-    private Basis source;
-    private record Basis(float[] inverse,float[] forward,float x,float y,float z){
-        static Basis at(RenderLevelStageEvent event,Vec3 feet,boolean saveProjection){
-            var inv=new Matrix4f(RenderSystem.getInverseViewRotationMatrix())
-                    .mul(new Matrix4f(event.getProjectionMatrix()).invert());
-            var eye=event.getCamera().m_90583_();
-            return new Basis(inv.get(new float[16]),saveProjection?inv.invert().get(new float[16]):null,
-                (float)(eye.f_82479_-feet.f_82479_),
-                (float)(eye.f_82480_-feet.f_82480_),(float)(eye.f_82481_-feet.f_82481_));
-        }
-        void bind(int matrix,int eye){
-            glUniformMatrix4fv(matrix,false,inverse);
-            glUniform3f(eye,x,y,z);
-        }
-    }
-
+    private boolean depthDisabled;
     PortalSurface(int mode){this.mode=mode;}
     static String resource(String file)throws IOException{
         try(var in=PortalSurface.class.getResourceAsStream("/assets/embercrypt/shaders/passage/"+file)){
@@ -73,14 +54,10 @@ final class PortalSurface implements AutoCloseable {
     }
     private void prepare()throws IOException{
         if(program!=0)return;
-        String fragment=resource("pass.frag");
-        if(mode!=FLOOR){
-            String library=mode==VICTORY?"#define RETURN 1\n":"#define MIST 1\n";
-            library+=resource("clouds.glsl");
-            if(mode==VICTORY)library+="\n"+resource("sea.glsl");
-            fragment=fragment.replace("// @scene",library);
-        }
-        program=link(fragment);
+        String library=mode==VICTORY?"#define RETURN 1\n":"#define MIST 1\n";
+        library+=resource("clouds.glsl");
+        if(mode==VICTORY)library+="\n"+resource("sea.glsl");
+        program=link(resource("pass.frag").replace("// @scene",library));
         vao=glGenVertexArrays();
         if(vao==0)throw new IOException("No vertex array");
     }
@@ -119,55 +96,31 @@ final class PortalSurface implements AutoCloseable {
         return !depthDisabled;
     }
     private int u(String name){return glGetUniformLocation(program,name);}
-    void draw(RenderLevelStageEvent event,float age,float reveal,Vec3 feet,int room)throws IOException{
+    void draw(RenderLevelStageEvent event,float age,float reveal,Vec3 feet)throws IOException{
         var rt=Minecraft.m_91087_().m_91385_();
         if(rt.f_83915_<=0||rt.f_83916_<=0)throw new IOException("No visible target");
         try(State state=new State()){
             prepare();
-            boolean main=mainTarget(rt);
-            boolean depth=event!=null&&feet!=null&&main&&rt.f_83919_&&rt.m_83980_()>0;
-            if(mode==FLOOR&&!captured){
-                if(!main||event==null||feet==null)throw new IOException("No departure colour attachment");
-                film=texture(0);
-                if(!copy(rt,RGBA8))throw new IOException("Departure capture failed");
-                source=Basis.at(event,feet,true);
-                if(depth){
-                    oldDepth=texture(1);
-                    oldValid=copy(rt,DEPTH24);
-                }
-                captured=true;
-            }
-            // While waiting for the server leave the live source untouched.
-            if(mode==FLOOR&&reveal<0)return;
             glUseProgram(program);glBindVertexArray(vao);
-            int mask=0;
-            if(reveal>=0&&source!=null){
-                source.bind(u("FromClip"),u("FromEye"));
-                glUniformMatrix4fv(u("ToSource"),false,source.forward);
-                if(oldValid)mask=1;
-            }
-            if(reveal>=0&&(mode==FLOOR||mode==VICTORY)&&event!=null&&feet!=null){
-                Basis.at(event,feet,false).bind(u("ToClip"),u("ToEye"));
-                if(depth&&updateDepth(rt))mask|=2;
-            }
-            use(0,film);use(1,oldDepth);use(2,liveDepth);
-            glUniform1i(u("Before"),0);glUniform1i(u("OldZ"),1);glUniform1i(u("LiveZ"),2);
-            glUniform1i(u("DepthMask"),mask);
             float aspect=rt.f_83915_/(float)rt.f_83916_;
             glUniform1f(u("Aspect"),aspect);
             glUniform1f(u("Age"),age);
             glUniform1f(u("Reveal"),reveal);
-            float reach=VaultView.active()?VaultView.halfHeight()*(float)Math.hypot(aspect,1.63):30f;
-            if(mode==FLOOR){
-                var wake=FloorTide.Wake.at(feet,aspect);
-                glUniform3f(u("Wake"),wake.x(),1-wake.y(),FloorTide.Wake.SQUASH);
-                glUniform1f(u("Span"),wake.span());
-                glUniform1f(u("Radius"),wake.radius(reveal));
-                reach=wake.reach();
+            if(mode==VICTORY){
+                boolean depth=reveal>=0&&event!=null&&feet!=null&&mainTarget(rt)&&
+                        rt.f_83919_&&rt.m_83980_()>0&&updateDepth(rt);
+                if(depth){
+                    var inv=new Matrix4f(RenderSystem.getInverseViewRotationMatrix())
+                            .mul(new Matrix4f(event.getProjectionMatrix()).invert());
+                    var eye=event.getCamera().m_90583_();
+                    glUniformMatrix4fv(u("ToClip"),false,inv.get(new float[16]));
+                    glUniform3f(u("ToEye"),(float)(eye.f_82479_-feet.f_82479_),
+                            (float)(eye.f_82480_-feet.f_82480_),(float)(eye.f_82481_-feet.f_82481_));
+                }
+                glUniform1i(u("LiveZ"),2);
+                glUniform1i(u("DepthMask"),depth?1:0);
+                glUniform1f(u("Reach"),VaultView.active()?VaultView.halfHeight()*(float)Math.hypot(aspect,1.63):30f);
             }
-            glUniform1f(u("Reach"),reach);
-            int colour=mode==VICTORY?0xffc251:COLOURS[Math.floorMod(room/3,COLOURS.length)];
-            glUniform3f(u("Tint"),(colour>>16)/255f,(colour>>8&255)/255f,(colour&255)/255f);
             glDisable(DEPTH);glDisable(CULL);glDepthMask(false);
             glEnable(BLEND);glBlendEquationSeparate(ADD,ADD);
             glBlendFuncSeparate(1,771,1,771);
@@ -175,13 +128,10 @@ final class PortalSurface implements AutoCloseable {
         }
     }
     public void close(){
-        if(film!=0)glDeleteTextures(film);
-        if(oldDepth!=0)glDeleteTextures(oldDepth);
         if(liveDepth!=0)glDeleteTextures(liveDepth);
         if(vao!=0)glDeleteVertexArrays(vao);
         if(program!=0)glDeleteProgram(program);
-        film=oldDepth=liveDepth=vao=program=0;
-        source=null;captured=false;depthWidth=depthHeight=0;
+        liveDepth=vao=program=0;depthWidth=depthHeight=0;
     }
 
     /** Match the cached Blaze3D state even on a failed compile or copy. */

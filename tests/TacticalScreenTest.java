@@ -67,7 +67,12 @@ public final class TacticalScreenTest {
         var list=Arrays.stream(Card.values()).map(c->c.rare()?0:1).toList();
         set("latest",f);
         set("water",new Water(ORIGIN,0,3,5,false,List.of(),List.of(),list));
-        TacticalScreen.open(sheet(Tactics.PREP,0));g.show();
+        var preparation=sheet(Tactics.PREP,0);
+        TacticalScreen.open(new Sheet(77,Tactics.BOOK,ORIGIN,preparation.choices().subList(3,4),
+            preparation.stats().subList(3,4),preparation.gear(),preparation.charms(),0));
+        g.show();g.at("星海落瀑");g.key(69);
+        TacticalScreen.open(preparation);g.show();
+        g.key(51);g.show();g.at("奥术祝福总等级 2 → 魔法箭 · 5 → 星海落瀑");g.key(49);g.show();
         g.at("出征准备");g.at("6");
         g.click("→");g.show();g.at("7");int[] place=g.at("#7");
         g.show(place[0],place[1]);check(g.hover!=null&&g.hover.type==7,"real item tooltip");

@@ -98,7 +98,7 @@ final class Departure {
             var ticket=new Ticket(draft,msg.value());
             if(replay){
                 votes.put(p,ticket);
-                if(!tryReplay(level)){
+                if(!tryReplay(level)&&votes.containsKey(p)){
                     var empty=Collections.nCopies(5,ItemStack.f_41583_);
                     VaultNet.present(p,new Sheet(0,WAIT,run.origin,List.of(),List.of(),empty,List.of(),0));
                 }
@@ -135,29 +135,43 @@ final class Departure {
         Raid.of(p).dive.gear.release(p);
         return show(p,REPLAY,run.origin,0);
     }
+    // True while the party owns the level tick. Keep the completed expedition
+    // intact under the closing clouds, including the original equipment slots.
     static boolean tryReplay(ServerLevel level){
-        if(votes.isEmpty())return false;
         var run=EmberCrypt.current(level);
-        if(run==null||!run.modern()||run.phase()!=COMPLETE)return false;
+        if(run==null||run.phase()!=COMPLETE)return false;
+        boolean pending=Passage.replaying(run);
+        if(!pending&&votes.isEmpty())return false;
         var team=level.m_6907_().stream().filter(Raid::valid).toList();
-        if(team.isEmpty())return false;
-        for(var p:team){
-            Ticket vote=votes.get(p);
-            if(vote==null||vote.draft.sheet.origin()!=run.origin||Passage.travelling(p))return false;
+        if(team.isEmpty()||!run.modern()&&(!pending||level.m_6907_().size()!=1)){
+            Passage.cancelFloor(run);return false;
         }
+        // Recheck votes and inventory until the actual departure. A disconnect,
+        // change of mind or changed loadout cannot leave a teammate behind a veil.
         for(var p:team){
+            if(Passage.travelling(p)||!free(p)){
+                Passage.cancelFloor(run);return false;
+            }
+            if(!run.modern())continue;
             var ticket=votes.get(p);
+            if(ticket==null||ticket.draft.sheet.origin()!=run.origin){
+                Passage.cancelFloor(run);return false;
+            }
             if(!ticket.draft.valid(p,ticket.id)){
+                Passage.cancelFloor(run);
                 votes.remove(p);changed(p,ticket.draft);return false;
             }
         }
+        if(!Passage.replayGate(run,team))return true;
         var next=EmberCrypt.restart(level,run);
-        if(next==null)return false;
+        if(next==null){Passage.cancelFloor(run);return false;}
         for(var p:team){
             var ticket=votes.remove(p);
-            Raid.reset(p);EmberCrypt.land(p,level,0);admit(p,ticket);
-            EmberCrypt.tip(p,"新一局已开启 · 沉月水城");
+            Raid.reset(p);EmberCrypt.land(p,level,0);p.f_19864_=true;
+            if(run.modern())admit(p,ticket);
+            EmberCrypt.tip(p,run.modern()?"新一局已开启 · 沉月水城":"新一局已开启。祝福重置，背包保留。");
         }
+        Passage.finishGroup(run,next);
         return true;
     }
 }

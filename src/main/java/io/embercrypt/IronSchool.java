@@ -22,9 +22,27 @@ public final class IronSchool implements MagicSchool {
         }
         hooks=listeners;
     }
+    private final java.util.EnumSet<Blessings.Form> disabled=java.util.EnumSet.noneOf(Blessings.Form.class);
+    @Override public Dispatch fire(ServerPlayer p,Journey run,Mob target,Awakening.Shot shot){
+        if(hooks==null||disabled.contains(shot.form()))return Dispatch.FALLBACK;
+        boolean inserting=false;
+        try{
+            if(!enabled(shot.form().spell))return Dispatch.FALLBACK;
+            var q=IronSchoolEntities.automatic(p,target,shot);
+            inserting=true;
+            return hooks.insert(p,run,q,shot)?Dispatch.SENT:Dispatch.REJECTED;
+        }catch(LinkageError|RuntimeException ex){
+            disabled.add(shot.form());
+            System.getLogger("EmberCrypt").log(System.Logger.Level.WARNING,"Book projectile failed: "+shot.form(),ex);
+            return inserting?Dispatch.REJECTED:Dispatch.FALLBACK;
+        }
+    }
     private final java.util.EnumSet<FormationEffects.Missile> broken=java.util.EnumSet.noneOf(FormationEffects.Missile.class);
     private boolean enabled(FormationEffects.Missile type){
-        var id=new ResourceLocation("irons_spellbooks",type.path);
+        return enabled(type.path);
+    }
+    private boolean enabled(String path){
+        var id=new ResourceLocation("irons_spellbooks",path);
         var s=SpellRegistry.getSpell(id);
         return s!=null&&id.toString().equals(s.getSpellId())&&s.isEnabled();
     }

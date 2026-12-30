@@ -13,6 +13,7 @@ import net.minecraft.world.entity.ai.attributes.*;
 import net.minecraft.world.inventory.InventoryMenu;
 import net.minecraft.world.item.*;
 import net.minecraftforge.network.PacketDistributor;
+import net.minecraftforge.event.TickEvent;
 import static io.embercrypt.Tactics.*;
 import static io.embercrypt.VaultNet.PassageCue.*;
 import static io.embercrypt.CombatTest.check;
@@ -136,15 +137,49 @@ public class DepartureTest {
         decide(p,AGAIN,run.origin,0);vote(p,link.next(REPLAY),1);
         link.next(WAIT);check(EmberCrypt.current(level)==run&&p.bag.items[0]==p.key,"one vote cannot reset party");
         decide(stranger,AGAIN,run.origin,0);vote(stranger,link.next(REPLAY),0);
+        var replay=link.read(FLOOR);
+        check(link.read(FLOOR).equals(replay)&&replay.room()==0&&replay.origin()==run.origin-Atlas.EXPEDITION,
+              "all voters share the opening clouds and the next region");
+        Passage.covered(p,replay.token());
+        Passage.covered(stranger,-replay.token()); // too early
+        var tick=new TickEvent.LevelTickEvent();
+        tick.level=level;tick.phase=TickEvent.Phase.END;
+        for(int i=0;i<20;i++)EmberCrypt.levelTick(tick);
+        check(EmberCrypt.current(level)==run&&p.bag.items[0]==p.key&&stranger.bag.items[0]==stranger.key&&link.sent.isEmpty(),
+              "no generation, reset or equipment swap before every viewer is covered");
+        Passage.covered(stranger,replay.token());
+        EmberCrypt.levelTick(tick);
         var fresh=EmberCrypt.current(level);
+        var first=link.read(ARRIVE);var second=link.read(ARRIVE);
+        check(first.token()==replay.token()&&first.equals(second)&&first.origin()==fresh.origin&&first.room()==0,
+              "arrival includes the new landing for every member");
+        Passage.covered(stranger,-replay.token());
+        for(int i=0;i<20;i++)EmberCrypt.levelTick(tick);
+        check(Passage.revealing(fresh)&&fresh.phase()==READY,"hold first combat until all clouds have opened");
+        Passage.covered(p,-replay.token());
+        check(!Passage.revealing(fresh)&&link.sent.isEmpty(),"last reveal releases the party");
         check(fresh.origin==run.origin-Atlas.EXPEDITION&&fresh.phase()==READY&&fresh.id()==0
             &&p.bag.items[0]==p.archer&&stranger.bag.items[0]==stranger.blade,"unanimous replay and independent equipment");
         check(Raid.of(p).kit.offer==0&&Raid.of(p).kit.blessings.level()==1,"fresh roll");
         decide(p,LEAVE,run.origin,0);check(p.place==level,"stale exit");
         level.players.remove(stranger);complete(fresh);
         decide(p,AGAIN,fresh.origin,0);vote(p,link.next(REPLAY),0);
+        var aborted=link.read(FLOOR);
+        p.bag.items[12]=new Stack(sword,8); // late change while covered
+        Passage.covered(p,aborted.token());
+        check(!Departure.tryReplay(level)&&EmberCrypt.current(level)==fresh,"changed gear aborts replay");
+        check(link.read(VaultNet.PassageCue.CANCEL).token()==aborted.token(),"clouds cleared after abort");
+        check((link.next(REPLAY).flags()&CHANGED)!=0,"reconfirm changed gear");
+        p.bag.items[12]=p.blade;
+        decide(p,AGAIN,fresh.origin,0);vote(p,link.next(REPLAY),0);
+        token=link.read(FLOOR).token();Passage.covered(p,aborted.token());
+        for(int i=0;i<31;i++)EmberCrypt.levelTick(tick);
+        check(EmberCrypt.current(level)==fresh,"stale cover token cannot launch another run");
+        EmberCrypt.levelTick(tick);
         var solo=EmberCrypt.current(level);
-        check(solo!=fresh&&p.bag.items[0]==p.blade,"solo replay");
+        check(solo!=fresh&&p.bag.items[0]==p.blade,"solo replay fallback deadline");
+        check(link.read(ARRIVE).token()==token&&Passage.revealing(solo),"retain the second barrier after timeout");
+        Passage.covered(p,-token);
         complete(solo);decide(p,LEAVE,solo.origin,0);token=link.read(VICTORY).token();
         Passage.covered(p,token);Passage.tickTravel(level);link.read(ARRIVE);
         Raid.change(new net.minecraftforge.event.entity.player.PlayerEvent.PlayerChangedDimensionEvent(){
@@ -155,6 +190,6 @@ public class DepartureTest {
             "original slots after extraction");
         vote(p,use(p),0);token=link.read(ENTRY).token();Passage.covered(p,token);Passage.tickTravel(RuntimeTest.over);
         check(link.read(ARRIVE).origin()!=solo.origin&&EmberCrypt.current(level).phase()==READY,"fresh after victory exit");
-        System.out.println("Pass: craftable key use, private sheet, projected modifiers, cancellation, slot recheck, travel, loadout, party vote, solo restart, original inventory and fresh entry after extraction.");
+        System.out.println("Pass: craftable key use, private sheet, projected modifiers, cancellation, slot recheck, travel, loadout, party vote, covered restart, revalidation, timeout, original inventory and fresh entry after extraction.");
     }
 }

@@ -12,19 +12,22 @@ record LootArc(double x,double y,double z,double landX,double floor,double landZ
     record Point(double x,double y,double z){}
     static final int LAND=8, PULL=12, END=20;
     static LootArc from(Level level,VaultNet.Burst b,int i,int count){
-        double a=(i+.23)*PI*2/count+.53*(b.x()+b.z());
+        return from(level,b.x(),b.y(),b.z(),b.tier(),i,count);
+    }
+    static LootArc from(Level level,double x,double y,double z,int tier,int i,int count){
+        double a=(i+.23)*PI*2/count+.53*(x+z);
         double r=1.22+.34*(i%3);
-        int deck=Arena.height(b.tier()*3);
+        int deck=Arena.height(tier*3);
         // Rotate a blocked landing off pillars, chests, and the edge of a bridge.
         for(int attempt=0;attempt<8;attempt++){
             double ray=a+attempt*2.4,d=r*(1-.065*attempt);
-            double tx=b.x()+d*cos(ray),tz=b.z()+d*sin(ray);
+            double tx=x+d*cos(ray),tz=z+d*sin(ray);
             var surface=Ground.read(level,(int)Math.floor(tx),deck,(int)Math.floor(tz));
             if(!surface.walkable())continue;
-            return new LootArc(b.x(),b.y()+.88,b.z(),tx,deck+1+surface.rise(),tz,i);
+            return new LootArc(x,y+.88,z,tx,deck+1+surface.rise(),tz,i);
         }
         // A ledge or temporarily unloaded chunk must never send the display into the void.
-        return new LootArc(b.x(),b.y()+.88,b.z(),b.x(),b.y()+.7,b.z(),i);
+        return new LootArc(x,y+.88,z,x,y+.7,z,i);
     }
     Point sample(double age,double px,double py,double pz){
         double rest=floor+.19;

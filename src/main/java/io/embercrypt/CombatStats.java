@@ -24,7 +24,7 @@ public record CombatStats(Weapon weapon,Doctrine style,int normal,int reach,int 
             interval=max(blessings.interval(floor),(int)min(1200,ceil(20/max(.01,speed)-.5)));
         }
         // A launch-speed estimate only. Scale the actual impact in DamageRules.
-        float base=spell?blessings.arcane():ranged?(float)(3*arrowDamage(blessings,bowPower)):w.enabled()?(float)max(0,attack):0;
+        float base=spell?blessings.mainSpell():ranged?(float)(3*arrowDamage(blessings,bowPower)):w.enabled()?(float)max(0,attack):0;
         return new CombatStats(w,Doctrine.NONE,round(100*base*blessings.power()),spell?1400:w.reach,
                 interval,blessings.critChance(),150+blessings.critDamage(),0,ranged?-2:0,kit.attack,0,focused,false);
     }

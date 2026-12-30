@@ -15,14 +15,14 @@ import io.embercrypt.VaultNet.PassageCue;
 import static io.embercrypt.VaultNet.PassageCue.*;
 
 /**
- * Server barriers cover both ends of travel. A terrain capture is not a finished reveal.
+ * Server barriers cover both ends of travel. Covered and revealed are distinct acknowledgements.
  * A client may release its own wait, never request a destination or advance a run.
  * All mutations run on the server thread. No pending transition is persisted.
  */
 @Mod.EventBusSubscriber(modid="embercrypt")
 public final class Passage {
     private Passage(){}
-    private static final int ENTRY_TICKS=32,VICTORY_TICKS=65,FLOOR_TICKS=8;
+    private static final int ENTRY_TICKS=32,VICTORY_TICKS=65;
     // FloorTide gives up after twelve seconds. Allow for its final packet on
     // slow connections, then force the viewport open and resume the party.
     static final int REVEAL_TICKS=300;
@@ -162,25 +162,37 @@ public final class Passage {
             cancelFloor(run);
             return atDoor;
         }
+        // Keep checking the actual door until commit. Clients cannot grant access.
+        return group(run,level.m_6907_().stream().filter(Raid::valid).toList(),run.id()+1,run.origin);
+    }
+    static boolean replaying(Journey run){
+        var wait=floors.get(run);
+        return wait!=null&&wait.room==0;
+    }
+    static boolean replayGate(Journey old,List<ServerPlayer> team){
+        // The restart stays in this dimension, just like a lift. Its target
+        // is room zero in a new region, never room zero in the cleared city.
+        return group(old,team,0,old.origin-Atlas.EXPEDITION);
+    }
+    private static boolean group(Journey run,List<ServerPlayer> team,int room,int origin){
         var wait=floors.get(run);
         if(wait==null){
-            wait=new Wait(FLOOR,run.id()+1,run.origin,FLOOR_TICKS);
+            wait=new Wait(FLOOR,room,origin,ENTRY_TICKS);
             floors.put(run,wait);
-            for(ServerPlayer p:level.m_6907_())if(Raid.valid(p))wait.join(p);
+            for(var p:team)wait.join(p);
             return false;
         }
-        // Keep checking the actual door until commit. No client can hold the
-        // party here indefinitely or advance without first clearing the room.
-        for(ServerPlayer p:List.copyOf(wait.viewers.keySet()))
-            if(!Raid.valid(p)||p.m_284548_()!=level)wait.end(p,null);
+        for(var p:List.copyOf(wait.viewers.keySet()))if(!team.contains(p))wait.end(p,null);
         // A player joining after the first cue still needs their own reveal and
         // acknowledgement. They share the original deadline with the party.
-        for(var p:level.m_6907_())if(Raid.valid(p))wait.join(p);
+        for(var p:team)wait.join(p);
         return wait.ready();
     }
-    static void cancelFloor(Journey run){
-        var wait=floors.remove(run);
-        if(wait!=null)for(var p:List.copyOf(wait.viewers.keySet()))wait.end(p,null);
+    static void cancelFloor(Journey run){finishGroup(run,null);}
+    static void finishGroup(Journey source,Journey destination){
+        var wait=floors.remove(source);
+        if(wait!=null)for(var p:List.copyOf(wait.viewers.keySet()))
+            wait.end(p,destination!=null&&Raid.valid(p)?destination:null);
     }
     static void landGroup(ServerLevel level,Journey run){
         var wait=floors.remove(run);
@@ -189,7 +201,7 @@ public final class Passage {
             EmberCrypt.ascend(p,level,run);
             if(wait!=null){
                 // A sprint across the old threshold must not push the player
-                // into the next encounter while the floor is still rising.
+                // into the next encounter while the clouds are still clearing.
                 p.m_20334_(0,0,0);p.f_19864_=true;
                 wait.end(p,run);
             }

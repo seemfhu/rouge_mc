@@ -13,7 +13,7 @@ import static io.embercrypt.client.VaultHud.*;
 final class PickupHud {
     enum Kind {
         GOLD("金币",0xffffcd44), POTION("药水",0xffff8acf), SMITH("伤害",0xffff9954),
-        MAGIC("法术",0xff70e9ff), RELIC("",0xffcca0ff);
+        MAGIC("法术",0xff70e9ff), RELIC("",0xffcca0ff), XP("经验",0xff71ffdb);
         final String title;
         final int tint;
         Kind(String title,int tint){this.title=title;this.tint=tint;}
@@ -26,7 +26,7 @@ final class PickupHud {
         box(g,x,y,1,1,tint(0xffffff,color>>>24));
     }
     // Lit rim, warm bevel, punched square and a moving specular highlight.
-    private static void coin(GuiGraphics g,int x,int y,double spin,int alpha){
+    static void coin(GuiGraphics g,int x,int y,double spin,int alpha){
         int w=1+(int)round(3*abs(cos(spin))),rim=tint(0x813a09,alpha);
         box(g,x-w,y-3,2*w+1,7,rim);box(g,x-w+1,y-4,2*w-1,9,rim);
         box(g,x-w+1,y-3,2*w-1,6,tint(0xffac15,alpha));
@@ -41,9 +41,24 @@ final class PickupHud {
         }
         box(g,x+(int)round((w-1)*sin(spin))-1,y-3,2,1,tint(0xffffd8,alpha));
     }
+    // A luminous, cut crystal. Its moving facet is readable even beside a gold coin.
+    static void shard(GuiGraphics g,int x,int y,double spin,int a){
+        int w=1+(int)round(2*abs(cos(spin)));
+        box(g,x-w-1,y-2,w*2+3,5,tint(0x23ffe2,a/4));
+        box(g,x-2,y-5,5,11,tint(0x40d9ff,a/4));
+        for(int j=-4;j<=4;j++){
+            int r=(w*(4-abs(j))+2)/4;
+            box(g,x-r,y+j,r*2+1,1,tint(0x123c5a,a));
+            box(g,x-r+1,y+j,r*2-1,1,tint(j<=0?0x70ffdf:0x1dc6d1,a));
+        }
+        int glint=(int)round((w-1)*sin(spin)*.65);
+        box(g,x+glint,y-2,1,4,tint(0xedfff7,a));
+        box(g,x-1,y,3,1,tint(0xedfff7,a));
+    }
     private static void icon(GuiGraphics g,Kind kind,int relic,int x,int y,double spin,int a){
         switch(kind){
             case GOLD -> coin(g,x,y,spin,a);
+            case XP -> shard(g,x,y,spin,a);
             case POTION -> {
                 box(g,x-2,y-5,5,3,tint(0x572943,a));box(g,x-1,y-5,3,1,tint(0xffbe62,a));
                 box(g,x-3,y-2,7,6,tint(0x502044,a));box(g,x-2,y+4,5,1,tint(0x502044,a));
@@ -87,7 +102,7 @@ final class PickupHud {
         }
         double spin=age*.52+arc.index()*1.18;
         icon(g,kind,relic,x,y,age>=8&&age<12?.12:spin,alpha);
-        if((age+arc.index()*3)%9<2.5)spark(g,x+3,y-4,1,tint(0xfff2ab,alpha));
+        if((age+arc.index()*3)%9<2.5)spark(g,x+3,y-4,1,tint(kind==Kind.XP?0x9efffa:0xfff2ab,alpha));
     }
 
     private static final class Line {

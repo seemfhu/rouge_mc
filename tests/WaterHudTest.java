@@ -23,8 +23,11 @@ public final class WaterHudTest {
         SimpleChannel.last=null;
     }
     static Frame frame(int offer,int phase,int hunt){
-        var f=new Frame(10,phase,0,0,0,offer,0,0,0,0,0,0,ORIGIN,0,0);
-        return new Frame(10,phase,0,0,0,offer,0,0,0,0,0,0,ORIGIN,0,0,0,0,0,f.stats(),f.skills(),0,0,hunt)
+        return frame(offer,phase,hunt,0);
+    }
+    static Frame frame(int offer,int phase,int hunt,int gold){
+        var f=new Frame(10,phase,gold,0,0,offer,0,0,0,0,0,0,ORIGIN,0,0);
+        return new Frame(10,phase,gold,0,0,offer,0,0,0,0,0,0,ORIGIN,0,0,0,0,0,f.stats(),f.skills(),0,0,hunt)
             .route(0x82ed0001,Moon.WEST,Moon.mark(0,Moon.WEST));
     }
     static Loadout.Choice item(int id){return item(id,Weapon.SWORD);}
@@ -114,6 +117,16 @@ public final class WaterHudTest {
             set("water",new Water(ORIGIN,29,5,3,true,List.of(),all.subList(i,Math.min(i+3,all.size())),ranks));
             canvas.paint();check(canvas.labels.keySet().stream().noneMatch(s->s.contains("…")),"all cards fit "+canvas.labels.keySet());
         }
+        var spell=new ArrayList<>(ranks);
+        spell.set(Card.STAR.ordinal(),3);
+        set("water",new Water(ORIGIN,29,5,3,true,List.of(),List.of(Card.BOUNCE,Card.CHANCE,Card.DOUBLE),spell,6));
+        canvas.paint();canvas.click("刷新  6 金");WaterHud.key(VaultKeys.REROLL,draft);
+        check(SimpleChannel.last==null,"ignore unaffordable refresh");
+        var funded=frame(29,2,0,6);set("latest",funded);
+        canvas.paint();canvas.point("1");canvas.paint();
+        check(canvas.labels.containsKey("选中觉醒 → 星海落瀑"),"predict crossing both ranks");
+        canvas.click("刷新  6 金");sent(VaultNet.REROLL,29);
+        WaterHud.key(VaultKeys.REROLL,funded);sent(VaultNet.REROLL,29);
         var auto=frame(0,1,0);set("latest",auto);
         set("water",new Water(ORIGIN,0,3,4,false,List.of(),List.of(),ranks));
         canvas.point(13,58);canvas.paint();
