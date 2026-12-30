@@ -194,6 +194,7 @@ public final class EmberCrypt {
         Treasure.lightCrossing(level,run);
         int id=run.id(),floor=height(id);boolean inside=false,near=false;
         VaultWorld port=new VaultWorld(level,run);
+        if(Moon.city(run.atlas())){run.travel.tick(level,run,port);return;}
         for(ServerPlayer p:List.copyOf(level.m_6907_())){
             if(!Raid.valid(p))continue;
             double px=p.m_20185_()-.5,z=p.m_20189_()-(run.origin+run.z()+.5);

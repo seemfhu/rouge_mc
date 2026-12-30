@@ -107,7 +107,9 @@ final class Treasure {
                 }else if(distance<=2.15)collect(p,run,kit,pos,true,b.source(),deck);
                 return;
             }
-            for(var n:run.atlas().nodes())if((run.visited()&(1<<n.index()))!=0&&hypot(x-n.x()+3,z-n.z()-5)<=2.15){
+            boolean city=Moon.city(run.atlas());
+            for(var n:run.atlas().nodes())if((!city||n.index()==Moon.SOUTH||n.index()==Moon.BOSS)
+                    &&(run.visited()&(1<<n.index()))!=0&&hypot(x-n.x()+3,z-n.z()-5)<=2.15){
                 collect(p,run,kit,new BlockPos(n.x()-3,deck+1,run.origin+n.z()+5),false,n.index(),deck);
                 return;
             }

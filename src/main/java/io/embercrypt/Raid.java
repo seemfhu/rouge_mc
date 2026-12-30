@@ -76,6 +76,8 @@ public final class Raid {
         if(!(e.getEntity() instanceof Mob m)||!(e.getSource().m_7639_() instanceof ServerPlayer p))return;
         if(!EmberCrypt.vault(p.m_284548_())||m.m_9236_()!=p.m_284548_())return;
         var run=EmberCrypt.session(p.m_284548_());
+        boolean city=Moon.city(run.atlas());
+        if(city&&!Encounter.tagged(m,run))return;
         if(run.phase()==Journey.Phase.COMBAT&&m.m_19880_().contains("ec_guard_"+run.id())){
             var r=of(p);var k=r.kit;
             r.skills.effects.stars.kill(p,run,k,m);
@@ -83,7 +85,8 @@ public final class Raid {
             // Keep the leader bonus and kill roll together, separate from chained kills.
             var before=Rewards.before(k);
             var foe=Bestiary.identify(m.m_19880_());
-            if(foe!=null&&foe.leader()&&Encounter.tagged(m,run))k.gold+=run.id()%3==2?8:5;
+            if(foe!=null&&foe.leader()&&Encounter.tagged(m,run)&&!(city&&Moon.gate(run.node())))
+                k.gold+=run.id()%3==2?8:5;
             int heal=k.kill(ThreadLocalRandom.current())?2:0;
             before.send(p,run,k,m);
             if(k.kills%3==0)heal+=2*RelicSet.BLOOM.level(k.relics);
@@ -97,15 +100,18 @@ public final class Raid {
         double x=p.m_20185_(),y=p.m_20186_(),z=p.m_20189_();
         var box=new AABB(x-range,y-3,z-range,x+range,y+4,z+range);
         String tag="ec_guard_"+room;
+        Journey run=EmberCrypt.current(p.m_284548_());
+        boolean city=run!=null&&Moon.city(run.atlas());
         List<Mob> result=new ArrayList<>();
         for(Mob m:p.m_284548_().m_45976_(Mob.class,box)){
-            if(m.m_6084_()&&m.m_19880_().contains(tag)&&p.m_20280_(m)<=range*range&&p.m_142582_(m))result.add(m);
+            if(m.m_6084_()&&m.m_19880_().contains(tag)&&(!city||Encounter.tagged(m,run))
+                    &&p.m_20280_(m)<=range*range&&p.m_142582_(m))result.add(m);
         }
         result.sort(Comparator.comparingDouble(p::m_20280_));
         return result;
     }
     private long scanAt;
-    private int prey,preyRoom=-1;
+    private int prey,preyRoom=-1,preyNode=-1;
     // The client never supplies a chase target. A blocked guard may be pursued but
     // remains ineligible for actual damage until the regular sight and range checks pass.
     int pursuit(ServerPlayer p,Journey run,Mob visible){
@@ -113,13 +119,13 @@ public final class Raid {
         if(run.phase()!=Journey.Phase.COMBAT||kit.offer!=0)return 0;
         if(visible!=null)return visible.m_19879_();
         long now=p.m_284548_().m_46467_();
-        if(preyRoom!=run.id()||now>=scanAt){
-            preyRoom=run.id();scanAt=now+5;prey=0;
+        if(preyRoom!=run.id()||preyNode!=run.node()||now>=scanAt){
+            preyRoom=run.id();preyNode=run.node();scanAt=now+5;prey=0;
             double x=run.x()+.5,y=height(run.id())+1,z=run.origin+run.z()+.5,best=32*32;
             String tag="ec_guard_"+run.id();
             var box=new AABB(x-14,y-3,z-14,x+14,y+5,z+14);
             for(Mob m:p.m_284548_().m_45976_(Mob.class,box)){
-                if(!m.m_6084_()||!m.m_19880_().contains(tag))continue;
+                if(!m.m_6084_()||!m.m_19880_().contains(tag)||Moon.city(run.atlas())&&!Encounter.tagged(m,run))continue;
                 double d=p.m_20280_(m);
                 if(d<best){prey=m.m_19879_();best=d;}
             }
@@ -135,8 +141,15 @@ public final class Raid {
         }
         kit.step();apply(p,true);
         // Let old saves collect pending services, shops and boss offers first.
-        if(nearby&&run.phase()==Journey.Phase.OPEN){
-            kit.award(run.id(),ThreadLocalRandom.current());
+        boolean city=Moon.city(run.atlas());
+        // Everyone in the party earns a cleared sluice or boss reward. Only customers
+        // near the market get a shop dialog, and walks never grant a service.
+        boolean party=city&&(Moon.gate(run.node())||run.node()==Moon.BOSS);
+        if((nearby||party)&&run.phase()==Journey.Phase.OPEN){
+            if(run.id()%3==2&&kit.offer==0){
+                var before=Rewards.before(kit);
+                if(kit.award(run.id(),ThreadLocalRandom.current()))before.send(p,run,kit,p);
+            }
             if(run.id()%3==1&&kit.offer==0){
                 var before=Rewards.before(kit);
                 if(kit.service(run.id(),run.role(),ThreadLocalRandom.current())){
@@ -145,7 +158,7 @@ public final class Raid {
                     EmberCrypt.tip(p,"§6"+run.role().title+"  §f"+run.role().info);
                 }
             }
-            kit.offerStyle();
+            if(!city||run.node()==Moon.SOUTH)kit.offerStyle();
             // Alternate first-room rewards so growth doesn't add another dialog to each hall.
             boolean study=kit.path!=Discipline.NONE&&run.role()==Branch.HALL&&run.id()%6==0;
             if(study&&kit.offer==0&&(kit.studyRooms&(1<<run.id()))==0)

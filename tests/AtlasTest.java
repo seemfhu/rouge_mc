@@ -81,6 +81,16 @@ public final class AtlasTest {
         var rng=new Random(12);
         for(int t=0;t<TIERS;t++){
             check(run.id()==3*t&&run.node()==0&&run.visited()==1,"lift reset");
+            // Layout 7 saves already on the third tier must retain their old rows.
+            // The new layout's branch and reload matrix lives in MoonTest.
+            if(t==Moon.TIER){
+                check(Moon.city(run.atlas()),"new third floor");
+                run=Journey.mapped(run.origin,Math.abs(run.seed()),t,0,1,READY);
+                var old=new VaultWorld(level,run);
+                old.floor(run.id());old.save(run.id(),READY);
+                run=new VaultWorld(level).restore();
+                check(!Moon.city(run.atlas()),"existing third floor replaced");
+            }
             while(true){
                 var port=new VaultWorld(level,run);
                 var n=run.current();

@@ -20,14 +20,14 @@ final class RuneEffects {
     }
     private record Effect(Kind kind,long tick,Skill skill,int target,float power,Point source,double radius){}
     private final List<Effect> queue=new ArrayList<>();
-    private int room=-1,origin;
+    private int room=-1,origin,node;
     private int count,strikes;
     private Skill element;
     private long expiry;
     private void enter(Journey run){
-        if(run.id()!=room||run.origin!=origin||run.phase()!=Journey.Phase.COMBAT){
+        if(run.id()!=room||run.origin!=origin||run.node()!=node||run.phase()!=Journey.Phase.COMBAT){
             queue.clear();strikes=count=0;element=null;
-            room=run.id();origin=run.origin;
+            room=run.id();origin=run.origin;node=run.node();
         }
     }
     int meter(long now){
@@ -76,7 +76,8 @@ final class RuneEffects {
     /** Once per successful primary hit, not once per victim in the shock radius. */
     void impact(ServerPlayer p,Journey run,int ranks,Skill skill,Mob hit,float power){
         if(!valid(p,run)||skill==Skill.HEAL||!(power>0)||!Float.isFinite(power)
-                ||!hit.m_19880_().contains("ec_guard_"+run.id())||hit.m_9236_()!=p.m_284548_())return;
+                ||!hit.m_19880_().contains("ec_guard_"+run.id())||hit.m_9236_()!=p.m_284548_()
+                ||Moon.city(run.atlas())&&!Encounter.tagged(hit,run))return;
         enter(run);
         long now=p.m_284548_().m_46467_();
         int life=SIPHON.rank(ranks);
@@ -104,7 +105,8 @@ final class RuneEffects {
     // Both native formation entities and the standalone fallback enter here on their first real hit.
     void chain(ServerPlayer p,Journey run,Skill skill,Mob hit,float power,int hops){
         if(hops<=0||!valid(p,run)||!(power>0)||!Float.isFinite(power)
-            ||!hit.m_19880_().contains("ec_guard_"+run.id())||hit.m_9236_()!=p.m_284548_())return;
+                ||!hit.m_19880_().contains("ec_guard_"+run.id())||hit.m_9236_()!=p.m_284548_()
+                ||Moon.city(run.atlas())&&!Encounter.tagged(hit,run))return;
         enter(run);
         long now=p.m_284548_().m_46467_();
         int reach=Raid.of(p).kit.has(Sigil.ARC)?8:6;

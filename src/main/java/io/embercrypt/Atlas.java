@@ -18,7 +18,7 @@ public record Atlas(int seed,int tier,int rows,List<Node> nodes) {
         long k=((long)seed<<4)|tier;
         var old=CACHE.get(k);
         if(old!=null)return old;
-        Atlas plan=build(seed,tier);
+        Atlas plan=tier==Moon.TIER&&seed<0?Moon.build(seed):build(seed,tier);
         if(CACHE.size()>=24)CACHE.remove(CACHE.keySet().iterator().next());
         CACHE.put(k,plan);
         return plan;

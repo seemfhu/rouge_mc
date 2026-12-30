@@ -347,7 +347,7 @@ final class VaultHud {
         if(VaultView.sheet){
             box(g,6,42,132,24,INK);
             var plan=f.atlas();
-            label(g,12,45,plan==null?Arena.title(f.room()):Arena.theme(plan.tier())+" · "+plan.node(f.node()).role().title,GOLD);
+            label(g,12,45,plan==null?Arena.title(f.room()):Moon.city(plan)?"沉月水城 · "+Moon.name(f.node()):Arena.theme(plan.tier())+" · "+plan.node(f.node()).role().title,GOLD);
             label(g,12,56,"击杀 "+f.kills()+"   药水 "+f.potions()+"   I 图鉴",DIM);
         }
     }

@@ -25,9 +25,9 @@ import net.minecraftforge.eventbus.api.SubscribeEvent;
 
 /** Optional projectile listeners. Basic spell discovery and casting can run without these. */
 public final class IronSchoolHooks {
-    private record Aim(int id,int room,int origin,long time,String spell,Skill skill){}
-    private record Flight(int room,int origin,long time,Skill skill,int ranks,float power,boolean primary,boolean conjured,int owner,int hops){
-        Flight consumed(){return new Flight(room,origin,time,skill,0,power,false,conjured,owner,0);}
+    private record Aim(int id,int room,int origin,int node,long time,String spell,Skill skill){}
+    private record Flight(int room,int origin,int node,long time,Skill skill,int ranks,float power,boolean primary,boolean conjured,int owner,int hops){
+        Flight consumed(){return new Flight(room,origin,node,time,skill,0,power,false,conjured,owner,0);}
     }
     private static final String MARK="embercrypt:formation";
     private static final int MAX_ACTIVE=24;
@@ -37,7 +37,7 @@ public final class IronSchoolHooks {
     IronSchoolHooks(){MinecraftForge.EVENT_BUS.register(this);}
     void prepare(ServerPlayer p,Mob target,Journey run,Skill skill,String id){
         cancel(p);
-        if(target!=null)pending.put(p,new Aim(target.m_19879_(),run.id(),run.origin,
+        if(target!=null)pending.put(p,new Aim(target.m_19879_(),run.id(),run.origin,run.node(),
                 p.m_284548_().m_46467_(),id,skill));
     }
     void cancel(ServerPlayer p){pending.remove(p);releasing.remove(p);}
@@ -51,13 +51,13 @@ public final class IronSchoolHooks {
         var world=p.m_284548_();long elapsed=world.m_46467_()-a.time;
         if(elapsed<0||elapsed>5)return;
         var run=EmberCrypt.session(world);
-        if(a.room!=run.id()||a.origin!=run.origin||run.phase()!=Journey.Phase.COMBAT)return;
+        if(a.room!=run.id()||a.origin!=run.origin||a.node!=run.node()||run.phase()!=Journey.Phase.COMBAT)return;
         var targets=Raid.guards(p,run.id(),Skill.RANGE);
         if(targets.isEmpty())return;
         Mob target=targets.get(0);
         for(var m:targets)if(m.m_19879_()==a.id){target=m;break;}
         Combat.face(p,target);
-        releasing.put(p,new Aim(target.m_19879_(),a.room,a.origin,world.m_46467_(),a.spell,a.skill));
+        releasing.put(p,new Aim(target.m_19879_(),a.room,a.origin,a.node,world.m_46467_(),a.spell,a.skill));
     }
     private static boolean matches(Skill s,AbstractMagicProjectile q){
         return switch(s){
@@ -76,7 +76,7 @@ public final class IronSchoolHooks {
         for(Flight f:flights.values())if(f.conjured()&&f.owner==owner&&++count>=(shot.copy()?MAX_ACTIVE-6:MAX_ACTIVE))return false;
         q.getPersistentData().m_128405_(MARK,1);
         boolean primary=shot.primary()!=null;
-        flights.put(q,new Flight(run.id(),run.origin,level.m_46467_(),primary?shot.primary():shot.type().element,
+        flights.put(q,new Flight(run.id(),run.origin,run.node(),level.m_46467_(),primary?shot.primary():shot.type().element,
                 primary?Raid.of(p).kit.runes:0,shot.damage(),primary,true,owner,shot.connections()>0?0:shot.hops()));
         if(level.m_7967_(q))return true;
         flights.remove(q);return false;
@@ -102,7 +102,7 @@ public final class IronSchoolHooks {
             var q=entry.getKey();
             if(q==null||!q.m_6084_()){it.remove();continue;}
             if(q.m_9236_()!=level)continue;
-            if(now<f.time||now-f.time>lifetime(f)||run.id()!=f.room||run.origin!=f.origin||
+            if(now<f.time||now-f.time>lifetime(f)||run.id()!=f.room||run.origin!=f.origin||run.node()!=f.node||
                 run.phase()!=Journey.Phase.COMBAT||!(q.m_19749_() instanceof ServerPlayer p)
                 ||p.m_19879_()!=f.owner||p.m_284548_()!=level||!Raid.valid(p)){
                 it.remove();q.m_146870_();
@@ -122,18 +122,23 @@ public final class IronSchoolHooks {
         releasing.remove(p);
         if(!Raid.valid(p)||a.time!=p.m_284548_().m_46467_())return;
         Journey run=EmberCrypt.session(p.m_284548_());
-        if(a.room!=run.id()||a.origin!=run.origin||run.phase()!=Journey.Phase.COMBAT)return;
+        if(a.room!=run.id()||a.origin!=run.origin||a.node!=run.node()||run.phase()!=Journey.Phase.COMBAT){
+            event.setCanceled(true);return;
+        }
         var raid=Raid.of(p);
         int ranks=raid.kit.runes;
         float power=q.getDamage();
-        flights.put(q,new Flight(a.room,a.origin,a.time,a.skill,ranks,power,true,false,0,0));
+        if(Moon.city(run.atlas()))q.getPersistentData().m_128405_(MARK,1);
+        flights.put(q,new Flight(a.room,a.origin,a.node,a.time,a.skill,ranks,power,true,false,0,0));
         raid.skills.effects.launch(p,run,ranks,a.skill,a.id,power,0);
     }
     private static boolean current(Flight f,ServerPlayer p,Mob mob){
         if(!Raid.valid(p)||mob.m_9236_()!=p.m_284548_()||!mob.m_19880_().contains("ec_guard_"+f.room))return false;
         var run=EmberCrypt.session(p.m_284548_());
         long age=p.m_284548_().m_46467_()-f.time;
-        return (!f.conjured()||p.m_19879_()==f.owner)&&age>=0&&age<=lifetime(f)&&run.id()==f.room&&run.origin==f.origin&&run.phase()==Journey.Phase.COMBAT;
+        return (!f.conjured()||p.m_19879_()==f.owner)&&age>=0&&age<=lifetime(f)&&run.id()==f.room
+                &&run.origin==f.origin&&run.node()==f.node&&run.phase()==Journey.Phase.COMBAT
+                &&(!Moon.city(run.atlas())||Encounter.tagged(mob,run));
     }
     @SubscribeEvent public void protect(LivingAttackEvent event){
         if(!(event.getSource().m_7640_() instanceof AbstractMagicProjectile q)
@@ -176,7 +181,8 @@ public final class IronSchoolHooks {
         if(skill==Skill.ICE)q.m_20242_(true);
         q.setDamage(damage);
         q.shoot(new Vec3(dx/length,dy/length,dz/length));
-        flights.put(q,new Flight(run.id(),run.origin,world.m_46467_(),skill,0,damage,false,false,0,0));
+        flights.put(q,new Flight(run.id(),run.origin,run.node(),world.m_46467_(),skill,0,damage,false,false,0,0));
         if(!world.m_7967_(q))flights.remove(q);
+        else if(Moon.city(run.atlas()))q.getPersistentData().m_128405_(MARK,1);
     }
 }

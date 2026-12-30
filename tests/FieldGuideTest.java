@@ -78,13 +78,19 @@ public class FieldGuideTest {
             state.set(null,frame(0,0,0,origin).route(seed,0,1));
             VaultView.tick(tick);press(74);
             for(int t=0;t<Arena.TIERS;t++){
-                var map=Atlas.generate(seed,t);
+                var map=Atlas.generate(t==Moon.TIER?Moon.seed(seed):Math.abs(seed),t);
                 var guide=Scout.floor(map,origin);
                 var hunt=map.nodes().stream().filter(n->n.role()==Branch.HUNT).findFirst().orElseThrow();
                 var elite=Bestiary.mapParty(map,origin,Branch.HUNT).get(0);
                 for(var pane:new AimTest.Hud[]{hud,new Small()}){
                     pane.draw();
                     check(!pane.has("左路")&&!pane.has("右路")&&pane.has(guide.party()),"atlas roster");
+                    if(Moon.city(map)){
+                        check(pane.has("沉月水城")&&pane.has("首闸")&&pane.has(guide.route().hunt()),"city squad");
+                        check(pane.has("沉月君主")&&pane.has("双带潮汐")&&pane.has("镇闸统领")
+                            &&pane.has("第二水闸")&&!pane.has("候选首领"),"lake and optional gate");
+                        continue;
+                    }
                     check(pane.has(map.nodes().size()+" 间 · "+map.rows()+" 段"),"atlas dimensions");
                     check(pane.has((hunt.row()+1)+"段 · "+elite.title()),"hunt location");
                     check(pane.has(Bestiary.mapParty(map,origin,Branch.BOSS).get(0).title())
@@ -92,6 +98,14 @@ public class FieldGuideTest {
                 }
                 press(262);
             }
+            press(74);
+        }
+        int cleared=Moon.mark(Moon.mark(0,Moon.EAST),Moon.WEST);
+        for(int seed:new int[]{71,Moon.seed(71)}){
+            state.set(null,frame(7,2,0,origin).route(seed,Moon.WEST,cleared));
+            VaultView.tick(tick);press(74);hud.draw();
+            if(seed<0)check(hud.has("潮汐已封印")&&!hud.has("双带潮汐"),"both sluices cleared");
+            else check(hud.has("候选首领")&&!hud.has("沉月水城"),"preserve a legacy third floor");
             press(74);
         }
         System.out.println("Pass (HUD doubles): field guide, 24 seeded floor previews at two sizes, hunts and legacy route roster.");

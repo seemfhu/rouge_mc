@@ -65,7 +65,7 @@ final class FormationEffects {
     private static final Formation[] CONDITIONAL={STAR,RAIN,NEEDLE,HUNT,WINGS};
     private final ArrayList<Order> roots=new ArrayList<>(),copies=new ArrayList<>();
     private final long[] nextAuto=new long[Formation.values().length],nextTrigger=new long[nextAuto.length];
-    private int room=-1,origin,hits,loadout=-1,nextIndex;
+    private int room=-1,origin,node,hits,loadout=-1,nextIndex;
     private long nextFusion,scan,nextLink,nextSeeker;
     private int weaponHits,natureHits;
     // Three bits per path. Both the UI and the combat loop use the same transient counters.
@@ -84,9 +84,9 @@ final class FormationEffects {
             if(room!=-1)clear();
             return false;
         }
-        if(room!=run.id()||origin!=run.origin){
+        if(room!=run.id()||origin!=run.origin||node!=run.node()){
             if(origin!=run.origin){nextIndex=0;loadout=-1;}
-            clear();room=run.id();origin=run.origin;
+            clear();room=run.id();origin=run.origin;node=run.node();
             long now=p.m_284548_().m_46467_();
             nextFusion=now+12;
             for(int i=0;i<CONDITIONAL.length;i++)nextAuto[CONDITIONAL[i].ordinal()]=now+20+6*i;

@@ -76,7 +76,12 @@ enum Bestiary {
     BREWER(GUARD,"潮咒婆","witch","",24,.116,5.1,line(RUNE,STAR)),
     BURROW(GUARD,"掘沙虫","silverfish","",22,.176,1.8,line(PIKE,WARD)),
     WARDEN(GUARD,"遗城卫","zombie","stone_sword",36,.111,2.6,line(CUT,WARD,PIKE)),
-    HERALD(GUARD,"引星使","evoker","end_rod",28,.117,5.5,line(BOLT,STAR,RUNE));
+    HERALD(GUARD,"引星使","evoker","end_rod",28,.117,5.5,line(BOLT,STAR,RUNE)),
+
+    LOCKKEEPER(ELITE,"镇闸统领","vindicator","iron_axe",72,.126,2.55,
+        line(PIKE,WARD),line(THRUST,WHIRL,CUT)),
+    LUNAR(BOSS,"沉月君主","drowned","trident",176,.115,4.5,
+        line(MOON,WHIRL,SURGE),line(ECLIPSE,RUNE,SURGE));
 
     enum Rank { GUARD, ELITE, BOSS }
     private static final Bestiary[] ALL=values();
@@ -118,8 +123,10 @@ enum Bestiary {
         if(patterns.length==3)return hp<=maxHp*.30f?3:hp<=maxHp*.65f?2:1;
         return hp<=maxHp*.5f?2:1;
     }
-    Move pattern(int phase,int step){
+    Move pattern(int phase,int step,boolean surge){
         var moves=patterns[phase-1];
+        // The last slot is reserved for the live sluice. Closing it restores the normal rotation.
+        if(this==LUNAR)return moves[surge?moves.length-1:floorMod(step,moves.length-1)];
         return moves[floorMod(step,moves.length)];
     }
     Move pursuit(){
@@ -140,7 +147,7 @@ enum Bestiary {
             case LION,BOAR -> TUSKS;
             case WEAVER -> LOOM;
             case WRAITH -> MIRRORS;
-            case MAUL,COAL,SPINNER,IMP,HOUND,MITE,BREWER,BURROW -> RUNE;
+            case MAUL,COAL,SPINNER,IMP,HOUND,MITE,BREWER,BURROW,LOCKKEEPER,LUNAR -> RUNE;
             default -> BOLT;
         };
     }
@@ -182,9 +189,16 @@ enum Bestiary {
     // New expeditions occupy twice the old Z span. Keep the paired boss
     // rotation in sync with the guide without changing the physical origin tag.
     static Bestiary mapBoss(Atlas map,int origin,boolean alternate){
+        if(Moon.city(map))return LUNAR;
         return boss(map.tier(),origin/2,alternate);
     }
     static List<Bestiary> mapParty(Atlas map,int origin,Branch role){
+        if(Moon.city(map))return switch(role){
+            case HALL -> List.of(WARDEN,BOWMAN);
+            case HUNT -> List.of(LANCER,BREWER);
+            case BOSS -> List.of(LUNAR);
+            default -> List.of();
+        };
         int t=map.tier();
         return switch(role){
             case HALL -> party(t*3,origin/2,0);
@@ -205,6 +219,8 @@ enum Bestiary {
         };
     }
     static List<Bestiary> party(Journey run){
+        if(Moon.city(run.atlas())&&Moon.gate(run.node())&&Moon.gates(run.visited())>0
+                &&Moon.first(run.visited())!=run.node())return List.of(LOCKKEEPER);
         return run.atlas()==null?party(run.id(),run.origin,run.side()):mapParty(run.atlas(),run.origin,run.role());
     }
     static Bestiary identify(Set<String> tags){

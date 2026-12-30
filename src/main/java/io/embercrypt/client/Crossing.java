@@ -11,6 +11,9 @@ public final class Crossing {
     private Point landing;
     private Point[] approach;
     private int leg;
+    private int via=-1;
+    private boolean lift;
+    private double[] remaining;
     private final double initial;
     private int ticks,waiting;
     private Point last;
@@ -18,6 +21,11 @@ public final class Crossing {
         if(f==null||f.offer()!=0||f.room()<0||f.room()>=Arena.COUNT)return -1;
         if(f.atlas()!=null){
             if(f.phase()!=Journey.Phase.OPEN.ordinal())return -1;
+            if(Moon.city(f.atlas())){
+                if(f.node()==Moon.BOSS)return f.room()+1;
+                var open=Moon.exits(f.atlas(),f.node(),f.visited());
+                return open.isEmpty()?-1:f.atlas().node(open.get(0)).room();
+            }
             var exits=f.atlas().node(f.node()).exits();
             if(!exits.isEmpty())return f.atlas().node(exits.get(0)).room();
             return f.room()+1<Arena.COUNT?f.room()+1:-1;
@@ -27,20 +35,33 @@ public final class Crossing {
         return -1;
     }
     public static boolean fork(VaultNet.Frame f){
-        return next(f)>=0&&(f.atlas()!=null?f.atlas().node(f.node()).exits().size()>1:next(f)%3==1&&f.side()==0);
+        if(next(f)<0)return false;
+        if(Moon.city(f.atlas()))return Moon.exits(f.atlas(),f.node(),f.visited()).size()>1;
+        return (f.atlas()!=null?f.atlas().node(f.node()).exits().size()>1:next(f)%3==1&&f.side()==0);
     }
     public Crossing(VaultNet.Frame f,Point start,int choice){
-        target=next(f);
-        if(target<0)throw new IllegalArgumentException("Not cleared");
+        int next=next(f);
+        if(next<0)throw new IllegalArgumentException("Not cleared");
+        boolean city=Moon.city(f.atlas());
+        target=city&&choice!=MoonTravel.LIFT?f.atlas().node(choice).room():next;
         this.choice=choice;
         origin=f.origin();seed=f.seed();source=f.node();sourceRoom=f.room();
         if(seed!=0){
             side=0;
             var plan=f.atlas();
             var from=plan.node(source);
-            if(from.exits().isEmpty()){
-                if(choice!=0)throw new IllegalArgumentException("Invalid lift");
-                landing=pad(Atlas.generate(seed,target/3).node(0));
+            if(city&&source!=Moon.BOSS){
+                var road=MoonTravel.steps(f,start,choice);
+                via=road.via();approach=road.points();
+                landing=approach[approach.length-1];
+                remaining=new double[approach.length];
+                for(int i=remaining.length-2;i>=0;i--)
+                    remaining[i]=remaining[i+1]+approach[i].distance(approach[i+1]);
+            }else if(city||from.exits().isEmpty()){
+                if(choice!=(city?MoonTravel.LIFT:0))throw new IllegalArgumentException("Invalid lift");
+                lift=true;
+                int nextSeed=target/3==Moon.TIER?Moon.seed(seed):abs(seed);
+                landing=pad(Atlas.generate(nextSeed,target/3).node(0));
                 approach=new Point[]{new Point(from.x()+.5,origin+from.z()-6.5)};
             }else{
                 if(!from.exits().contains(choice))throw new IllegalArgumentException("Not connected");
@@ -60,17 +81,31 @@ public final class Crossing {
             side=target%3==1?(f.side()!=0?f.side():choice<0?-1:1):0;
             landing=new Point(.5+side*Arena.ISLE,origin+Arena.center(target)+2.5);
         }
-        initial=max(1,start.distance(landing));
+        initial=max(1,distance(start));
     }
     private Point pad(Atlas.Node n){return new Point(n.x()+.5,origin+n.z()+2.5);}
-    public double progress(Point at){return min(1,max(0,1-at.distance(landing)/initial));}
+    private double distance(Point at){
+        return remaining!=null&&leg<approach.length?at.distance(approach[leg])+remaining[leg]:at.distance(landing);
+    }
+    public double progress(Point at){return min(1,max(0,1-distance(at)/initial));}
+    MoonTravel.Resume resume(VaultNet.Frame f,Point at){
+        if(via<0||via==choice||f==null||f.seed()!=seed||f.origin()!=origin
+                ||!Moon.city(f.atlas())||at.distance(landing)>12)return null;
+        return new MoonTravel.Resume(origin,seed,via,choice);
+    }
     public boolean running(VaultNet.Frame f,Point at){
         if(f==null||f.origin()!=origin||f.offer()!=0)return false;
-        if(seed!=0){
-            if(f.seed()!=seed)return false;
+        if(via>=0){
+            if(f.seed()!=seed||!Moon.city(f.atlas())||f.phase()>Journey.Phase.OPEN.ordinal()
+                    ||f.phase()==Journey.Phase.COMBAT.ordinal())return false;
+        }else if(seed!=0){
+            // The signed seed tags just the city tier. Either lift can cross that boundary.
+            if(f.seed()!=seed&&!(lift&&f.room()==target&&f.node()==0&&abs(f.seed())==abs(seed)
+                    &&(sourceRoom/3==Moon.TIER||Moon.city(f.atlas()))))return false;
             boolean onWay=f.room()==sourceRoom&&f.node()==source&&f.phase()==Journey.Phase.OPEN.ordinal();
-            boolean arrived=f.room()==target&&f.node()==choice&&f.phase()==Journey.Phase.READY.ordinal();
+            boolean arrived=f.room()==target&&f.node()==(lift?0:choice)&&f.phase()==Journey.Phase.READY.ordinal();
             if(!onWay&&!arrived)return false;
+            if(arrived&&lift)landing=pad(f.atlas().node(0));
         }else if(f.seed()!=0){
             // A pre-atlas save switches to the new generator at the next lift.
             if(f.room()!=target||f.phase()!=Journey.Phase.READY.ordinal())return false;
@@ -79,13 +114,17 @@ public final class Crossing {
         if(at.distance(landing)<.25)return false;
         if(last==null||last.distance(at)>.24){last=at;waiting=0;}
         else waiting++;
-        return ++ticks<900&&waiting<165;
+        return ++ticks<(via>=0?1800:900)&&waiting<165;
     }
     public Point destination(VaultNet.Frame f,Point at,Grid grid){
+        if(via>=0){
+            while(leg<approach.length-1&&at.distance(approach[leg])<.75)leg++;
+            return approach[leg];
+        }
         if(seed!=0){
             if(f.room()!=sourceRoom||f.node()!=source)return landing;
             while(leg<approach.length&&at.distance(approach[leg])<.55)leg++;
-            if(leg==approach.length&&choice==0)return approach[0];
+            if(leg==approach.length&&lift)return approach[0];
             return leg<approach.length?approach[leg]:landing;
         }
         if(f.room()==target)return landing;

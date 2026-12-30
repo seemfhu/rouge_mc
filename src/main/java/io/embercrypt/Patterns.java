@@ -9,6 +9,13 @@ import static io.embercrypt.Battle.Move.*;
 final class Patterns {
     private Patterns(){}
     static List<Cast> lock(int id,Move move,double x,double z,double tx,double tz,int phase,int index){
+        if(move==SURGE){
+            // Gate-to-court flow. Four blocks remain dry between the two inner edges.
+            // This environmental attack always gives 30 ticks, even after half health.
+            double flow=x<tx?1:-1,start=tx-flow*move.reach/2,offset=move.width+2;
+            return List.of(new Cast(id,move,start,tz-offset,flow,0,move.windup,move.windup),
+                           new Cast(id,move,start,tz+offset,flow,0,move.windup,move.windup));
+        }
         int ticks=move.windup-2*(phase-1);
         double angle=atan2(tz-z,tx-x),dx=cos(angle),dz=sin(angle);
         List<Cast> out=new ArrayList<>(3);

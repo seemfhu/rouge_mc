@@ -17,11 +17,14 @@ public final class Journey {
         default void doors(Atlas.Node from,int selected){}
         default int newSeed(){return 0;}
         default void visit(int room,boolean arrive){}
+        default void district(Journey run,boolean clear){}
     }
     final Encounter encounter=new Encounter();
     private int room,age,side;
     private Atlas plan;
     private int node,visited;
+    int lifting=-1,plank;
+    final MoonParty travel=new MoonParty();
     private boolean released;
     private java.util.List<Causeways.Bonus> bonuses=java.util.List.of();
     public Atlas atlas(){return plan;}
@@ -32,18 +35,42 @@ public final class Journey {
     public int z(){return plan==null?center(room):current().z();}
     java.util.List<Causeways.Bonus> bonuses(){return bonuses;}
     private void install(Atlas map,int at,int seen){
-        plan=map;node=at;visited=seen|(1<<at);
+        plan=map;lifting=-1;travel.reset();node=at;visited=seen|(1<<at);
         room=current().room();side=0;released=false;
-        bonuses=Causeways.bonuses(map);
+        bonuses=Moon.city(map)?java.util.List.of():Causeways.bonuses(map);
     }
     static Journey mapped(int origin,int seed,int tier,int at,int seen,Phase phase){
         Journey run=new Journey(tier*3,phase,origin);
         run.install(Atlas.generate(seed,tier),at,seen);
         return run;
     }
+    // A cleared district is a checkpoint, never another spawn. Walking into a
+    // new district is validated on the server, independently of the minimap.
+    private boolean district(Port port,double px,double pz){
+        if(phase!=Phase.OPEN||node==Moon.BOSS||!Moon.cleared(visited,node))return false;
+        for(var dest:plan.nodes()){
+            int target=dest.index();
+            if(target==node||!Moon.within(dest,px,pz)||Moon.route(plan,node,target,visited).isEmpty())continue;
+            if(!role().fight())port.visit(room,false);
+            node=target;room=dest.room();visited|=1<<node;
+            if(Moon.cleared(visited,node)){
+                if(!role().fight())port.visit(room,true);
+                switchTo(Phase.OPEN,port);
+            }else if(!role().fight()){
+                port.visit(room,true);port.chime(room);
+                visited=Moon.mark(visited,node);switchTo(Phase.OPEN,port);
+            }else{
+                switchTo(Phase.READY,port);
+                port.district(this,false);
+            }
+            return true;
+        }
+        return false;
+    }
     /** Unlock only successors of the current node. Anyone can choose by entering.
      * No client packet can set a node, skip a row, or grant a reward. */
     boolean arrive(Port port,double px,double pz){
+        if(Moon.city(plan))return district(port,px,pz);
         if(plan==null||phase!=Phase.OPEN||current().exits().isEmpty())return false;
         if(!released){port.doors(current(),-1);released=true;}
         for(int index:current().exits()){
@@ -73,6 +100,7 @@ public final class Journey {
     public boolean pending(){return plan==null&&room%3==1&&side==0;}
     public Branch role(){return plan==null?Branch.at(room,side,origin):current().role();}
     public String title(){
+        if(Moon.city(plan))return "第 3 层  ·  沉月水城  ·  "+Moon.name(node);
         return plan==null?Arena.title(room):"第 "+(plan.tier()+1)+" 层  ·  "+theme(plan.tier())+
                 "  ·  "+(current().row()+1)+" / "+plan.rows();
     }
@@ -104,7 +132,16 @@ public final class Journey {
             case COMBAT -> {
                 if(age>=10&&age%5==0&&inside&&!world.alive(room)){
                     world.chime(room);
-                    if(room==COUNT-1){
+                    if(Moon.city(plan)){
+                        visited=Moon.mark(visited,node);
+                        switchTo(Phase.OPEN,world);
+                        world.district(this,true);
+                        world.message(switch(node){
+                            case Moon.SOUTH -> "§b沉月水城  §f沿东西两岸探索，开启任意一闸可入王庭";
+                            case Moon.BOSS -> Moon.gates(visited)==1?"§6单闸制胜  §f额外 12 金币 · 领取秘宝后升层":"§b湖心归静  §f领取秘宝后升层";
+                            default -> Moon.gates(visited)==1?"§b石桥升起  §f保留潮汐可获 12 金，也可再开一闸消潮":"§b两闸齐开  §f潮汐已封印，前往湖心王庭";
+                        });
+                    }else if(room==COUNT-1){
                         world.message("§6终庭首领已败！  §f/ember again 再来一局，/ember leave 返回");
                         switchTo(Phase.COMPLETE,world);
                     }else{
@@ -121,7 +158,9 @@ public final class Journey {
                     if(room%3==2){
                         int nextSeed=plan==null?world.newSeed():seed();
                         if(nextSeed!=0){
-                            install(Atlas.generate(nextSeed,room/3+1),0,1);
+                            int tier=room/3+1;
+                            int key=tier==Moon.TIER?Moon.seed(nextSeed):Math.abs(nextSeed);
+                            install(Atlas.generate(key,tier),0,1);
                             world.floor(room);world.chime(room);
                             switchTo(Phase.READY,world);return;
                         }

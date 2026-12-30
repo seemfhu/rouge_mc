@@ -2,7 +2,9 @@ package io.embercrypt;
 
 import java.util.ArrayList;
 import java.util.List;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.level.storage.CommandStorage;
 import net.minecraftforge.event.TickEvent;
 import static io.embercrypt.CombatTest.*;
 import static io.embercrypt.FusionTest.ArenaSpy;
@@ -94,13 +96,50 @@ public class BuildTest {
         world.click(p,1,third);
         check(k.talent==2&&raid.update(p,run,true)&&k.runeRooms==0&&k.runes==learnedRune&&k.studyRooms==(1|(1<<6)),
                 "third hall grants exactly one upgrade");
-        var exit=run.atlas().node(run.current().exits().get(0));
+        check(Moon.city(run.atlas())&&Moon.cleared(run.visited(),Moon.SOUTH),"new third floor opens the quay");
+        var exit=run.atlas().node(Moon.WALK_W);
         p.x=exit.x()+.5;p.z=run.origin+exit.z()+6.5;world.tick();
-        check(run.id()==7&&teammate.offer==unclaimed,"teammate can advance the shared room");
-        world.click(other,1,unclaimed);
-        check(teammate.talent==1&&teammate.studyRooms==0,"late claim rejected before next update");
+        check(run.node()==Moon.SOUTH&&teammate.offer==unclaimed,"quay waits for teammate's growth");
+        world.click(other,1,unclaimed);world.tick();
+        check(run.node()==Moon.SOUTH&&teammate.talent==2&&Spec.draft(teammate.offer),"also wait for catch-up spec");
+        world.click(other,0,teammate.offer);
+        world.center(p,6);world.tick();
+        p.x=exit.x()+.5;p.z=run.origin+exit.z()+7.5;world.tick();
+        check(run.node()==Moon.SOUTH,"outside the 6.8-block site threshold");
+        p.z-=1;world.tick();
+        check(run.node()==Moon.WALK_W&&teammate.offer==0&&teammate.major==Spec.RIFT,"party can now move on");
         world.tick();
-        check(teammate.offer==0&&Raid.of(other).update(other,run,false),"expired hand cannot block next room");
+        check(run.node()==Moon.WALK_W,"stationary teammate cannot bounce the party back");
+
+        // An existing 0.19 floor keeps the original one-way graph and packet behavior.
+        var oldTag=new RaidTest.Data();
+        oldTag.m_128405_("layout",7);oldTag.m_128405_("room",6);oldTag.m_128405_("seed",77);
+        oldTag.m_128405_("phase",Journey.Phase.OPEN.ordinal());oldTag.m_128405_("visited",1);
+        ReplayTest.current=oldTag;
+        var old=new Hall(){
+            public MinecraftServer m_7654_(){
+                return new RuntimeTest.Server(){public CommandStorage m_129897_(){return ReplayTest.storage;}};
+            }
+        };
+        old.id=RuntimeTest.vault.id;
+        var leader=old.join(6);var late=old.join(6);var otherKit=Raid.of(late).kit;
+        var oldRun=EmberCrypt.session(old);
+        check(!Moon.city(oldRun.atlas())&&oldRun.seed()==77,"keep a positive-seed third floor");
+        old.tick();
+        old.click(leader,0,VaultNet.PATH);old.click(late,0,VaultNet.PATH);
+        old.tick();
+        old.click(leader,0,VaultNet.STYLE);old.click(late,1,VaultNet.STYLE);old.tick();
+        int pending=otherKit.offer;
+        check(Study.draft(pending),"legacy hand");
+        old.click(leader,0,Raid.of(leader).kit.offer);old.tick();
+        old.click(leader,0,Raid.of(leader).kit.offer);old.tick();
+        var next=oldRun.atlas().node(oldRun.current().exits().get(0));
+        leader.x=next.x()+.5;leader.z=next.z()+6.5;old.tick();
+        check(oldRun.id()==7&&otherKit.offer==pending,"legacy route still advances on first arrival");
+        old.click(late,1,pending);
+        check(otherKit.talent==1&&otherKit.studyRooms==0,"late claim rejected before next update");
+        old.tick();
+        check(otherKit.offer==0&&Raid.of(late).update(late,oldRun,false),"expired hand cannot block next room");
     }
     static ArenaSpy start(Discipline path,int rank){
         var s=new ArenaSpy();

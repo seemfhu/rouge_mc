@@ -65,11 +65,28 @@ public enum Formation {
         return i>=0&&i<ALL.length?ALL[i]:null;
     }
     static int draw(int room,int ranks,int previous,RandomGenerator rng){
+        return draw(room,ranks,previous,rng,null,null);
+    }
+    // The first sluice suggests a spell. Reserve the middle slot for the ordinary fusion
+    // search, and the final slot for an unaligned specialization. Rerolls use draw above.
+    static int sluice(int room,Kit k,Formation route,RandomGenerator rng){
+        Formation partner=null;
+        for(Spec s:new Spec[]{k.minor,k.major}){
+            if(s!=Spec.NONE&&s.partner!=route&&!s.aligned(k.formations,k.relics)){
+                partner=s.partner;break;
+            }
+        }
+        return draw(room,k.formations,0,rng,route,partner);
+    }
+    private static int draw(int room,int ranks,int previous,RandomGenerator rng,Formation route,Formation partner){
         var pool=new ArrayList<Formation>();
         for(var f:ALL)if(f.rank(ranks)<3)pool.add(f);
         if(pool.size()<3)return 0;
         int result=TAG|(room<<12)|(previous==0?0:AGAIN);
+        if(partner!=null&&pool.remove(partner))result|=(1+partner.ordinal())<<8;
+        if(route!=null&&pool.remove(route))result|=1+route.ordinal();
         for(int slot=0;slot<3;slot++){
+            if(((result>>>(slot*4))&15)!=0)continue;
             var choices=new ArrayList<Formation>();
             int best=-1;
             for(var f:pool){

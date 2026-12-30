@@ -4,6 +4,7 @@ import io.embercrypt.Battle;
 import io.embercrypt.Battle.Cast;
 import io.embercrypt.Ground;
 import io.embercrypt.Journey;
+import io.embercrypt.Moon;
 import io.embercrypt.Navigation.Camera;
 import io.embercrypt.Navigation.Surface;
 import io.embercrypt.VaultNet;
@@ -25,7 +26,7 @@ final class ThreatHud {
     private static Battle current(VaultNet.Frame f){
         Battle b=VaultNet.battle();
         if(b==null||f==null||f.offer()!=0||f.phase()!=Journey.Phase.COMBAT.ordinal())return null;
-        return b.room()==f.room()&&b.origin()==f.origin()&&b.side()==f.side()?b:null;
+        return b.matches(f)?b:null;
     }
     private static boolean danger(Cast c){
         var p=Minecraft.m_91087_().f_91074_;
@@ -175,6 +176,10 @@ final class ThreatHud {
             }else{
                 label(g,x+6,8,b.name(),WHITE);
                 label(g,x+wide-6-textWidth(phase),8,phase,GOLD);
+                if(Moon.city(f.atlas())&&f.node()==Moon.BOSS){
+                    boolean calm=Moon.gates(f.visited())==2;
+                    middle(g,x+wide/2,8,calm?"潮已退":"有潮汐",calm?MINT:WARM);
+                }
             }
             int full=wide-8,y=compact?20:18;
             int hp=(int)ceil(full*min(1,max(0,b.hp()/(double)b.maxHp())));
@@ -195,7 +200,7 @@ final class ThreatHud {
             return;
         }
         int hue=danger(next)?HOT:WARM;
-        frame(g,x,y,wide,16,DARK,0xff764337);
+        frame(g,x,y,wide,16,DARK,next.move()==Battle.Move.SURGE?0xff69bed9:0xff764337);
         String title=next.move().title,hint=next.move().hint;
         int hintWidth=textWidth(hint);
         if(textWidth(title)+hintWidth+17<=wide){

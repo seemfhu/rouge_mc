@@ -9,6 +9,12 @@ public record Scout(String party,String left,String right,Foe boss,Foe rival,Rou
     public static Scout floor(Atlas map,int origin){
         String guards=Bestiary.mapParty(map,origin,Branch.HALL).stream()
             .map(Bestiary::title).collect(Collectors.joining(" · "));
+        if(Moon.city(map)){
+            String first=Bestiary.mapParty(map,origin,Branch.HUNT).stream()
+                .map(Bestiary::title).collect(Collectors.joining(" · "));
+            return new Scout(guards,"","",describe(Bestiary.LUNAR),describe(Bestiary.LOCKKEEPER),
+                    new Route("单闸制胜 +12 金币  ·  双闸消潮",first));
+        }
         String hunt=map.nodes().stream().filter(n->n.role()==Branch.HUNT).findFirst()
             .map(n->(n.row()+1)+"段 · "+Bestiary.mapParty(map,origin,Branch.HUNT).get(0).title())
             .orElse("无猎场");
@@ -30,7 +36,10 @@ public record Scout(String party,String left,String right,Foe boss,Foe rival,Rou
         return branch.title+" · "+Visitor.at(branch).label;
     }
     private static Foe describe(Bestiary b){
+        if(b==Bestiary.LUNAR)return new Foe(b.title(),"溺尸","月刃狙击 · 暗流双涡 · 月蚀双轨 · 坠印",
+                "单闸每三招双带潮汐，走中央水道");
         String[] details=switch(b){
+            case LOCKKEEPER -> new String[]{"卫道士","侧移躲贯刺，双涡时前后撤"};
             case GARDEN -> new String[]{"尸壳","躲到背后，留步避开三片落樱"};
             case ICE -> new String[]{"流浪者","贴身躲冰环，拉远钻箭缝"};
             case SMITH -> new String[]{"卫道士","带走落印，重锤蓄力时退开"};

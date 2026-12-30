@@ -1,6 +1,7 @@
 package io.embercrypt.client;
 
 import io.embercrypt.Arena;
+import io.embercrypt.Moon;
 import io.embercrypt.VaultNet;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.particles.ParticleTypes;
@@ -36,7 +37,7 @@ public final class VaultAir {
         int t=tier(VaultNet.frame());
         if(t<0)return;
         // Preserve the original distance and most of the game's brightness response.
-        int rgb=FOG[t];
+        int rgb=Moon.city(VaultNet.frame().atlas())?0x124761:FOG[t];
         event.setRed(event.getRed()*.60f+(rgb>>16)*(.40f/255));
         event.setGreen(event.getGreen()*.60f+((rgb>>8)&255)*(.40f/255));
         event.setBlue(event.getBlue()*.60f+(rgb&255)*(.40f/255));
@@ -67,7 +68,7 @@ public final class VaultAir {
         double angle=(now%200000)*.479992646;
         double radius=3.8+2.5*abs(sin(angle*.73));
         double y=Arena.height(f.room())+1.25+(t<=1?4.5:1.3*abs(cos(angle)));
-        world.m_7106_(mote(t),x+radius*cos(angle),y,z+radius*sin(angle),
+        world.m_7106_(Moon.city(f.atlas())?mote(3):mote(t),x+radius*cos(angle),y,z+radius*sin(angle),
                       .012*sin(angle),t<=1?-.022:.021,.012*cos(angle));
     }
 }

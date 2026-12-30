@@ -9,7 +9,8 @@ import static java.lang.Math.*;
 /** Read-only briefing. Reuse the encounter plan, including the replay origin, without rolling any spawns. */
 final class FieldGuide {
     private static final int EDGE=0xff45586c, SLATE=0xff162334, ROSE=0xffff977b, LILAC=0xffbca8f3;
-    private static int tier,origin,seed;
+    private static int tier,origin,seed,currentTier;
+    private static boolean city;
     private static Scout scout;
 
     static boolean allowed(VaultNet.Frame f){
@@ -19,11 +20,19 @@ final class FieldGuide {
     }
     static void open(VaultNet.Frame f){
         origin=f.origin();seed=f.seed();
-        select(f.room()/3);
+        currentTier=f.room()/3;
+        select(currentTier);
     }
     private static void select(int index){
         tier=index;
-        scout=seed==0?Scout.floor(tier,origin):Scout.floor(Atlas.generate(seed,tier),origin);
+        int key=abs(seed);
+        if(tier==Moon.TIER&&seed!=0){
+            if(currentTier<tier)key=Moon.seed(seed);
+            else if(currentTier==tier)key=seed;
+        }
+        var map=key==0?null:Atlas.generate(key,tier);
+        city=Moon.city(map);
+        scout=map==null?Scout.floor(tier,origin):Scout.floor(map,origin);
     }
     static void turn(int step){select(floorMod(tier+step,Arena.TIERS));}
 
@@ -99,7 +108,7 @@ final class FieldGuide {
             box(g,x-1,y-7,3,2,WHITE);
         }
     }
-    private static void card(GuiGraphics g,int x,int y,int w,int h,Scout.Foe foe,boolean actual){
+    private static void card(GuiGraphics g,int x,int y,int w,int h,Scout.Foe foe,boolean actual,boolean calm){
         int hue=actual?ROSE:LILAC;
         frame(g,x,y,w,h,actual?0xff2d222b:SLATE,actual?0xffa55f54:EDGE);
         box(g,x+1,y+3,2,h-6,hue);
@@ -110,14 +119,15 @@ final class FieldGuide {
         }
         int end=x+w-6,step=(h-3)/3,top=y+(h-2*step-8)/2;
         line(g,start,top,end-start-46,foe.name()+"  ·  "+foe.body(),WHITE);
-        label(g,end-36,top,actual?"本局首领":"候选首领",actual?GOLD:LILAC);
+        String tag=city?(actual?"湖心王庭":"第二水闸"):(actual?"本局首领":"候选首领");
+        label(g,end-36,top,tag,actual?GOLD:LILAC);
         label(g,start,top+step,"招式",hue);
         line(g,start+24,top+step,end-start-24,foe.moves(),WHITE);
         label(g,start,top+step*2,"走位",MINT);
-        line(g,start+24,top+step*2,end-start-24,foe.tip(),actual?MINT:DIM);
+        line(g,start+24,top+step*2,end-start-24,calm&&actual?"潮汐已退，横移躲开双轨":foe.tip(),actual?MINT:DIM);
     }
     static void render(GuiGraphics g,int w,int h,VaultNet.Frame f){
-        if(scout==null||f.origin()!=origin||f.seed()!=seed)open(f);
+        if(scout==null||f.origin()!=origin||f.seed()!=seed||f.room()/3!=currentTier)open(f);
         Layout p=Layout.of(w,h);
         int x=p.x,y=p.y,a=p.width,b=p.height,hot=p.hover(w,h);
         box(g,0,0,w,h,0xbb060b14);
@@ -127,7 +137,7 @@ final class FieldGuide {
             return;
         }
         label(g,x+8,y+6,"敌情",GOLD);
-        line(g,x+36,y+6,a-84,"第 "+(tier+1)+" 层  ·  "+Arena.theme(tier),WHITE);
+        line(g,x+36,y+6,a>=236?a-146:a-84,"第 "+(tier+1)+" 层  ·  "+(city?"沉月水城":Arena.theme(tier)),WHITE);
         if(a>=236)label(g,x+a-106,y+6,"所在层 "+(f.room()/3+1),MINT);
         label(g,x+a-40,y+6,"J 关闭",hot==-2?WHITE:DIM);
         if(p.tabs()){
@@ -140,16 +150,25 @@ final class FieldGuide {
             }
         }
         int hall=y+(p.tabs()?42:19),routes=hall+12;
-        label(g,x+9,hall,"前厅",DIM);
-        line(g,x+34,hall,a-43,scout.party(),WHITE);
         var plan=scout.route();
-        label(g,x+9,routes,plan==null?"左路":"路线",MINT);
-        line(g,x+34,routes,a/2-33,plan==null?scout.left():plan.rooms(),WHITE);
-        label(g,x+a/2+3,routes,plan==null?"右路":"猎场",GOLD);
-        line(g,x+a/2+28,routes,a/2-33,plan==null?scout.right():plan.hunt(),WHITE);
+        boolean calm=city&&currentTier==tier&&Moon.gates(f.visited())==2;
+        if(city){
+            label(g,x+9,hall,"码头",DIM);
+            line(g,x+34,hall,a/2-35,scout.party(),WHITE);
+            label(g,x+a/2+3,hall,"首闸",GOLD);
+            line(g,x+a/2+28,hall,a/2-33,plan.hunt(),WHITE);
+            line(g,x+9,routes,a-18,calm?"双闸已开  ·  湖心王庭潮汐已封印":plan.rooms(),MINT);
+        }else{
+            label(g,x+9,hall,"前厅",DIM);
+            line(g,x+34,hall,a-43,scout.party(),WHITE);
+            label(g,x+9,routes,plan==null?"左路":"路线",MINT);
+            line(g,x+34,routes,a/2-33,plan==null?scout.left():plan.rooms(),WHITE);
+            label(g,x+a/2+3,routes,plan==null?"右路":"猎场",GOLD);
+            line(g,x+a/2+28,routes,a/2-33,plan==null?scout.right():plan.hunt(),WHITE);
+        }
         int top=routes+13,cell=(y+b-top-16)/2;
-        card(g,x+7,top,a-14,cell-3,scout.boss(),true);
-        card(g,x+7,top+cell,a-14,cell-3,scout.rival(),false);
+        card(g,x+7,top,a-14,cell-3,scout.boss(),true,calm);
+        card(g,x+7,top+cell,a-14,cell-3,scout.rival(),false,calm);
         label(g,x+9,y+b-12,"← → 换层",DIM);
         label(g,x+a-64,y+b-12,"游戏不暂停",GOLD);
     }

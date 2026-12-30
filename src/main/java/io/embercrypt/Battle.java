@@ -13,6 +13,13 @@ public record Battle(int room,int origin,int side,int leader,int hp,int maxHp,in
         if(casts.size()>3)throw new IllegalArgumentException("Too many danger zones");
     }
     public String name(){return Bestiary.leaderName(leader);}
+    // Both sluice fights share the same room template. Reuse the otherwise empty
+    // branch discriminator on this map so a late packet cannot mark the other gate.
+    static int location(Journey run){return Moon.city(run.atlas())?run.node():run.side();}
+    public boolean matches(VaultNet.Frame f){
+        return f!=null&&room==f.room()&&origin==f.origin()
+            &&side==(Moon.city(f.atlas())?f.node():f.side());
+    }
 
     public enum Shape { DISC, RING, LANE, CONE, CROSS }
     public enum Move {
@@ -63,7 +70,8 @@ public record Battle(int room,int origin,int side,int leader,int hp,int maxHp,in
         TUSKS("裂沙牙突","移出双轨",LANE,14,1.05,25,20,9),
         ROAR("沙海狮吼","钻入扇隙",CONE,6,.59,27,22,9),
         LOOM("天织","移入夹角",LANE,18,.8,29,22,9.5),
-        VOID_EYE("虚空之眼","离开星心",CROSS,6,.95,31,26,10);
+        VOID_EYE("虚空之眼","离开星心",CROSS,6,.95,31,26,10),
+        SURGE("双带潮汐","走入中央水道",LANE,19,2,30,22,8);
 
         public final String title,hint;
         public final Shape shape;

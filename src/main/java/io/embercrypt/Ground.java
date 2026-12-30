@@ -13,6 +13,7 @@ import static io.embercrypt.Navigation.Surface.*;
 public final class Ground {
     private Ground(){}
     private static ResourceLocation block(String name){return new ResourceLocation("minecraft",name);}
+    private static final ResourceLocation PAD=block("lily_pad"),WATER=block("water");
     private static final ResourceLocation RISER=block(Terraces.RISER), CARPET=block("moss_carpet");
     private static final ResourceLocation[] STEPS=java.util.Arrays.stream(Terraces.SLABS)
             .map(Ground::block).toArray(ResourceLocation[]::new);
@@ -26,7 +27,7 @@ public final class Ground {
     public static Surface read(Level level,int x,int deck,int z){
         int y=deck;
         BlockState floor=level.m_8055_(new BlockPos(x,y,z));
-        if(floor.m_60795_())return VOID;
+        if(floor.m_60795_()||is(floor,PAD)||is(floor,WATER))return VOID;
         while(is(floor,RISER)){
             if(y-deck>=2)return BLOCKED;
             floor=level.m_8055_(new BlockPos(x,++y,z));

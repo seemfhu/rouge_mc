@@ -1,60 +1,66 @@
-EmberCrypt 0.19.0 | OpenJDK 21 compiler | Java 17 bytecode
-Both tools/build.py and tools/build.py --iron-jar (Iron's Spells 'n Spellbooks 1.20.1-3.16.4) passed.
-All 557 archive entries match after unpacking. Only io/embercrypt classes were packaged.
-All 46 suites also passed against the packaged JAR using -Xverify:all.
-Minecraft, Forge and optional integrations are exercised with fixtures. GeoEntity is an offline type signature for the optional IceBlockProjectile. The deliberate registry failure in IronTest tests recovery.
-No live Minecraft/Forge launch, third-party execution, Mixin weaving, GPU timing or multiplayer session. The pickup preview is an offline render.
-SHA256 484a8d72d56842a50bcc8044deab38e4851ae559dbf6444bdc6f0119d7008ed1  EmberCrypt-0.19.0-Forge-1.20.1.jar
+EmberCrypt 0.20.0 | OpenJDK 21 compiler | Java 17 bytecode | protocol 23
+Verified tools/build.py with offline API fixtures. Compared the Iron projectile APIs against
+iron431/irons-spells-n-spellbooks at 41f58052c3f58ce58c09523a62bcd2ceaa65564b (1.20.1-3.16.4).
+No live Minecraft or Forge session, actual mod JAR compilation, Mixin weaving, network or GPU test.
+Water city illustration uses MoonCity.build voxel data and a separate offline renderer. A deliberate registry failure in IronTest checks recovery.
+All 51 suites also passed against the packaged JAR with -Xverify:all.
+566 unique archive entries. Source resources, compiled classes and README verified against the package.
+SHA256 de61ba6463e1f41e9ecf88f02c14afc7b02089956a0db44b55bcb13f959adefa  EmberCrypt-0.20.0-Forge-1.20.1.jar
 
 Packaged suites
-RouteTest OK
-PassageTest OK
-client.SkywakeFilmTest OK
-client.TideTest OK
-AtlasTest OK
-CausewayTest OK
-AtlasWalkTest OK
-client.AtlasHudTest OK
-EncounterTest OK
-WildPatternsTest OK
-FaunaTest OK
-FieldGuideTest OK
-ThreatHudTest OK
-FoeMotionTest OK
-ArtTest OK
-NavigationTest OK
-RaidTest OK
-ClientTest OK
-ReplayTest OK
-ExpansionTest OK
-RewardsTest OK
-client.PickupTest OK
-TierTest OK
-ReliefTest OK
-CombatTest OK
-AimTest OK
-SkillTest OK
-RuneTest OK
-CriticalTest OK
-PickerTest OK
-BookTest OK
-RapidTest OK
-SigilTest OK
-FormationTest OK
-FusionTest OK
-StudyTest OK
-BuildTest OK
-PathHudTest OK
-SpecDraftTest OK
-SpecCombatTest OK
-SpecHudTest OK
-PassiveTest OK
-FormationBookTest OK
-IronTest OK
-FormationIronTest OK
-SpecIronTest OK
+RouteTest
+PassageTest
+AtlasTest
+MoonTest
+MoonBattleTest
+MoonRewardTest
+MoonClientTest
+CausewayTest
+AtlasWalkTest
+EncounterTest
+WildPatternsTest
+FaunaTest
+FieldGuideTest
+ThreatHudTest
+FoeMotionTest
+ArtTest
+NavigationTest
+RaidTest
+ClientTest
+ReplayTest
+ExpansionTest
+RewardsTest
+TierTest
+ReliefTest
+CombatTest
+AimTest
+SkillTest
+RuneTest
+CriticalTest
+PickerTest
+BookTest
+RapidTest
+SigilTest
+FormationTest
+FusionTest
+StudyTest
+BuildTest
+PathHudTest
+SpecDraftTest
+SpecCombatTest
+SpecHudTest
+PassiveTest
+FormationBookTest
+IronTest
+FormationIronTest
+SpecIronTest
+RuntimeTest
+AtlasHudTest
+SkywakeFilmTest
+TideTest
+PickupTest
 
-Build checks
+Build and test results
 Pass: 8 tiers, branch -1, 17 fights, 7 ascents, 19595 static columns, no display entities, 102425 blocks.
 Pass: 8 tiers, branch 1, 19 fights, 7 ascents, 19595 static columns, no display entities, 102425 blocks.
 Pass (test doubles): travel, origin protection, rescue, 8 movement directions, dimension check and view toggle.
@@ -63,6 +69,10 @@ Pass (Skywake adapter doubles): optional loading, entry, both homeward endings, 
 Pass: seeded and legacy lifts, five terrace levels, stale HUD, live controls, clouds, victory, respawn, F7, GL rollback.
 Pass: 8000 random floors, 6 to 11 rooms, no overlapping rows, stranded nodes or dead ends, every path reaches its boss.
 Pass (server doubles): 36 visits with cache eviction, 20 distinct services, saved routes, packets, lift migration, blocked skips and one passive per floor.
+Pass: four lake routes, 16 real city grids, 256 directed crossings, 9812 navigation steps, sealed courts, all rescue pads, two lift states, co-op ledger packets and floor 4.
+Pass (moon court): both sluice orders, node isolation, third-cast surge, 30-tick warning, co-op channel, phase change and two-gate suppression.
+Pass: Moon Quay growth, market and walks, both first-gate choices, fusion and spec recommendations, reroll, single-gate bounty, reward packets, save replay and combat isolation.
+Pass (water city client doubles): 17 trips, 5213 movement ticks, market queue, manual cancel, shifted origin, local party position, chart, shortcuts and lifts.
 Pass: 32 random floors, 326 links, 224 open 3x3 gaps, 448 rewards, isolated lanes and shoulder clearance.
 Pass (client doubles): 158 automatic atlas trips, 39790 motion ticks, 4 schools, growth and rune gates, N/M/comma, all eight tiers, shifted replay origin and +18% acceleration.
 Pass (HUD doubles): 1828 keyed and clickable graph destinations, 4 sizes, all branch counts, reward and panel guards.
@@ -70,7 +80,7 @@ Pass (test doubles): 40 routes with four distinct hunts each, sixteen boss scrip
 Pass (open court): 16 new boss moves, 6144 snapshots at multiple headings, ranges and phases with counterplay, shared timers and reachable escape samples.
 Pass (test doubles): 48 runs, 24 squads, 18 guard and 8 elite rotations, 16 bosses, visitor clearance, cleanup, scoped interaction and witch healing.
 Pass (HUD doubles): field guide, 24 seeded floor previews at two sizes, hunts and legacy route roster.
-Pass (HUD doubles): 46 threat masks at two widths, 5 elevations, walls, voids, cache lifetime, priority, stagger, clipping and stale packets.
+Pass (HUD doubles): 47 threat masks at two widths, 5 elevations, walls, voids, cache lifetime, priority, stagger, clipping and stale packets.
 Pass (test doubles): 10357 guard chases across 32 arenas, 16003 half-block steps, 6 ranged balcony approaches, broad footprints, cover, braking, boundary and void recovery.
 Pass (registry doubles): 40 blocks, 304 used states, oriented 5x5 and 3x3 inlays, 8 service symbols across 160 rooms.
 Pass (world doubles): opt-in renewal on 8 old tiers, 0 off-deck writes, edited cells, inventories and holes skipped, second pass inert.
@@ -88,7 +98,7 @@ Pass (test doubles): 46 automatic trips with prebuilt floors and inertial input,
 Pass (test doubles): 19595 physical column probes, five elevations per tier, 32 open 3x3 gaps, 64 orthographic click detours and 16 guard chases.
 Pass (test doubles): native melee hooks, bow flights, ammo, rejected spawn, scoped damage, targeting, cooldown, snapshots, styles, 15 relics.
 Pass (test doubles): mouse-to-body projection, range, Tab press/release, style choices and route buttons.
-Pass (no Iron classes): standalone startup, manual fallback, auto shock, save, stale inputs, HUD, protocol 22.
+Pass (no Iron classes): standalone startup, manual fallback, auto shock, save, stale inputs, HUD, protocol 23.
 Pass (no Iron classes): 500 runs, 3000 drafts, persistence, capped ranks, reroll, upgrade HUD, split, chain, echoes, siphon, resonance and room cleanup.
 Pass (attribute doubles): attributeslib total, equipment updates, stacked boosts, overcrit, single damage roll, fallback and cleanup.
 Pass (HUD doubles): intro, click, direct selection, shortcut, disabled entries, reward precedence, missing mod.
@@ -101,7 +111,7 @@ Pass: four paths, 256 eight-floor runs with full and fallback spell pools, linke
 Pass: four talents at three ranks, 11 spell links, shared and independent cooldowns, active projectile modifiers, no recursive triggers, learned slots, automatic fallback combat, opening choice, alternating hall rewards and co-op advancement.
 Pass (HUD doubles): four paths, growth previews, no reroll, first two spell pages, learned gates, reserve links, talent tab and 320x240 bounds.
 Pass: 72 specialization paths, awakening cap, cross-training, exclusive spells, old saves, catch-up, pending choices, rejected stale and malformed offers.
-Pass: 32 awakening and alignment scenarios, 48 cross-school pairs, 384 branch draws, protocol 22, cooldowns and room cleanup.
+Pass: 32 awakening and alignment scenarios, 48 cross-school pairs, 384 branch draws, protocol 23, cooldowns and room cleanup.
 Pass (HUD doubles): specializations, 2/3-way choices, charge, sets, passive bonuses, awakening, J isolation, 8 exclusive skills and compact layouts.
 Pass (offline): eight passive timers, staggered opening, free recasts, five early triggers, shared cooldowns, mode changes, visibility, fusion cooldown, nine packed timers and cleanup.
 Pass (HUD doubles): formation frames and actions, three cards, keyboard and mouse, reroll lockout, unified skills and cooldowns, all 56 recipe rows, three-way previews, missing ingredients, mouse and keyboard navigation, maximum ranks.
@@ -113,3 +123,7 @@ Pass (Iron API doubles): seven native spells, veto, mana, native cooldown, range
 Pass (Iron API doubles): 15 entities, cloudless poison, timed ice block, fire arrow splash, firebolt, adjustable lightning, first-impact rune, four passive pairs, Tempest with all modifiers, automatic blade, velocity, ownership, targeting, cooldown bypass, split, echo, caps, veto, expiry, reloaded and disabled entities.
 Pass (Iron API doubles): eight specialization volleys, target spread, homing, radii, Grove healing, Pyre trigger, split and echo limits.
 Pass (JAR audit): 40 blockstates, 304 unique models, all face UVs, minimum light, 8 animated sheets and both languages.
+Verified build/EmberCrypt-0.20.0-Forge-1.20.1.jar
+
+Additional packaged grid checks
+Pass: four lake routes, 256 real city grids, 4096 directed crossings, 156592 navigation steps, sealed courts, all rescue pads, two lift states, co-op ledger packets and floor 4.

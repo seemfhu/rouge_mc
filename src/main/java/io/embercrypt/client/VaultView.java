@@ -46,6 +46,7 @@ public final class VaultView {
     private static boolean pursuing,manual;
     private static int chaseTicks,lastPrey=-1,evadeTicks;
     private static void manualControl(){
+        onward=null;
         var f=VaultNet.frame();
         if(!manual&&f!=null&&f.hunt()>=0){
             manual=true;VaultNet.act(VaultNet.HUNT,0);
@@ -55,7 +56,7 @@ public final class VaultView {
     private static void toggleHunt(){
         var f=VaultNet.frame();
         if(f==null||f.offer()!=0)return;
-        stop();manual=f.hunt()>=0;
+        onward=null;stop();manual=f.hunt()>=0;
         VaultNet.act(VaultNet.HUNT,manual?0:1);
     }
     private static void pursue(VaultNet.Frame f){
@@ -131,27 +132,36 @@ public final class VaultView {
     }
     private static double pressU,pressV,sampledU,sampledV;
     private static Crossing trip;
+    private static MoonTravel.Resume onward;
     private static int routeTick;
     private static Point planned;
     private static Point playerPos(){
         var p=Minecraft.m_91087_().f_91074_;
         return new Point(p.m_20185_(),p.m_20189_());
     }
-    static int destination(){return trip==null?-1:trip.choice;}
-    static boolean walking(){return trip!=null;}
+    static int localNode(VaultNet.Frame f){
+        return MoonTravel.source(f,Minecraft.m_91087_().f_91074_==null?null:playerPos());
+    }
+    static int destination(){return trip!=null?trip.choice:onward!=null?onward.target():-1;}
+    static boolean walking(){return trip!=null||onward!=null;}
+    private static void park(VaultNet.Frame f){
+        if(trip!=null&&Minecraft.m_91087_().f_91074_!=null)onward=trip.resume(f,playerPos());
+        stop();
+    }
     static double progress(){return trip==null?0:trip.progress(playerPos());}
     private static void toggleCrossing(int direction){
         var f=VaultNet.frame();
-        boolean cancel=trip!=null;
-        stop();
+        boolean cancel=walking();
+        onward=null;stop();
         if(cancel||Crossing.next(f)<0||!ready())return;
+        if(Moon.city(f.atlas())&&direction!=MoonTravel.LIFT&&MoonTravel.path(f,localNode(f),direction).size()<2)return;
         trip=new Crossing(f,playerPos(),direction);routeTick=0;
         followBridge(f);
     }
     private static void followBridge(VaultNet.Frame f){
         if(awaitingMap(f))return;
         var at=playerPos();
-        if(!trip.running(f,at)){stop();return;}
+        if(!trip.running(f,at)){park(f);return;}
         if(routeTick++%4!=0)return;
         Point goal=trip.destination(f,at,VaultView::terrain);
         if(goal.equals(planned)&&!path.isEmpty())return;
@@ -162,12 +172,12 @@ public final class VaultView {
         planned=goal;path.clear();path.addAll(next);
     }
     static void beginPassage(){
-        stop();sheet=book=spellMenu=guide=false;arrivedRoom=-1;
+        onward=null;stop();sheet=book=spellMenu=guide=false;arrivedRoom=-1;
     }
     // Only discard coordinates from the old floor. Keep the N/M/comma itinerary
     // and mouse hold so they can continue once the new map arrives.
     static void floorArrived(VaultNet.PassageCue cue){
-        arrivedRoom=cue.room();arrivedOrigin=cue.origin();guide=false;
+        onward=null;arrivedRoom=cue.room();arrivedOrigin=cue.origin();guide=false;
         path.clear();planned=lastGoal=rejected=null;
         miss=stalled=routeTick=chaseTicks=evadeTicks=0;
         best=Double.MAX_VALUE;lastPrey=-1;pursuing=false;camera=null;
@@ -209,12 +219,13 @@ public final class VaultView {
         var mc=Minecraft.m_91087_();
         if(previous!=mc.f_91073_){
             arrivedRoom=-1;
-            previous=mc.f_91073_;stop();camera=null;lastFocus=focusAge=0;sheet=spellMenu=book=guide=manual=introduced=false;u=.18;v=.14;
+            previous=mc.f_91073_;onward=null;stop();camera=null;lastFocus=focusAge=0;sheet=spellMenu=book=guide=manual=introduced=false;u=.18;v=.14;
             if(!inside())VaultNet.clear();
         }
         var state=VaultNet.frame();
         if(!awaitingMap(state))arrivedRoom=-1;
         if(state==null||state.hunt()<0)manual=false;
+        if(onward!=null&&(!active()||!onward.valid(state)))onward=null;
         if(state==null||state.hunt()<0||state.phase()!=Journey.Phase.COMBAT.ordinal())evadeTicks=0;
         else if(evadeTicks>0)evadeTicks--;
         if(!active()||!FieldGuide.allowed(state))guide=false;
@@ -230,8 +241,15 @@ public final class VaultView {
         }
         boolean can=ready()&&!choosing();
         focus(can);
-        if(!can){stop();sheet=false;}
-        else if(trip!=null)followBridge(VaultNet.frame());
+        if(!can){
+            if(reward())park(state);else stop();
+            sheet=false;
+        }
+        else if(onward!=null&&onward.ready(state)&&!awaitingMap(state)){
+            int target=onward.target();
+            onward=null;toggleCrossing(target);
+        }
+        else if(trip!=null)followBridge(state);
         else if(held){
             holdTicks++;
             // Keep quick taps anchored to the initial world position. Even a stationary
@@ -346,7 +364,7 @@ public final class VaultView {
         if(e.getAction()!=1)return; // Allow releases to clear a previously held vanilla key.
         e.setCanceled(true);
         if(reward()){
-            guide=book=spellMenu=false;stop();if(e.getButton()==0)choose(VaultHud.hover(width,height));
+            guide=book=spellMenu=false;park(VaultNet.frame());if(e.getButton()==0)choose(VaultHud.hover(width,height));
         }else if(guide){
             guide=e.getButton()==0&&FieldGuide.click(width,height);
         }else if(book){
@@ -371,6 +389,8 @@ public final class VaultView {
         }else if(e.getButton()==0&&VaultHud.nextHit(width,height,VaultNet.frame())){
             var frame=VaultNet.frame();
             toggleCrossing(frame.atlas()==null?(u<0?-1:1):VaultHud.nextChoice(width,height,frame));
+        }else if(e.getButton()==0&&MoonHud.contains(width,height,VaultNet.frame())){
+            return; // A locked island or deep water isn't a ground click.
         }else if(e.getButton()==0){
             manualControl();stop();held=true;pressU=u;pressV=v;steer(false);
         }
@@ -468,9 +488,9 @@ public final class VaultView {
         }
         var frame=VaultNet.frame();
         if((key==78||key==77||key==44)&&frame!=null&&frame.atlas()!=null){
-            if(trip!=null){stop();return;}
+            if(walking()){onward=null;stop();return;}
             if(Crossing.next(frame)<0)return;
-            var options=frame.atlas().node(frame.node()).exits();
+            var options=Moon.city(frame.atlas())?MoonHud.buttons(frame):frame.atlas().node(frame.node()).exits();
             int i=key==78?0:key==77?1:2;
             if(i<options.size())toggleCrossing(options.get(i));
             else if(i==0&&options.isEmpty())toggleCrossing(0);
@@ -488,8 +508,7 @@ public final class VaultView {
             int yaw=(int)round(toDegrees(atan2(camera.x()-aim.x(),aim.z()-camera.z())));
             // Manual dash should not be immediately undone by automatic pursuit.
             var state=VaultNet.frame();var fight=VaultNet.battle();
-            if(state!=null&&state.hunt()>=0&&state.dash()==0&&fight!=null&&fight.room()==state.room()
-                    &&fight.origin()==state.origin()&&fight.side()==state.side()){
+            if(state!=null&&state.hunt()>=0&&state.dash()==0&&fight!=null&&fight.matches(state)){
                 evadeTicks=8;
                 for(var cast:fight.casts())evadeTicks=max(evadeTicks,cast.left()+1);
             }
@@ -525,7 +544,8 @@ public final class VaultView {
         Input keys=event.getInput();
         float f=keys.f_108567_,l=keys.f_108566_;
         if(mc.f_91080_!=null||choosing()){
-            stop();keys.f_108567_=keys.f_108566_=0;return;
+            if(reward())park(VaultNet.frame());else stop();
+            keys.f_108567_=keys.f_108566_=0;return;
         }
         Point move;
         if(abs(f)+abs(l)>.0001f){

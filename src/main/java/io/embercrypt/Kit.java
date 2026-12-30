@@ -14,7 +14,11 @@ final class Kit {
     // The service template is reused across rows. Its reward bits belong to the
     // actual visited node. A fresh tier cannot return to a previous tier's loot.
     private int atlasTier,activeBit;
+    private int moonNode=-1,moonVisited;
     void bind(Journey run){
+        // Bind even if two sites share one template or the clear occurred without moving.
+        moonNode=Moon.city(run.atlas())?run.node():-1;
+        moonVisited=run.visited();
         activeBit=run.atlas()==null?0:1<<run.node();
         if(activeBit==0||atlasTier==run.atlas().tier()+1)return;
         atlasTier=run.atlas().tier()+1;
@@ -122,6 +126,8 @@ final class Kit {
         return has(PACT)&&kills%3==0;
     }
     boolean service(int room,Branch branch,RandomGenerator rng){
+        // The walks and sluices reuse WELL and HUNT for terrain and enemy selection only.
+        if(moonNode>=0&&(moonNode!=Moon.MARKET||branch!=Branch.SHOP))return false;
         if(room<0||room>=Arena.COUNT||room%3!=1||offer!=0||(services&bit(room))!=0||branch==Branch.HALL||branch==Branch.BOSS)return false;
         services|=bit(room);
         switch(branch){
@@ -230,6 +236,11 @@ final class Kit {
     }
     boolean award(int room,RandomGenerator rng){
         if(room<0||room>=Arena.COUNT-1||room%3!=2||offer!=0||(awards&(1<<room))!=0)return false;
+        if(moonNode>=0){
+            if(moonNode!=Moon.BOSS||!Moon.cleared(moonVisited,Moon.BOSS))return false;
+            // Victory and the one-sluice bounty share a single persisted claim.
+            if(Moon.gates(moonVisited)==1)gold+=12;
+        }
         awards|=1<<room;offer=Relics.draw(relics,0,rng);save();return true;
     }
     boolean offerSigil(int room,Branch role,RandomGenerator rng){
@@ -264,8 +275,11 @@ final class Kit {
     }
     boolean offerFormation(int room,RandomGenerator rng){
         if(room<0||room>=Arena.COUNT||room%3!=1||offer!=0||(formationRooms&(1<<room))!=0)return false;
-        int cards=Formation.draw(room,formations,0,rng);
-        cards=Spec.favor(this,room,cards);
+        int cards;
+        if(moonNode>=0){
+            if(!Moon.gate(moonNode)||!Moon.cleared(moonVisited,moonNode)||Moon.first(moonVisited)!=moonNode)return false;
+            cards=Formation.sluice(room,this,moonNode==Moon.WEST?Formation.WINGS:Formation.STAR,rng);
+        }else cards=Spec.favor(this,room,Formation.draw(room,formations,0,rng));
         if(cards==0)return false;
         formationRooms|=1<<room;offer=cards;save();return true;
     }

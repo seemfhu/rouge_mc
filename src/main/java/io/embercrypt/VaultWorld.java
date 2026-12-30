@@ -91,6 +91,15 @@ final class VaultWorld implements Journey.Port {
         if(first<0||first>=COUNT||first%3!=0)throw new IllegalArgumentException("Expected tier entrance");
         if(mapped()){
             var map=session.atlas();
+            if(Moon.city(map)){
+                cells(MoonCity.build(map));
+                for(int id:new int[]{Moon.SOUTH,Moon.BOSS}){
+                    var n=map.node(id);stock(n.x()-3,n.z()+5,contents(n.room()));
+                }
+                cells(MoonCity.seal(map,Moon.SOUTH,true));
+                cells(MoonCity.shutters(map,true));
+                return;
+            }
             for(var node:map.nodes()){
                 for(Column c:Arena.chamber(node))settle(c);
                 stock(node.x()-3,node.z()+5,contents(node.room()));
@@ -101,6 +110,43 @@ final class VaultWorld implements Journey.Port {
             return;
         }
         room(first);completeFloor(first);
+    }
+    private void cells(List<Cell> cells){
+        for(var b:cells)block(b.x(),b.y(),b.z(),b.block());
+    }
+    @Override public void district(Journey run,boolean clear){
+        cells(MoonCity.seal(run.atlas(),run.node(),!clear));
+        if(clear&&Moon.gate(run.node())){
+            if(Moon.gates(run.visited())==1)cells(MoonCity.shutters(run.atlas(),false));
+            run.lifting=run.node();run.plank=0;
+            var n=run.current();
+            run("execute positioned "+n.x()+" "+(height(n.room())+1)+" "+(n.z()+origin)+
+                " run playsound minecraft:block.piston.extend block @a[distance=..42] ~ ~ ~ 0.75 0.65");
+        }
+    }
+    void lift(){
+        int gate=session.lifting;
+        if(gate<0)return;
+        var a=session.atlas();var n=a.node(gate);
+        int end=MoonCity.span(a,gate);
+        for(int j=0;j<2&&session.plank<end;j++){
+            int index=session.plank++;
+            cells(MoonCity.segment(a,gate,index));
+            int x=n.x()+Integer.signum(-n.x())*(11+index);
+            level.m_8767_(net.minecraft.core.particles.ParticleTypes.f_123804_,x+.5,
+                height(n.room())+2.2,origin+n.z()+.5,6,.25,.3,1.25,.035);
+        }
+        if(session.plank==end){session.lifting=-1;chime(n.room());}
+    }
+    // A load during the sub-second lift finishes it idempotently. Restoring a
+    // district must never re-run the basin generator or the chest stock commands.
+    private void restoreCity(){
+        Atlas a=session.atlas();
+        for(int g:new int[]{Moon.WEST,Moon.EAST})if(Moon.cleared(session.visited(),g))
+            for(int i=0;i<MoonCity.span(a,g);i++)cells(MoonCity.segment(a,g,i));
+        for(int n:new int[]{Moon.SOUTH,Moon.WEST,Moon.EAST,Moon.BOSS})
+            cells(MoonCity.seal(a,n,n==session.node()&&session.phase()!=Journey.Phase.OPEN));
+        if(Moon.gates(session.visited())==0)cells(MoonCity.shutters(a,true));
     }
     private void completeFloor(int built){
         for(int n=built;n%3!=2;n++){
@@ -178,8 +224,11 @@ final class VaultWorld implements Journey.Port {
     public void spawn(int id){
         int slot=0;
         if(mapped()){
-            for(var kind:Bestiary.party(session))
-                run(kind.placed(id,origin,session.x(),origin+session.z(),slot++,level));
+            for(var kind:Bestiary.party(session)){
+                String cmd=kind.placed(id,origin,session.x(),origin+session.z(),slot++,level);
+                if(Moon.city(session.atlas()))cmd=cmd.replace("Tags:[","Tags:[\"ec_node_"+session.node()+"\",");
+                run(cmd);
+            }
             return;
         }
         for(var kind:Bestiary.party(id,origin,side))run(kind.summon(id,origin,side,slot++,level));
@@ -189,7 +238,8 @@ final class VaultWorld implements Journey.Port {
             +" run playsound minecraft:"+sound+" hostile @a[distance=..28] ~ ~ ~ 0.85 "+pitch);
     }
     public boolean alive(int room){
-        return run("execute positioned "+(mapped()?session.x():side*ISLE)+" "+(height(room)+1)+" "+(origin+(mapped()?session.z():center(room)))+" if entity @e[tag=ec_guard_"+room+",distance=..32,limit=1]")>0;
+        String site=mapped()&&Moon.city(session.atlas())?",tag=ec_node_"+session.node()+",tag=ec_run_"+origin:"";
+        return run("execute positioned "+(mapped()?session.x():side*ISLE)+" "+(height(room)+1)+" "+(origin+(mapped()?session.z():center(room)))+" if entity @e[tag=ec_guard_"+room+site+",distance=..32,limit=1]")>0;
     }
     public void message(String s){
         for(var p:level.m_6907_())EmberCrypt.tip(p,s);
@@ -203,7 +253,7 @@ final class VaultWorld implements Journey.Port {
             tag.m_128405_("seed",session.seed());tag.m_128405_("node",session.node());
             tag.m_128405_("visited",session.visited());
         }
-        tag.m_128405_("layout",mapped()?7:6);tag.m_128405_("side",id%3==1?side:0);
+        tag.m_128405_("layout",mapped()?(Moon.city(session.atlas())?8:7):6);tag.m_128405_("side",id%3==1?side:0);
         tag.m_128405_("origin",origin);tag.m_128405_("room",id);tag.m_128405_("phase",phase.ordinal());
         level.m_7654_().m_129897_().m_78046_(STORE,tag);
     }
@@ -218,12 +268,13 @@ final class VaultWorld implements Journey.Port {
         var modes=Journey.Phase.values();
         Journey.Phase mode=modes[Math.floorMod(tag.m_128451_("phase"),modes.length)];
         int layout=tag.m_128451_("layout");
-        if(layout==7){
+        if(layout==7||layout==8){
             int seed=tag.m_128451_("seed"),at=tag.m_128451_("node"),seen=tag.m_128451_("visited");
             var graph=Atlas.generate(seed,id/3);
-            if(seed==0||at<0||at>=graph.nodes().size()||graph.node(at).room()!=id)
+            if((layout==8)!=Moon.city(graph)||seed==0||at<0||at>=graph.nodes().size()||graph.node(at).room()!=id)
                 throw new IllegalStateException("EmberCrypt: invalid expedition map. Restore the saved world backup.");
             session=Journey.mapped(origin,seed,id/3,at,seen,mode);
+            if(layout==8)restoreCity();
             return session;
         }
         // The former last boss is now the fifth gate. Keep the arena, rewards and position.

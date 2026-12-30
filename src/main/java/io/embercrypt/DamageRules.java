@@ -17,9 +17,9 @@ import static java.lang.Math.*;
 @Mod.EventBusSubscriber(modid="embercrypt")
 public final class DamageRules {
     private static final String MARK="embercrypt:auto_arrow";
-    record Hit(CombatStats stats,int room,int origin,int smith,int relics,boolean critical){
+    record Hit(CombatStats stats,int room,int origin,int node,int smith,int relics,boolean critical){
         static Hit roll(CombatStats s,Kit k,Journey run,int roll){
-            return new Hit(s,run.id(),run.origin,k.smith,k.relics,!s.apothic()&&roll<s.crit());
+            return new Hit(s,run.id(),run.origin,run.node(),k.smith,k.relics,!s.apothic()&&roll<s.crit());
         }
         float damage(float amount,float healthFraction){
             if(!(amount>0)||!Float.isFinite(amount))return 0;
@@ -65,15 +65,18 @@ public final class DamageRules {
             if(flight==null||p.m_284548_().m_46467_()-flight.tick>40)return null;
             h=flight.hit;
             var run=EmberCrypt.session(p.m_284548_());
-            if(run.id()!=h.room||run.origin!=h.origin||run.phase()!=Journey.Phase.COMBAT)return null;
+            if(run.id()!=h.room||run.origin!=h.origin||run.node()!=h.node||run.phase()!=Journey.Phase.COMBAT)return null;
         }else return null;
+        var active=EmberCrypt.current(p.m_284548_());
+        if(active!=null&&Moon.city(active.atlas())&&(active.node()!=h.node||!Encounter.tagged(mob,active)))return null;
         return mob.m_19880_().contains("ec_guard_"+h.room)?h:null;
     }
     private static boolean pulseAllowed(DamageSource source,LivingEntity target){
         if(!(target instanceof Mob mob)||!(source.m_7639_() instanceof ServerPlayer p)
                 ||!Raid.valid(p)||mob.m_9236_()!=p.m_284548_())return false;
         Journey run=EmberCrypt.session(p.m_284548_());
-        return run.phase()==Journey.Phase.COMBAT&&mob.m_19880_().contains("ec_guard_"+run.id());
+        return run.phase()==Journey.Phase.COMBAT&&mob.m_19880_().contains("ec_guard_"+run.id())
+                &&(!Moon.city(run.atlas())||Encounter.tagged(mob,run));
     }
     @SubscribeEvent(priority=EventPriority.HIGHEST) public static void protect(LivingAttackEvent e){
         var source=e.getSource();

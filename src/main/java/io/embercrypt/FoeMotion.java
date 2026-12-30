@@ -118,19 +118,20 @@ final class FoeMotion {
         private static final int RX=13,RZ=9,SIZE=2*RZ+1;
         private final ServerLevel level;
         private final int x,y,z,room;
+        private final boolean city;
         private final double radius;
         // Zero is unread, -1 is blocked. Otherwise cache the lowest and highest
         // safe foot elevation in half-blocks for each column of a broad body.
         private final byte[] cells=new byte[(2*RX+1)*SIZE];
 
         Court(ServerLevel level, Journey run, boolean wide) {
-            this.level=level;room=run.id();
+            this.level=level;room=run.id();city=Moon.city(run.atlas());
             x=run.x(); y=Arena.height(run.id())+1; z=run.origin+run.z();
             radius=wide?.99:.37; // Ravager width 1.95, wither skeleton width 0.7.
         }
 
         boolean inside(Point p) {
-            return Arena.inCourt(room,p.x()-x-.5,p.z()-z-.5);
+            return Encounter.onDeck(room,city,p.x()-x-.5,p.z()-z-.5);
         }
 
         Point landing() {

@@ -199,9 +199,10 @@ public final class PassageTest {
             Passage.covered(p,cue.token());
             EmberCrypt.levelTick(e);
             var landing=net.read(ARRIVE);
-            var dest=Atlas.generate(seed,k/3+1).node(0);
+            int next=k/3+1==Moon.TIER?Moon.seed(seed):seed;
+            var dest=Atlas.generate(next,k/3+1).node(0);
             check(run.id()==k+1&&kit.offer==0&&landing.token()==cue.token()&&net.sent.isEmpty());
-            check(run.seed()==seed&&run.node()==0&&run.visited()==1&&run.current().equals(dest));
+            check(run.seed()==next&&run.node()==0&&run.visited()==1&&run.current().equals(dest));
             check(landing.x()==dest.x()&&landing.z()==origin+dest.z()+5&&landing.riseHalf()==0);
             check(p.x==landing.x()+.5&&p.z==landing.z()+.5&&p.y==height(k+1)+1.08);
             check(kit.path==Discipline.NATURE);

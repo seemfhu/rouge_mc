@@ -4,6 +4,7 @@ import io.embercrypt.Atlas;
 import io.embercrypt.Branch;
 import io.embercrypt.Causeways;
 import io.embercrypt.Journey;
+import io.embercrypt.Moon;
 import io.embercrypt.VaultNet;
 import net.minecraft.client.gui.GuiGraphics;
 import static io.embercrypt.client.CollectionBook.*;
@@ -30,6 +31,7 @@ final class AtlasHud {
         Atlas plan=f.atlas();
         if(plan==null||f.offer()!=0||VaultView.sheet||VaultView.guide||VaultView.book||VaultView.spellMenu
                 ||w<180||h<130||f.phase()!=Journey.Phase.OPEN.ordinal()||Crossing.next(f)<0)return null;
+        if(Moon.city(plan))return MoonHud.row(w,h,f);
         int n=VaultView.walking()?1:max(1,plan.node(f.node()).exits().size());
         // Leave the relic rail, the vanilla action bar and the hotbar unobstructed.
         int margin=max(32,min(50,(w-211)/2));
@@ -41,6 +43,7 @@ final class AtlasHud {
         return r==null?-1:r.slot(sx(w,VaultView.u),sy(h,VaultView.v));
     }
     static int choice(int w,int h,VaultNet.Frame f){
+        if(Moon.city(f.atlas()))return MoonHud.choice(w,h,f);
         int i=hovered(row(w,h,f),w,h);
         if(i<0)return -1;
         var exits=f.atlas().node(f.node()).exits();
@@ -199,6 +202,7 @@ final class AtlasHud {
         }
     }
     static void render(GuiGraphics g,int w,int h,VaultNet.Frame f){
+        if(Moon.city(f.atlas())){MoonHud.render(g,w,h,f);return;}
         Row r=row(w,h,f);
         int i=hovered(r,w,h);
         var plan=f.atlas();var exits=plan.node(f.node()).exits();

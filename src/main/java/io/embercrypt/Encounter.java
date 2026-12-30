@@ -23,12 +23,12 @@ final class Encounter {
     private static final class Actor {
         final Bestiary kind;
         final FoeMotion walk=new FoeMotion();
-        int phase=1,index,rest,wait,delay,remaining,strafe;
+        int phase=1,index,casts,rest,wait,delay,remaining,strafe;
         List<Cast> zones=List.of();
         Actor(Bestiary kind,int delay){this.kind=kind;this.delay=delay;}
     }
     private final Map<Integer,Actor> actors=new HashMap<>();
-    private int room=-1,spacing;
+    private int room=-1,location,spacing;
     private Battle previous;
     private long lastTick=Long.MIN_VALUE;
     boolean exposed(Mob m){
@@ -37,23 +37,27 @@ final class Encounter {
             &&m.m_19880_().contains("ec_guard_"+room)&&Bestiary.identify(m.m_19880_())==actor.kind;
     }
     void reset(){
-        actors.clear();room=-1;spacing=0;previous=null;lastTick=Long.MIN_VALUE;
+        actors.clear();room=-1;location=0;spacing=0;previous=null;lastTick=Long.MIN_VALUE;
+    }
+    static boolean onDeck(int room,boolean city,double x,double z){
+        return city?abs(x)<9.5&&abs(z)<9.5:Arena.inCourt(room,x,z);
     }
     static boolean inCourt(Journey r,ServerPlayer p){
         double dy=p.m_20186_()-height(r.id())-1;
         return dy> -3.05&&dy<5.05
-            &&Arena.inCourt(r.id(),p.m_20185_()-r.x()-.5,p.m_20189_()-r.origin-r.z()-.5);
+            &&onDeck(r.id(),Moon.city(r.atlas()),p.m_20185_()-r.x()-.5,p.m_20189_()-r.origin-r.z()-.5);
     }
     static boolean tagged(Mob m,Journey r){
         var tags=m.m_19880_();
-        return tags.contains("ec_guard_"+r.id())&&tags.contains("ec_run_"+r.origin);
+        return tags.contains("ec_guard_"+r.id())&&tags.contains("ec_run_"+r.origin)
+            &&(!Moon.city(r.atlas())||tags.contains("ec_node_"+r.node()));
     }
     void tick(ServerLevel level,Journey r,VaultWorld port){
         if(r.phase()!=Journey.Phase.COMBAT||r.pending()||!r.role().fight()||!EmberCrypt.vault(level)){
             if(room!=-1)reset();
             return;
         }
-        if(room!=r.id()){reset();room=r.id();}
+        if(room!=r.id()||location!=Battle.location(r)){reset();room=r.id();location=Battle.location(r);}
         long now=level.m_46467_();
         if(now==lastTick)return;
         if(lastTick!=Long.MIN_VALUE&&now!=lastTick+1){actors.clear();spacing=0;}
@@ -69,7 +73,7 @@ final class Encounter {
         }
         if(players.isEmpty()){
             actors.clear();spacing=0;
-            publish(level,new Battle(room,r.origin,r.side(),-1,0,0,1,0,List.of()));
+            publish(level,new Battle(room,r.origin,location,-1,0,0,1,0,List.of()));
             return;
         }
         int x=r.x(),y=height(room)+1,z=r.origin+r.z();
@@ -113,7 +117,7 @@ final class Encounter {
             }
         }
         actors.keySet().retainAll(present);
-        publish(level,new Battle(room,r.origin,r.side(),leader,hp,maxHp,phase,rest,warnings));
+        publish(level,new Battle(room,r.origin,location,leader,hp,maxHp,phase,rest,warnings));
     }
     private void publish(ServerLevel level,Battle next){
         if(!next.equals(previous)||lastTick%12==0)
@@ -155,11 +159,13 @@ final class Encounter {
         if(reposition){a.strafe--;return;}
         if(a.delay>0){a.delay--;return;}
         if(!visible||!m.m_142582_(p)||spacing>0)return;
-        Move move=kind.pattern(a.phase,a.index);
+        // Count committed attacks, not attempts. A phase change must not postpone the third cast.
+        boolean surge=kind==Bestiary.LUNAR&&Moon.city(r.atlas())&&Moon.gates(r.visited())==1&&a.casts%3==2;
+        Move move=kind.pattern(a.phase,a.index,surge);
         boolean selfArea=move==Move.QUAKE||move==Move.HAMMER||move==Move.WARD;
         boolean far=d>move.reach-.2;
         boolean placedOnTarget=switch(move){
-            case CINDERS,RIPPLE,BRINE,LOOM,PRISM -> true;
+            case CINDERS,RIPPLE,BRINE,LOOM,PRISM,SURGE -> true;
             default -> false;
         };
         if(!placedOnTarget&&far&&(move.shape==Shape.CONE||move.shape==Shape.LANE||selfArea||move.shape==Shape.RING)){
@@ -173,9 +179,17 @@ final class Encounter {
             if(kind.leader()||b.kind.leader()||++active>=2)return;
             footprints+=b.zones.size();
         }
-        var planned=Patterns.lock(m.m_19879_(),move,m.m_20185_(),m.m_20189_(),p.m_20185_(),p.m_20189_(),a.phase,a.index);
+        double x=m.m_20185_(),z=m.m_20189_(),tx=p.m_20185_(),tz=p.m_20189_();
+        if(move==Move.SURGE){
+            // The unopened gate sends water across the court. The lane follows the masonry,
+            // even if the boss or the nearest player is off-centre.
+            var gate=r.atlas().node(Moon.first(r.visited())==Moon.WEST?Moon.EAST:Moon.WEST);
+            x=gate.x()+.5;z=r.origin+gate.z()+.5;
+            tx=r.x()+.5;tz=r.origin+r.z()+.5;
+        }
+        var planned=Patterns.lock(m.m_19879_(),move,x,z,tx,tz,a.phase,a.index);
         if(footprints+planned.size()>3)return;
-        a.wait=0;a.index++;
+        a.wait=0;a.index++;a.casts++;
         a.zones=planned;
         a.remaining=a.zones.get(0).total();
         spacing=15;
@@ -202,7 +216,7 @@ final class Encounter {
 
     // A sparse world-space outline also works when the orthographic camera is disabled.
     private static void outline(ServerLevel level,List<Cast> zones,int deck,boolean hit){
-        int n=zones.size()==1?24:12;
+        int n=zones.size()==1||zones.get(0).move()==Move.SURGE?24:12;
         for(Cast c:zones){
             Move m=c.move();
             double r=m.reach,w=m.width;
