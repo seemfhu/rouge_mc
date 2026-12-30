@@ -216,6 +216,7 @@ public final class VaultView {
         }
         else pursue(state);
         Spoils.tick(inside());
+        VaultAir.tick(state);
         if(miss>0)miss--;
     }
     private static Surface terrain(Tile t){
@@ -357,6 +358,7 @@ public final class VaultView {
         }
         if(e.getAction()!=1||!inside()||Minecraft.m_91087_().f_91080_!=null)return;
         int key=e.getKey();
+        if(key==297){VaultAir.toggle();return;} // F8
         if(key==VaultKeys.CAMERA){manualControl();enabled=!enabled;stop();sheet=spellMenu=book=false;return;}
         if(reward()){
             book=spellMenu=false;

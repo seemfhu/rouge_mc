@@ -78,7 +78,7 @@ public final class VaultNet {
         static Action read(FriendlyByteBuf b){return new Action(b.m_130242_(),b.m_130242_());}
     }
     static void register(){
-        channel=NetworkRegistry.newSimpleChannel(new ResourceLocation("embercrypt","vault"),()->"12","12"::equals,"12"::equals);
+        channel=NetworkRegistry.newSimpleChannel(new ResourceLocation("embercrypt","vault"),()->"13","13"::equals,"13"::equals);
         channel.registerMessage(0,Frame.class,Frame::encode,Frame::read,(msg,handle)->{
             var ctx=handle.get();
             ctx.enqueueWork(()->{latest=msg;});

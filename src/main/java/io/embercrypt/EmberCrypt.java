@@ -26,6 +26,7 @@ public final class EmberCrypt {
     private static final Map<ServerLevel,Journey> RUNS=new WeakHashMap<>();
     private static final String KEY="embercrypt.home.";
     public EmberCrypt(){
+        VaultBlocks.register();
         VaultNet.register();
         // Install optional flight listeners before any saved chunk can load projectiles.
         SkillBook.provider();
@@ -43,6 +44,18 @@ public final class EmberCrypt {
                 var p=ctx.getSource().m_81375_();
                 (vault(p.m_284548_())?Raid.of(p).skills:new SkillBook()).report(p);
                 return 1;
+            }))
+            .then(Commands.m_82127_("relight").executes(ctx->{
+                var p=ctx.getSource().m_81375_();
+                var level=p.m_284548_();
+                if(!vault(level))return 0;
+                var run=session(level);
+                if(run.phase()==Journey.Phase.COMBAT){
+                    tip(p,"请先清场，再更新本层地纹。");return 0;
+                }
+                int n=new VaultWorld(level,run.origin).relight(run.id());
+                tip(p,n==0?"本层没有需要更新的旧地砖":"本层已翻新 "+n+" 块地砖。");
+                return n;
             }))
             .then(Commands.m_82127_("again").executes(EmberCrypt::again))
             .then(Commands.m_82127_("rescue").executes(EmberCrypt::rescue))

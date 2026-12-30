@@ -77,7 +77,7 @@ for n in ['LocalPlayer','ServerPlayer']:extend(n,'',' extends Player')
 mc('core.particles.ParticleOptions','','interface')
 mc('core.particles.DustParticleOptionsBase','','class',' implements ParticleOptions')
 mc('core.particles.SimpleParticleType','','class',' implements ParticleOptions')
-mc('core.particles.ParticleTypes','public static SimpleParticleType f_123745_,f_123766_,f_175830_,f_123804_,f_123769_,f_123810_;')
+mc('core.particles.ParticleTypes','public static SimpleParticleType f_123745_,f_123766_,f_175830_=new SimpleParticleType(),f_123804_,f_123769_,f_123810_=new SimpleParticleType();')
 extend('ServerLevel','public <T extends ParticleOptions> int m_8767_(T type,double x,double y,double z,int n,double a,double b,double c,double d){return 0;}')
 mc('network.FriendlyByteBuf','public int m_130242_(){return 0;}public FriendlyByteBuf m_130130_(int n){return this;}')
 forge('network.NetworkDirection','PLAY_TO_CLIENT,PLAY_TO_SERVER','enum')
@@ -181,3 +181,60 @@ extend('DamageSource','public DamageSource(){} public Holder<DamageType> type;pu
 api('com.mojang.blaze3d.vertex.PoseStack','public void m_85836_(){} public void m_85849_(){} public void m_85837_(double x,double y,double z){}')
 extend('GuiGraphics','''public PoseStack m_280168_(){return new PoseStack();}public void m_280262_(){}
 public void m_280411_(ResourceLocation key,int x,int y,int width,int height,float u,float v,int rw,int rh,int tw,int th){}''')
+
+# Forge masonry registration and production SRG block/state descriptors.
+forge('fml.javafmlmod.FMLJavaModLoadingContext','''public static FMLJavaModLoadingContext get(){return new FMLJavaModLoadingContext();}
+public IEventBus getModEventBus(){return listener->{};}''')
+extend('ForgeRegistries','public static IForgeRegistry<Block> BLOCKS=key->null;')
+forge('registries.DeferredRegister','''
+ private final java.util.Set<String> keys=new java.util.HashSet<>();
+ public static <B> DeferredRegister<B> create(IForgeRegistry<B> registry,String namespace){return new DeferredRegister<>();}
+ public <I extends T> RegistryObject<I> register(String name, java.util.function.Supplier<? extends I> maker){
+   if(!keys.add(name))throw new AssertionError("duplicate "+name);
+   I item=maker.get();
+   return new RegistryObject<>(()->item);
+ }
+ public void register(IEventBus bus){bus.register(this);}
+''','class','<T>')
+mc('world.level.block.state.BlockBehaviour','''public static class Properties {
+ public java.util.function.ToIntFunction<BlockState> light;
+ public static Properties m_284310_(){return new Properties();}
+ public Properties m_60913_(float h,float r){return this;}
+ public Properties m_222994_(){return this;}
+ public Properties m_60953_(java.util.function.ToIntFunction<BlockState> level){light=level;return this;}
+}''')
+mc('world.level.block.state.properties.IntegerProperty','''
+ public int low,high;
+ public static IntegerProperty m_61631_(String k,int min,int max){
+   IntegerProperty p=new IntegerProperty();p.low=min;p.high=max;return p;
+ }''','class',' extends Property<Integer>')
+mc('world.level.block.state.StateDefinition','''public static class Builder<O,S>{
+ public Builder<O,S> m_61104_(Property<?>... props){return this;}
+}''','class','<O,S>')
+mc('world.level.block.Block','''
+ private BlockState state=new BlockState();
+ public Block(){}
+ public Block(BlockBehaviour.Properties properties){
+   m_7926_(new StateDefinition.Builder<>());state.light=properties.light.applyAsInt(state);
+ }
+ public BlockState m_49966_(){return state;}
+ protected final void m_49959_(BlockState s){state=s;}
+ protected void m_7926_(StateDefinition.Builder<Block,BlockState> def){}
+''','class',' extends BlockBehaviour')
+extend('BlockState','public int panel=-1,light;')
+mc('world.level.block.state.StateHolder','''
+ @SuppressWarnings("unchecked") public <T extends Comparable<T>,V extends T> S m_61124_(Property<T> p,V v){
+   if(p instanceof IntegerProperty k){
+     int i=(Integer)v;if(i<k.low||i>k.high)throw new IllegalArgumentException();
+     var b=new BlockState();b.panel=i;b.light=((BlockState)this).light;return (S)b;
+   }
+   return (S)this;
+ }
+''','class','<O,S>')
+extend('ParticleTypes','public static final SimpleParticleType '+','.join(s+'=new SimpleParticleType()' for s in 'f_276452_ f_175821_ f_175834_ f_123789_ f_175827_ f_123783_'.split())+';')
+extend('ClientLevel','public void m_7106_(ParticleOptions options,double x,double y,double z,double u,double v,double w){}')
+forge('client.event.ViewportEvent','''public static class ComputeFogColor extends ViewportEvent{
+ private float r,g,b;
+ public float getRed(){return r;}public float getGreen(){return g;}public float getBlue(){return b;}
+ public void setRed(float f){r=f;}public void setGreen(float f){g=f;}public void setBlue(float f){b=f;}
+}''','class',' extends Event')

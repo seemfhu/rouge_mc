@@ -143,6 +143,13 @@ public final class Arena {
             }
         };
     }
+    /** Exact pre-inlay deck material. Used to recognize untouched 0.8/0.9 courtyard tiles. */
+    static String originalCourt(int i,Branch role,int x,int z){
+        Palette p=THEMES[i/3];
+        int d=abs(x)+abs(z);
+        if(i%3==1&&d<=2)return d==0?p.light:d==1?role.gem:p.crest;
+        return mosaic(p,i,x,z,floorMod(73*x+z*59+31*i+x*z*7,151));
+    }
     public static List<Column> room(int i){return room(i,0);}
     public static List<Column> room(int i,int origin){
         if(i%3!=1)return chamber(i,0,origin);
@@ -165,11 +172,12 @@ public final class Arena {
             boolean wall=edge(tier,stage,x,z);
             boolean rear=x+z<0;
             int seed=floorMod(73*x+z*59+31*i+x*z*7,151);
-            String surface=wall?p.trim:mosaic(p,i,x,z,seed);
+            String surface=wall?p.trim:originalCourt(i,role,x,z);
             if(side)surface=z<0?hue(x):p.crest;
             if(opening)surface=a==1?"gold_block":p.light;
-            if(stage==1&&d<=2)surface=d==0?p.light:d==1?role.gem:p.crest;
             if(stage==2&&z==-7&&a<=1)surface=a==0?"gold_block":p.light;
+            if(!wall&&!side&&!opening&&!post)surface=Atelier.court(i,role,x,z,surface);
+            if(opening&&a==0)surface=Atelier.lamp(tier);
             Stack col=new Stack(p,x+offset,center(i)+z,surface);
             int depth=max(2,8-d/2-seed%2);
             col.root(depth);
@@ -183,8 +191,8 @@ public final class Arena {
                     col.put(5,rel==0?"gold_block":p.gem);
                 }
             }else if(post){
-                col.put(1,p.base);col.put(2,p.trim);col.put(3,p.stone);
-                if(rear||z<0){col.put(4,p.crest);col.put(5,p.gem);col.put(6,p.roof);}
+                col.put(1,p.base);col.put(2,Atelier.band(tier));col.put(3,p.stone);
+                if(rear||z<0){col.put(4,Atelier.band(tier));col.put(5,Atelier.lamp(tier));col.put(6,p.roof);}
             }else if(wall){
                 boolean rib=(b==9&&a==0)||(a==9&&b==0)||a==b;
                 if(rib&&rear)col.beacon(2+seed%2,false);
@@ -296,6 +304,7 @@ public final class Arena {
                 top=(a+d)%4==0?lamp:route;
             else if((a+d)%5==2)top=p.glass;
             if(!floor)top=p.base;
+            else top=Atelier.span(tier,a,d,u,b,island,top);
             Stack col=new Stack(p,x,center(from)-step,top);
             if(island)col.root(max(2,5-(u+b)/2));
             if(!floor){
@@ -305,7 +314,7 @@ public final class Arena {
                         col.put(1,"mossy_stone_bricks");col.put(2,"moss_block");col.put(3,"flowering_azalea");
                     }else col.beacon(2,true);
                 }else if(a==2&&d%5==1||a==lane(tier,d)+2&&b==9){
-                    col.put(1,p.trim);col.put(2,a==2?"lantern":green?"soul_lantern":"lantern");
+                    col.put(1,Atelier.band(tier));col.put(2,a==2?Atelier.lamp(tier):green?"soul_lantern":"lantern");
                 }else if((a+step)%4==1)col.put(1,p.trim);
                 else col.put(1,green&&a>2?"mossy_stone_brick_wall":"polished_blackstone_brick_wall");
                 if((a+d)%5==1)col.pendant(1);

@@ -65,7 +65,7 @@ final class SkillBook {
                 list.append(" §7").append(s.title).append("(").append(reason==null?"不可用":reason).append(")");
             }
         }
-        EmberCrypt.say(p,"0.10.0  ·  "+status().title+"  "+(Integer.bitCount(mask)-1)+"/"+(Skill.ORDER.size()-1)+"  ·  "+
+        EmberCrypt.say(p,"0.11.0  ·  "+status().title+"  "+(Integer.bitCount(mask)-1)+"/"+(Skill.ORDER.size()-1)+"  ·  "+
             (Criticals.present(p)?"神化暴击":"地牢暴击")+"  ·  "+NumberRules.ensure());
         if(Provider.INSTALLED)EmberCrypt.say(p,list.toString());
         EmberCrypt.say(p,"星阵  ·  "+(school==null?"地牢元素":school.formations())+"  ·  I → 6 查看组合");

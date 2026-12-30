@@ -32,6 +32,7 @@ final class VaultWorld implements Journey.Port {
     }
     private static BlockState state(String s){
         return STATES.computeIfAbsent(s,key->{
+            if(key.startsWith(Atelier.NS))return VaultBlocks.state(key);
             boolean hang=key.equals("pendant");
             BlockState b=BuiltInRegistries.f_256975_.m_7745_(new ResourceLocation("minecraft",hang?"lantern":key)).m_49966_();
             if(hang)return b.m_61124_(net.minecraft.world.level.block.state.properties.BlockStateProperties.f_61435_,true);
@@ -41,6 +42,27 @@ final class VaultWorld implements Journey.Port {
     }
     private void block(int x,int y,int z,String id){
         level.m_7731_(new BlockPos(x,y+height(atZ(z))-Y,z+origin),state(id),2);
+    }
+    /** Opt-in upgrade of only the four 7x7 deck centres. Skip edited or absent
+     * blocks, inventories, boundaries, generated lights and every other Y level.
+     * Registry block states are canonical and the old mosaic only used defaults. */
+    int relight(int room){
+        int changed=0,first=room-room%3;
+        for(int id=first;id<first+3;id++){
+            for(int dir:id%3==1?new int[]{-1,1}:new int[]{0}){
+                Branch role=Branch.at(id,dir,origin);
+                for(int x=-3;x<=3;x++)for(int z=-3;z<=3;z++){
+                    String original=Arena.originalCourt(id,role,x,z);
+                    String target=Atelier.court(id,role,x,z,original);
+                    if(!target.startsWith(Atelier.NS))continue;
+                    BlockPos spot=new BlockPos(dir*ISLE+x,height(id),origin+center(id)+z);
+                    var existing=level.m_8055_(spot);
+                    if(existing.m_60795_()||existing!=state(original)||level.m_7702_(spot)!=null)continue;
+                    if(level.m_7731_(spot,state(target),2))changed++;
+                }
+            }
+        }
+        return changed;
     }
     public void settle(Column c){
         for(Cell b:c.blocks())if(!b.block().equals("pendant"))block(b.x(),b.y(),b.z(),b.block());

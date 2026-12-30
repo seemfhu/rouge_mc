@@ -163,12 +163,128 @@ final class Scenery {
         for(int x=-1;x<=1;x++)put(x,5,-8,x==0?role.gem:p.crest());
     }
 
+    // Nine columns stepped along the far bevel. In the game's 135° view x-z
+    // increases by exactly one between columns, so a roundel reads as a circle.
+    // The base is the existing western plinth. No new ornament below Y+4.
+    private void crest(Branch role){
+        if(role!=Branch.HALL&&role!=Branch.BOSS){
+            // Small service standard: the glass matches this wing's offer.
+            for(int n=-2;n<=2;n++){
+                int x=-8+floorDiv(n+1,2),z=x+8-n;
+                put(x,7,z,n==0?Atelier.lamp(tier):Atelier.band(tier));
+                if(n==0){
+                    put(x,6,z,role.gem);
+                    put(x,8,z,role.gem);
+                    put(x,9,z,Atelier.gem(tier));
+                }else if(abs(n)==2){
+                    put(x,6,z,"chain");put(x,5,z,role.gem);
+                    put(x,4,z,Atelier.lamp(tier));
+                }
+            }
+            return;
+        }
+        String[] rows=switch(tier){
+            // Swept eaves with red timber and side lanterns.
+            case 0 -> new String[]{
+                "....*....",
+                "^..^^^..^",
+                ".^^=+=^^.",
+                ".|.r.r.|.",
+                ".+.r.r.+.",
+                "..=====.."};
+            // Unequal ice blades rise from a shoulder of packed ice.
+            case 1 -> new String[]{
+                "...*.....",
+                "...g..g..",
+                ".g.ig.*..",
+                ".i.iigi.g",
+                "g*i=ii*gi",
+                ".ii=+iii."};
+            // A brass furnace wheel with an ember in the hub.
+            case 2 -> new String[]{
+                "...=^=...",
+                ".==...==.",
+                ".^..*..^.",
+                "=^..+..^=",
+                ".==...==.",
+                "...=^=..."};
+            // Crescent and a solitary star suspended inside its open side.
+            case 3 -> new String[]{
+                "...qq=...",
+                "..q*.....",
+                ".qq...*..",
+                ".q=......",
+                "..qq...q.",
+                "...qq*q.."};
+            // Gilded fangs framing the eye of the keep.
+            case 4 -> new String[]{
+                ".^..*..^.",
+                ".^=.^.=^.",
+                ".==^^^==.",
+                "^=..+..=^",
+                ".=..*..=.",
+                "..==^==.."};
+            // Trident with a pair of glass barbs and a central light well.
+            case 5 -> new String[]{
+                "....*....",
+                ".g..=..g.",
+                ".*..^..*.",
+                ".^..+..^.",
+                "..==^==..",
+                "....=...."};
+            // Winged solar disc.
+            case 6 -> new String[]{
+                "....=....",
+                "^..=*=..^",
+                ".^=*+*=^.",
+                "..^=*=^..",
+                "..|.=.|..",
+                "..+.=.+.."};
+            // Fractured orbit. Small lit satellites occupy the missing arcs.
+            default -> new String[]{
+                "...^=*...",
+                "..=....*.",
+                ".*..+..^.",
+                "....g..=.",
+                ".^....^..",
+                "..*=.^..."};
+        };
+        for(int j=0;j<rows.length;j++)for(int n=-4;n<=4;n++){
+            int x=max(-9,-8+floorDiv(n+1,2)),z=x+8-n;
+            char c=rows[j].charAt(n+4);
+            if(c=='.')continue;
+            String block=switch(c){
+                case '^' -> p.roof();
+                case '=' -> Atelier.band(tier);
+                case '*' -> Atelier.gem(tier);
+                case '+' -> Atelier.lamp(tier);
+                case '|' -> "chain";
+                case 'g' -> p.glass();
+                case 'q' -> "smooth_quartz";
+                case 'i' -> "packed_ice";
+                case 'r' -> "red_nether_bricks";
+                default -> throw new AssertionError(c);
+            };
+            put(x,10-j,z,block);
+        }
+        put(-8,4,0,Atelier.band(tier));
+        if(boss){
+            // Two hanging luminaires at the outer shoulders.
+            for(int dir:new int[]{-1,1}){
+                int x=dir<0?-9:-6,z=dir<0?3:-2;
+                put(x,7,z,Atelier.band(tier));
+                for(int h=6;h>4;h--)put(x,h,z,"chain");
+                put(x,4,z,Atelier.lamp(tier));
+            }
+        }
+    }
+
     /** A distinct skyline above the gate. All ornament starts above its three-block seal. */
     private void portal(Branch role){
         for(int x=-3;x<=3;x++){
             int a=abs(x);
             put(x,6,-9,p.roof());
-            put(x,6,-8,a==0?(boss?"gold_block":role.gem):p.trim());
+            put(x,6,-8,a==0?(boss?Atelier.gem(tier):role.gem):Atelier.band(tier));
             if(a==2){put(x,5,-8,"chain");put(x,4,-8,"pendant");}
         }
         for(int x=-4;x<=4;x++){
@@ -178,46 +294,56 @@ final class Scenery {
                     int h=a>=3?8:7;
                     put(x,h,-8,p.roof());put(x,h,-9,p.roof());
                     if(a>=3)put(x,h-1,-8,p.crest());
-                    if(a==0)put(x,8,-8,p.light());
+                    if(a==0)put(x,8,-8,Atelier.gem(tier));
+                    if(a<=2)put(x,7,-7,p.roof());
+                    if(a==2){put(x,8,-7,p.roof());put(x,9,-7,Atelier.band(tier));}
                 }
                 case 1 -> {
                     int h=7+(a%2==0?2:0);
                     for(int y=7;y<=h;y++)put(x,y,-9,y==h?p.glass():"packed_ice");
-                    if(a==0||a==2)put(x,7,-8,p.light());
+                    if(a==0||a==2)put(x,7,-8,Atelier.gem(tier));
+                    if(a==2)put(x,10,-9,Atelier.gem(tier));
                 }
                 case 2 -> {
                     if(a<=3)put(x,7,-9,a==3?p.crest():p.base());
                     if(a==2||a==0)put(x,7,-8,p.glass());
-                    if(a==2)put(x,8,-9,p.light());
+                    if(a==2)put(x,8,-9,Atelier.lamp(tier));
+                    if(a==1){put(x,7,-8,"chain");put(x,8,-8,Atelier.band(tier));}
+                    if(a<=1)put(x,9,-8,a==1?p.base():Atelier.gem(tier));
                 }
                 case 3 -> {
                     if(a<=3)put(x,7,-9,p.gem());
-                    if(a<=2)put(x,8,-9,a==2?p.light():p.trim());
+                    if(a<=2)put(x,8,-9,a==2?Atelier.gem(tier):p.trim());
                     if(a<=1)put(x,9,-9,p.roof());
+                    if(a==0)put(x,10,-9,Atelier.lamp(tier));
                 }
                 case 4 -> {
                     if(a<=3)put(x,7,-9,a%2==0?p.gem():p.base());
-                    if(a==0||a==3)put(x,8,-9,a==0?p.light():p.base());
+                    if(a==0||a==3)put(x,8,-9,a==0?Atelier.gem(tier):p.base());
+                    if(a==2){put(x,7,-8,p.base());put(x,8,-8,p.roof());put(x,9,-8,Atelier.band(tier));}
                     if(a==4)put(x,9,-9,p.crest());
                 }
                 case 5 -> {
-                    if(a<=2)put(x,7,-9,a==1?p.glass():p.light());
+                    if(a<=2)put(x,7,-9,a==1?p.glass():Atelier.lamp(tier));
                     if(a==0||a==3){put(x,8,-9,p.gem());put(x,9,-9,p.glass());}
+                    if(a==2)put(x,8,-9,Atelier.band(tier));
+                    if(a==1)put(x,9,-9,Atelier.gem(tier));
                 }
                 case 6 -> {
-                    if(a==0){put(x,7,-8,p.light());put(x,8,-8,"gold_block");}
+                    if(a==0){put(x,7,-8,Atelier.lamp(tier));put(x,8,-8,"gold_block");}
                     else if(a<=3){put(x,7,-8,p.roof());put(x,8,-8,a==1?"gold_block":p.crest());}
-                    if(a==3||a==4)put(x,9,-8,"gold_block");
+                    if(a==3||a==4)put(x,9,-8,Atelier.band(tier));
+                    if(a==0)put(x,9,-8,Atelier.gem(tier));
                 }
                 default -> {
                     int h=10-a;
-                    if(a<=2){put(x,h,-8,p.light());put(x,6+a,-8,p.gem());}
+                    if(a<=2){put(x,h,-8,Atelier.gem(tier));put(x,6+a,-8,p.gem());}
                     if(a==0)put(x,8,-8,"crying_obsidian");
                 }
             }
             if(boss&&a>=3){
                 put(x,6,-8,p.crest());put(x,7,-8,p.roof());
-                if(a==3){put(x,8,-8,p.light());put(x,9,-8,p.glass());}
+                if(a==3){put(x,8,-8,Atelier.lamp(tier));put(x,9,-8,p.glass());}
             }
         }
     }
@@ -226,6 +352,7 @@ final class Scenery {
         s.portal(role);
         s.landmarks();
         s.service(role);
+        s.crest(role);
         ArrayList<Column> result=new ArrayList<>(cols.size());
         for(var c:cols){
             var stack=s.blocks.get(new Key(c.x()-s.ox,c.z()-s.oz));

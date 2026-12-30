@@ -1,63 +1,59 @@
-EmberCrypt 0.10.0 | Java 17 bytecode, OpenJDK 21 compiler (source/target 17)
-Offline build using the repository's Forge/Minecraft signatures and Iron API fixtures.
-Compared 62 distinct Iron method/field references in the optional adapter with the 0.9.0 artifact. The reference lists matched.
-All 21 suites passed again with the packaged JAR and -Xverify:all. Only IronTest and FormationIronTest loaded the Iron API doubles.
-The intentionally unavailable registry in IronTest exercises error recovery. Attribute tests also use synthetic data.
-The damage fixture calls the Mixin callback directly. Live Forge launch, Mixin weaving, actual third-party behavior, network play and FPS have not been tested.
-HUD previews are offline renders using the test fixture.
-SHA256 582b5f3b7312b7d2835301d15b0e6b9c79a465f2a46169a860d5086099fc4e0f  EmberCrypt-0.10.0-Forge-1.20.1.jar
+EmberCrypt 0.11.0 | OpenJDK 21 compiler | Java 17 bytecode
+Checked with python3 tools/build.py and offline Minecraft/Forge and Iron’s Spells ’n Spellbooks signatures. No live Forge, third-party execution, real GPU performance measurements or in-game screenshots.
+The IronTest fault-injection case intentionally raises "fixture: registry not ready" and verifies detection and recovery.
+IronSchool, Formation and Fusion class files (including nested classes) are identical to the published 0.10.0 binary.
+Compared first-run geometry with the original 0.10.0 JAR. Same 18,992 (room,x,z) columns and feet/head occupancy. 4,070 deck materials changed.
+Tested again via the packaged JAR on the classpath: SkillTest, ArtTest, RouteTest, NavigationTest, ExpansionTest, ReplayTest, FormationTest, FusionTest, FormationBookTest, FormationIronTest.
+SHA256 193d195b14d3027eb996b470e7bfdeb1d8a5f16c40d723da54cff721d8dd999c  EmberCrypt-0.11.0-Forge-1.20.1.jar
 
-Packaged suites
-RouteTest
-NavigationTest
-RaidTest
-ClientTest
-ReplayTest
-ExpansionTest
-TierTest
-CombatTest
-AimTest
-SkillTest
-RuneTest
-CriticalTest
-PickerTest
-BookTest
-RapidTest
-SigilTest
-FormationTest
-FusionTest
-FormationBookTest
-IronTest
-FormationIronTest
-
-Build output (unique checks)
-Pass: 8 tiers, branch -1, 17 fights, 7 ascents, 18992 static columns, no display entities, 84598 blocks.
-Pass: 8 tiers, branch 1, 19 fights, 7 ascents, 18992 static columns, no display entities, 84598 blocks.
+Pass: 8 tiers, branch -1, 17 fights, 7 ascents, 18992 static columns, no display entities, 85329 blocks.
+Pass: 8 tiers, branch 1, 19 fights, 7 ascents, 18992 static columns, no display entities, 85329 blocks.
+Pass (registry doubles): 40 blocks, 304 used states, oriented 5x5 and 3x3 inlays, 8 service symbols across 160 rooms.
+Pass (world doubles): opt-in renewal on 8 old tiers, 0 off-deck writes, edited cells, inventories and holes skipped, second pass inert.
+Pass (client doubles): 8 tier fog colors, 4 motes/sec at 20 TPS, no duplicate emissions, F8 and overworld bypass.
 Pass: 10000 projection and strafe samples, 3096 paths, both second rooms per tier, gates and route convergence.
 Pass (test doubles): travel, origin protection, rescue, 8 movement directions, dimension check and view toggle.
 Pass (test doubles): guard selection, sight, reach, cooldown, auto chest latch, data ledger, relics, action checks, dimension protection, packet fields.
+Pass (test doubles): travel, origin protection, rescue, 8 movement directions, dimension check and view toggle.
 Pass (test doubles): pointer to floor, walk around pillar with inertia, reject void, menu pass-through and relic HUD draw calls.
 Pass (test doubles): legacy migration, fifth-tier continuation, final restart on separate terrain, interrupted rise, encounter tables and return point.
 Pass: all 14416 unsealed walkable tiles connected, across 8 independent tiers.
 Pass (test doubles): full bag, partial transfer, retry, 32 stored side rewards and 24 main chests, burst payload.
+Pass (test doubles): travel, origin protection, rescue, 8 movement directions, dimension check and view toggle.
 Pass (test doubles): held steering without repeats, edge wait and bridge resume, turning, release, GUI cancel, temporary 3D loot cleanup.
+Pass (test doubles): travel, origin protection, rescue, 8 movement directions, dimension check and view toggle.
 Pass (test doubles): 46 automatic trips with prebuilt floors and inertial input, 2048 branch builds, shop, runes, sigils and no duplication.
+Pass (test doubles): travel, origin protection, rescue, 8 movement directions, dimension check and view toggle.
 Pass (test doubles): native melee hooks, bow flights, ammo, rejected spawn, scoped damage, targeting, cooldown, snapshots, styles, 15 relics.
+Pass (test doubles): travel, origin protection, rescue, 8 movement directions, dimension check and view toggle.
 Pass (test doubles): mouse-to-body projection, range, Tab press/release, style choices and route buttons.
-Pass (no Iron classes): standalone startup, manual fallback, auto shock, save, stale inputs, HUD, protocol 12.
+Pass (test doubles): travel, origin protection, rescue, 8 movement directions, dimension check and view toggle.
+Pass (test doubles): travel, origin protection, rescue, 8 movement directions, dimension check and view toggle.
 Pass (no Iron classes): 500 runs, 3000 drafts, persistence, capped ranks, reroll, upgrade HUD, split, chain, echoes, siphon, resonance and room cleanup.
+Pass (test doubles): travel, origin protection, rescue, 8 movement directions, dimension check and view toggle.
 Pass (attribute doubles): attributeslib total, equipment updates, stacked boosts, overcrit, single damage roll, fallback and cleanup.
+Pass (test doubles): travel, origin protection, rescue, 8 movement directions, dimension check and view toggle.
 Pass (HUD doubles): intro, click, direct selection, shortcut, disabled entries, reward precedence, missing mod.
+Pass (test doubles): travel, origin protection, rescue, 8 movement directions, dimension check and view toggle.
 Pass (test doubles): relic rail, collection tabs, five sets, preserve external rules, four damage keys, chase packet, guard filtering, pillar route, stopping range and manual override.
+Pass (test doubles): travel, origin protection, rescue, 8 movement directions, dimension check and view toggle.
 Pass (callback fixture): same-tick 9 + 4.5, 13 + 7.8 chain, mixed resonance + echo, four elements, auto melee/bow, skill cooldown and tag isolation, no player, manual or other-room bypass.
+Pass (test doubles): travel, origin protection, rescue, 8 movement directions, dimension check and view toggle.
 Pass (test doubles): eight sigil mechanics, mixed skill and rune charges, late-room ledger, paired spell packet, fourth tab and altar UI.
+Pass (test doubles): travel, origin protection, rescue, 8 movement directions, dimension check and view toggle.
 Pass (no Iron classes): 256 eight-floor draft simulations, 64 fusion paths, 16 pairs and eight triples, legacy saves, upgrades, rerolls, stale actions, automatic blades independent of dash, all eight formation triggers and room isolation.
+Pass (test doubles): travel, origin protection, rescue, 8 movement directions, dimension check and view toggle.
 Pass (offline): 16 bonus volleys, eight timed fusion patterns, rotation, sight, split and echo targets, chain, fallback damage and 240 ticks of queue saturation.
+Pass (test doubles): travel, origin protection, rescue, 8 movement directions, dimension check and view toggle.
 Pass (HUD doubles): formation frames and actions, three cards, keyboard and mouse, reroll lockout, 5/6 tabs, all 56 recipe rows, three-way previews, missing ingredients, mouse and keyboard navigation, maximum ranks.
+Pass (test doubles): travel, origin protection, rescue, 8 movement directions, dimension check and view toggle.
 Pass (Iron API doubles): six projectile families, tracked cooldown bypass on primary, split and repeat, primary-only impact, target checks, no recursive casts or extra costs.
 Pass (Iron API doubles): native priority, dual spell rotation, manual swap, cooldown skip, mana fallback, native veto and healing guard.
 Pass (Iron API doubles): diagnostic reasons, isolated API exception and successful retry.
 Pass (Iron API doubles): direct choice, stale inputs, registry fallback, partial, empty and recovered spell list.
 Pass (Iron API doubles): seven native spells, veto, mana, native cooldown, range, aim at release, healing, tiers, disabled spell.
+Pass (test doubles): travel, origin protection, rescue, 8 movement directions, dimension check and view toggle.
 Pass (Iron API doubles): 11 formation entities across four pairs, Tempest with all three modifiers, automatic blade, velocity, ownership, targeting, cooldown bypass, same-family split and echo, first-hit chain, no recursion, caps, veto, expiry, reloaded and disabled entities.
-Verified build/EmberCrypt-0.10.0-Forge-1.20.1.jar
+Pass (JAR audit): 40 blockstates, 304 unique models, all face UVs, minimum light, 8 animated sheets and both languages.
+Pass (no Iron classes): standalone startup, manual fallback, auto shock, save, stale inputs, HUD, protocol 13.
+Verified build/EmberCrypt-0.11.0-Forge-1.20.1.jar
