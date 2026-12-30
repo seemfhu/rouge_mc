@@ -136,7 +136,11 @@ public final class EmberCrypt {
         if(event.phase!=TickEvent.Phase.END||!(event.level instanceof ServerLevel level)
             ||!level.m_46472_().equals(VAULT))return;
         Treasure.closeLids(level);
-        if(level.m_6907_().isEmpty())return;
+        if(level.m_6907_().isEmpty()){
+            var paused=RUNS.get(level);
+            if(paused!=null)paused.encounter.reset();
+            return;
+        }
         Journey run=session(level);
         Treasure.lightCrossing(level,run);
         int id=run.id(),floor=height(id);boolean inside=false,near=false;
@@ -154,6 +158,7 @@ public final class EmberCrypt {
             boolean chosen=Raid.of(p).update(p,run,x<=10&&abs(z)<12);
             if(chosen&&(id%3==0?atExit(x,z):x<=2.9&&z<=-4.5&&z>=-10.5))near=true;
         }
+        run.encounter.tick(level,run,port);
         run.tick(port,inside,near);
         if(id!=run.id()&&id%3==2){
             for(ServerPlayer p:List.copyOf(level.m_6907_()))if(Raid.valid(p))land(p,level,run.id());

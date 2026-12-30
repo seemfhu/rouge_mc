@@ -15,6 +15,7 @@ public final class Journey {
         void chime(int id);
         default void select(int room,int side){}
     }
+    final Encounter encounter=new Encounter();
     private int room,age,side;
     public final int origin;
     private Phase phase;
@@ -37,14 +38,17 @@ public final class Journey {
         port.message("§6"+role().title+"  §f"+role().info);
         return true;
     }
-    private void switchTo(Phase p,Port world){age=0;phase=p;world.save(room,p);}
+    private void switchTo(Phase p,Port world){
+        encounter.reset();age=0;phase=p;world.save(room,p);
+    }
     public void tick(Port world,boolean inside,boolean atDoor){
         switch(phase){
             case READY -> {
                 if(inside&&!pending()){
                     if(role().fight()){
                         world.spawn(room);
-                        world.message(title(room)+"  §f"+role().title+"守卫已现身");
+                        world.message(room==0?"§6避开红区  §f警示线变白时即将命中  ·  走到区外或躲到柱后":
+                            title(room)+"  §f"+role().title+"守卫已现身");
                         switchTo(Phase.COMBAT,world);
                     }else{
                         world.chime(room);switchTo(Phase.OPEN,world);

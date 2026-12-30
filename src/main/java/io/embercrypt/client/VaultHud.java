@@ -451,6 +451,7 @@ final class VaultHud {
             else if(VaultView.book)CollectionBook.render(g,w,h,f);
             else if(VaultView.spellMenu)spellPicker(g,w,h,f.skills());
             else{
+                if(!VaultView.sheet)ThreatHud.panel(g,w,f);
                 overview(g,w,h,f);skillPanel(g,w,f);
                 if(VaultView.sheet)attributes(g,f);
                 else{

@@ -118,29 +118,12 @@ final class VaultWorld implements Journey.Port {
         }
     }
     public void spawn(int id){
-        int z=origin+center(id);
-        int[][] slots={{-3,-3},{3,-3},{0,-6},{-6,0},{6,0},{0,-2}};
-        String[] roster={"zombie","stray","husk","skeleton","wither_skeleton","drowned","husk","wither_skeleton"};
-        String[] leaders={"husk","stray","vindicator","skeleton","ravager","drowned","wither_skeleton","ravager"};
-        String[] names={"樱庭守将","霜晶猎手","铸庭监工","月白神射","熔心石王","潮汐领主","沙海执刑者","星蚀之王"};
-        int tier=id/3;
-        boolean finale=id==COUNT-1;
-        boolean hunt=id%3==1;
-        int count=Math.min(slots.length,finale?5:id==14?3:hunt?3+id/6:2+id/4);
-        int x=id%3==1?side*ISLE:0;
-        for(int i=0;i<count;i++){
-            boolean boss=i==0&&(id%3==2||hunt);
-            String type=boss?(hunt?"vindicator":leaders[tier]):i==0||i==3?roster[tier]:i==2&&id>4?"skeleton":"zombie";
-            int health=hunt?36+id*2:finale?225:48+id*3+tier*tier*3;
-            String name=hunt?"巡猎者":names[tier];
-            String extra=boss?",CustomName:'{\"text\":\""+name+"\",\"color\":\"gold\"}',CustomNameVisible:1b,Attributes:[{Name:\"minecraft:generic.max_health\",Base:"+health+"d}],Health:"+health+"f":"";
-            if(type.equals("skeleton")||type.equals("stray"))extra+=",HandItems:[{id:\"minecraft:bow\",Count:1b},{}]";
-            if(type.equals("wither_skeleton"))extra+=",HandItems:[{id:\"minecraft:stone_sword\",Count:1b},{}]";
-            if(type.equals("vindicator"))extra+=",HandItems:[{id:\"minecraft:iron_axe\",Count:1b},{}]";
-            if(type.equals("drowned"))extra+=",HandItems:[{id:\"minecraft:iron_sword\",Count:1b},{}]";
-            run("summon minecraft:"+type+" "+(x+slots[i][0]+.5)+" "+(height(id)+1)+" "+(z+slots[i][1]+.5)+
-                " {PersistenceRequired:1b,CanPickUpLoot:0b,Tags:[\"ec_guard_"+id+"\"]"+extra+"}");
-        }
+        int slot=0;
+        for(var kind:Bestiary.party(id,origin,side))run(kind.summon(id,origin,side,slot++));
+    }
+    void cue(net.minecraft.world.entity.Mob m,String sound,double pitch){
+        run("execute positioned "+m.m_20185_()+" "+m.m_20186_()+" "+m.m_20189_()
+            +" run playsound minecraft:"+sound+" hostile @a[distance=..28] ~ ~ ~ 0.85 "+pitch);
     }
     public boolean alive(int room){
         return run("execute positioned "+(side*ISLE)+" "+(height(room)+1)+" "+(origin+center(room))+" if entity @e[tag=ec_guard_"+room+",distance=..32,limit=1]")>0;

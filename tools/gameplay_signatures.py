@@ -238,3 +238,6 @@ forge('client.event.ViewportEvent','''public static class ComputeFogColor extend
  public float getRed(){return r;}public float getGreen(){return g;}public float getBlue(){return b;}
  public void setRed(float f){r=f;}public void setGreen(float f){g=f;}public void setBlue(float f){b=f;}
 }''','class',' extends Event')
+
+extend('GuiGraphics','public void m_286007_(Runnable draw){draw.run();}')
+extend('ParticleTypes','public static SimpleParticleType f_123744_;')

@@ -80,6 +80,15 @@ public final class DamageRules {
         // Recheck on every victim, including reused sources. Native spell flights
         // are authorized separately at NORMAL, after this reset.
         DungeonHit.set(source,false);
+        // Stepping off the court cancels telegraphs. Do not allow safe shots from a bridge.
+        if(e.getEntity() instanceof Mob defender&&source.m_7639_() instanceof ServerPlayer owner
+            &&EmberCrypt.vault(owner.m_284548_())&&owner.m_284548_()==defender.m_9236_()
+            &&Bestiary.identify(defender.m_19880_())!=null){
+            Journey run=EmberCrypt.session(owner.m_284548_());
+            if(!Encounter.tagged(defender,run)||run.phase()!=Journey.Phase.COMBAT||!Encounter.inCourt(run,owner)){
+                e.setCanceled(true);return;
+            }
+        }
         boolean pulse=source instanceof Elements;
         if(!pulse&&!melee(source)&&!marked(source.m_7640_()))return;
         boolean authorized=pulse?pulseAllowed(source,e.getEntity()):allowed(source,e.getEntity())!=null;
@@ -88,6 +97,15 @@ public final class DamageRules {
             return;
         }
         DungeonHit.set(source,true);
+    }
+    // Hold attack bonuses until the incoming event has a real player source. Applies
+    // after native weapon scaling, including the optional crit and projectile pipelines.
+    @SubscribeEvent(priority=EventPriority.LOW) public static void punish(LivingHurtEvent e){
+        if(!(e.getEntity() instanceof Mob mob)||!(e.getSource().m_7639_() instanceof ServerPlayer p)
+                ||!Raid.valid(p)||p.m_284548_()!=mob.m_9236_()||!(e.getAmount()>0))return;
+        Journey run=EmberCrypt.session(p.m_284548_());
+        if(run.phase()==Journey.Phase.COMBAT&&Encounter.tagged(mob,run)
+            &&run.encounter.exposed(mob)&&Encounter.inCourt(run,p))e.setAmount(e.getAmount()*1.25f);
     }
     // Resolve base power before Apothic Attributes handles its own critical strike at HIGH.
     @SubscribeEvent(priority=EventPriority.HIGHEST) public static void scale(LivingHurtEvent e){

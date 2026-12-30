@@ -1,0 +1,161 @@
+package io.embercrypt.client;
+
+import io.embercrypt.Battle;
+import io.embercrypt.Battle.Cast;
+import io.embercrypt.Journey;
+import io.embercrypt.Navigation.Camera;
+import io.embercrypt.VaultNet;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import static io.embercrypt.client.CollectionBook.frame;
+import static io.embercrypt.client.VaultHud.*;
+import static java.lang.Math.*;
+
+/** Orthographic footprints and the charge / punish window. Never advances the server clock. */
+final class ThreatHud {
+    private ThreatHud(){}
+    private static final int HOT=0xffff7160, WARM=0xffffc16e, DARK=0xf50e1422;
+    private static Battle current(VaultNet.Frame f){
+        Battle b=VaultNet.battle();
+        if(b==null||f==null||f.offer()!=0||f.phase()!=Journey.Phase.COMBAT.ordinal())return null;
+        return b.room()==f.room()&&b.origin()==f.origin()&&b.side()==f.side()?b:null;
+    }
+    private static boolean danger(Cast c){
+        var p=Minecraft.m_91087_().f_91074_;
+        return p!=null&&c.contains(p.m_20185_(),p.m_20189_());
+    }
+    // A cast is locked in world space. Translation only moves the centre on screen,
+    // so the mask is shared by simultaneous strikes, moving cameras and later frames.
+    private record Key(Battle.Move move,double dx,double dz,double span,double aspect,int w,int h){}
+    private record Strip(int x,int y,int right,int bottom,boolean edge){}
+    private static final LinkedHashMap<Key,List<Strip>> CACHE=new LinkedHashMap<>();
+    private static List<Strip> mask(Key k,Cast c){
+        var hit=CACHE.get(k);
+        if(hit!=null)return hit;
+        // Sample the same containment predicate used to inflict damage. The raster
+        // has a one-cell empty border and a fixed upper cost even at maximum zoom.
+        double radius=hypot(k.move.reach,k.move.width);
+        double rx=radius*k.w/(2*k.span*k.aspect);
+        double ry=radius*k.h*sin(toRadians(io.embercrypt.Navigation.PITCH))/(2*k.span);
+        int step=max(1,(int)ceil(max(rx/144,ry/80)));
+        int cols=2*(int)ceil(rx/step)+3,rows=2*(int)ceil(ry/step)+3;
+        Camera local=new Camera(c.x(),0,c.z(),k.span,k.aspect);
+        boolean[] inside=new boolean[rows*cols];
+        var across=local.ray(2d*step/k.w,0,0);
+        double dx=across.x()-c.x(),dz=across.z()-c.z();
+        for(int j=1;j<rows-1;j++){
+            var mid=local.ray(0,(j-rows/2)*2d*step/k.h,0);
+            for(int i=1;i<cols-1;i++){
+                int u=i-cols/2;
+                inside[j*cols+i]=c.contains(mid.x()+u*dx,mid.z()+u*dz);
+            }
+        }
+        var strips=new ArrayList<Strip>();
+        for(int j=1;j<rows-1;j++){
+            int start=0,run=0,y=(j-rows/2)*step-step/2;
+            for(int i=1;i<cols;i++){
+                int p=j*cols+i;
+                int color=!inside[p]?0:inside[p-1]&&inside[p+1]&&inside[p-cols]&&inside[p+cols]?1:2;
+                if(color==run)continue;
+                int x=(i-cols/2)*step-step/2;
+                if(run!=0)strips.add(new Strip(start,y,x,y+step,run==2));
+                start=x;run=color;
+            }
+        }
+        if(CACHE.size()>=12)CACHE.remove(CACHE.keySet().iterator().next());
+        CACHE.put(k,strips);
+        return strips;
+    }
+    static void ground(GuiGraphics g,Camera camera,VaultNet.Frame f){
+        Battle b=current(f);
+        if(b==null||b.casts().isEmpty())return;
+        int w=g.m_280182_(),h=g.m_280206_();
+        if(w<1||h<1)return;
+        // GuiGraphics.drawManaged batches all strips, including multi-zone attacks.
+        g.m_286007_(() -> {
+            for(Cast c:b.casts()){
+                var p=camera.project(c.x(),VaultView.ground(),c.z());
+                int cx=sx(w,p.x()),cy=sy(h,p.z());
+                var key=new Key(c.move(),c.dx(),c.dz(),camera.halfHeight(),camera.aspect(),w,h);
+                boolean risk=danger(c);
+                int alpha=42+38*charge(c,100)/100+(risk?16:0);
+                int fill=(alpha<<24)|(risk?0xff3029:0xff8d23);
+                int edge=c.left()<=4?0xfffff2c7:risk?0xf5ff5847:0xeaffbe61;
+                for(Strip s:mask(key,c)){
+                    int x=max(0,cx+s.x),y=max(0,cy+s.y);
+                    box(g,x,y,min(w,cx+s.right)-x,min(h,cy+s.bottom)-y,s.edge?edge:fill);
+                }
+            }
+        });
+    }
+    private static int charge(Cast c,int size){
+        return size-size*max(0,min(c.left(),c.total()))/max(1,c.total());
+    }
+    private static String seconds(int ticks){
+        int tenths=(ticks+1)/2;
+        return (tenths/10)+"."+(tenths%10)+"s";
+    }
+    private static int textWidth(String text){
+        int width=0;
+        for(int i=0;i<text.length();i++)width+=text.charAt(i)>255?9:6;
+        return width;
+    }
+    private static void middle(GuiGraphics g,int x,int y,String text,int color){
+        label(g,x-textWidth(text)/2,y,text,color);
+    }
+    /** Place the nameplate between the existing corner widgets. On compact windows
+     * the attack hint moves below them, clear of the relic rail and resonance meter. */
+    static void panel(GuiGraphics g,int w,VaultNet.Frame f){
+        Battle b=current(f);
+        if(b==null||w<300)return;
+        Cast next=null;
+        int best=Integer.MAX_VALUE;
+        for(Cast c:b.casts()){
+            int score=c.left()+(danger(c)?0:1000);
+            if(score<best){next=c;best=score;}
+        }
+        int wide=min(188,w-262),x=(w-wide+14)/2;
+        boolean boss=b.leader()>=0&&b.maxHp()>0,compact=wide<132;
+        if(boss){
+            String phase=switch(b.phase()){case 3->"第三阶段";case 2->"第二阶段";default->"第一阶段";};
+            frame(g,x,5,wide,compact?34:18,DARK,0xff875642);
+            if(compact){
+                middle(g,x+wide/2,9,b.name(),WHITE);
+                middle(g,x+wide/2,26,phase,GOLD);
+            }else{
+                label(g,x+6,8,b.name(),WHITE);
+                label(g,x+wide-6-textWidth(phase),8,phase,GOLD);
+            }
+            int full=wide-8,y=compact?20:18;
+            int hp=(int)ceil(full*min(1,max(0,b.hp()/(double)b.maxHp())));
+            box(g,x+4,y,full,3,0xff512632);
+            box(g,x+4,y,hp,3,0xffdb4753);
+            box(g,x+4,y,hp,1,0xffff9779);
+        }
+        if(next==null&&(!boss||b.recovery()<=0))return;
+        int y=boss?23:5;
+        if(compact){
+            int right=f.meter()>0?w-124:w-8;
+            wide=min(160,right-48);
+            x=min(right-wide,(w-wide)/2);y=42;
+        }
+        if(next==null){
+            frame(g,x,y,wide,16,0xf009292a,0xff419688);
+            middle(g,x+wide/2,y+4,"反击 +25%   "+seconds(b.recovery()),MINT);
+            return;
+        }
+        int hue=danger(next)?HOT:WARM;
+        frame(g,x,y,wide,16,DARK,0xff764337);
+        String title=next.move().title,hint=next.move().hint;
+        int hintWidth=textWidth(hint);
+        if(textWidth(title)+hintWidth+17<=wide){
+            label(g,x+6,y+3,title,hue);
+            label(g,x+wide-6-hintWidth,y+3,hint,WHITE);
+        }else middle(g,x+wide/2,y+3,hint,WHITE);
+        box(g,x+4,y+13,wide-8,2,0xff4c3034);
+        box(g,x+4,y+13,charge(next,wide-8),2,hue);
+    }
+}

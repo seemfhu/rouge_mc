@@ -81,6 +81,8 @@ public final class Raid {
             var r=of(p);var k=r.kit;
             r.skills.effects.stars.kill(p,run,k,m);
             if(k.has(Sigil.ASH))r.skills.effects.burst(p,run,m,8+run.id()/3,Skill.FIRE);
+            var foe=Bestiary.identify(m.m_19880_());
+            if(foe!=null&&foe.leader()&&Encounter.tagged(m,run))k.gold+=run.id()%3==2?8:5;
             int heal=k.kill(ThreadLocalRandom.current())?2:0;
             if(k.kills%3==0)heal+=2*RelicSet.BLOOM.level(k.relics);
             if(heal>0)p.m_5634_(heal);

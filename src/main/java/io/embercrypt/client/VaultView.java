@@ -42,7 +42,7 @@ public final class VaultView {
     private static int holdTicks;
     static boolean sheet,spellMenu,book,secondSlot;
     private static boolean pursuing,manual;
-    private static int chaseTicks,lastPrey=-1;
+    private static int chaseTicks,lastPrey=-1,evadeTicks;
     private static void manualControl(){
         var f=VaultNet.frame();
         if(!manual&&f!=null&&f.hunt()>=0){
@@ -61,6 +61,7 @@ public final class VaultView {
             if(pursuing)stop();
             return;
         }
+        if(evadeTicks>0)return;
         Point at=playerPos(),goal;
         if(f.phase()==0){
             if(f.room()%3==1&&f.side()==0){if(pursuing)stop();return;}
@@ -75,7 +76,9 @@ public final class VaultView {
             boolean weapon=stats.weapon().enabled()&&!stats.emptyBow();
             double range=weapon?stats.radius():f.skills().canAim()&&!f.skills().low()?Skill.RANGE:
                     f.skills().skill()==Skill.SHOCK||f.skills().reserve()==Skill.SHOCK?4:0;
-            if(range<=0||at.distance(goal)<Math.max(1.4,range-.5)&&mc.f_91074_.m_142582_(foe)){
+            boolean insideCourt=abs(at.x()-f.side()*Arena.ISLE-.5)<(f.room()%3==1?11.5:9.5)
+                &&abs(at.z()-f.origin()-Arena.center(f.room())-.5)<9.5;
+            if(range<=0||insideCourt&&at.distance(goal)<Math.max(1.4,range-.5)&&mc.f_91074_.m_142582_(foe)){
                 if(pursuing)stop();return;
             }
         }
@@ -192,6 +195,8 @@ public final class VaultView {
         }
         var state=VaultNet.frame();
         if(state==null||state.hunt()<0)manual=false;
+        if(state==null||state.hunt()<0||state.phase()!=Journey.Phase.COMBAT.ordinal())evadeTicks=0;
+        else if(evadeTicks>0)evadeTicks--;
         if(state==null||!active()||state.offer()!=0)spellMenu=book=false;
         else{
             if(introOrigin!=state.origin()){introOrigin=state.origin();introduced=false;}
@@ -335,6 +340,7 @@ public final class VaultView {
         var g=e.getGuiGraphics();width=g.m_280182_();height=g.m_280206_();
         var f=VaultNet.frame();
         if(camera!=null&&!choosing()){
+            ThreatHud.ground(g,camera,f);
             if(!walking()&&!path.isEmpty())VaultHud.mark(g,camera,path.getLast(),0xff66f4dd);
             if(miss>0)VaultHud.mark(g,camera,rejected,0xffff6559);
             if(f!=null&&f.target()!=0){
@@ -398,6 +404,13 @@ public final class VaultView {
         if(key==VaultKeys.DASH&&camera!=null){
             Point aim=camera.ray(u,v,ground());
             int yaw=(int)round(toDegrees(atan2(camera.x()-aim.x(),aim.z()-camera.z())));
+            // Manual dash should not be immediately undone by automatic pursuit.
+            var state=VaultNet.frame();var fight=VaultNet.battle();
+            if(state!=null&&state.hunt()>=0&&state.dash()==0&&fight!=null&&fight.room()==state.room()
+                    &&fight.origin()==state.origin()&&fight.side()==state.side()){
+                evadeTicks=8;
+                for(var cast:fight.casts())evadeTicks=max(evadeTicks,cast.left()+1);
+            }
             stop();VaultNet.act(VaultNet.DASH,Math.floorMod(yaw,360));
         }
     }

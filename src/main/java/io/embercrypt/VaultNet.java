@@ -12,9 +12,11 @@ import net.minecraftforge.network.simple.SimpleChannel;
 public final class VaultNet {
     private static SimpleChannel channel;
     private static volatile Frame latest;
+    private static volatile Battle battle;
+    public static Battle battle(){return battle;}
     public static Frame frame(){return latest;}
     private static final ArrayDeque<Burst> drops=new ArrayDeque<>();
-    public static void clear(){latest=null;drops.clear();}
+    public static void clear(){latest=null;battle=null;drops.clear();}
     public static Burst pollBurst(){return drops.poll();}
     public record Burst(int x,int y,int z,List<ItemStack> items){
         void encode(FriendlyByteBuf b){
@@ -78,7 +80,12 @@ public final class VaultNet {
         static Action read(FriendlyByteBuf b){return new Action(b.m_130242_(),b.m_130242_());}
     }
     static void register(){
-        channel=NetworkRegistry.newSimpleChannel(new ResourceLocation("embercrypt","vault"),()->"13","13"::equals,"13"::equals);
+        channel=NetworkRegistry.newSimpleChannel(new ResourceLocation("embercrypt","vault"),()->"14","14"::equals,"14"::equals);
+        channel.registerMessage(3,Battle.class,Battle::encode,Battle::read,(msg,handle)->{
+            var ctx=handle.get();
+            ctx.enqueueWork(()->{battle=msg;});
+            ctx.setPacketHandled(true);
+        },Optional.of(NetworkDirection.PLAY_TO_CLIENT));
         channel.registerMessage(0,Frame.class,Frame::encode,Frame::read,(msg,handle)->{
             var ctx=handle.get();
             ctx.enqueueWork(()->{latest=msg;});
@@ -97,6 +104,7 @@ public final class VaultNet {
         },Optional.of(NetworkDirection.PLAY_TO_SERVER));
     }
     static void burst(ServerPlayer p,Burst event){channel.send(PacketDistributor.PLAYER.with(()->p),event);}
+    static void warn(ServerPlayer p,Battle state){channel.send(PacketDistributor.PLAYER.with(()->p),state);}
     static void sync(ServerPlayer p,Frame state){channel.send(PacketDistributor.PLAYER.with(()->p),state);}
     public static void act(int key,int arg){channel.sendToServer(new Action(key,arg));}
 }
