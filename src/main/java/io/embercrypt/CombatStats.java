@@ -9,7 +9,23 @@ public record CombatStats(Weapon weapon,Doctrine style,int normal,int reach,int 
                           double crit,int multiplier,int drain,int ammo,int recovery,int shockPower,boolean focused,boolean apothic) {
     static final CombatStats EMPTY=new CombatStats(Weapon.FIST,Doctrine.NONE,500,325,14,0,150,0,0,0,1300,false,false);
 
+    static double arrowDamage(Blessings blessings,int power){
+        double base=3+(power>0?.5*power+.5:0);
+        return base*(1+.15*blessings.rank(Blessings.Card.DRAW));
+    }
+    static CombatStats water(Kit kit,Weapon w,double attack,double speed,int bowPower,boolean focused){
+        var blessings=kit.blessings;
+        boolean ranged=w==Weapon.BOW,spell=w==Weapon.SPELL;
+        int interval=blessings.interval(spell?16:w.ticks);
+        // The real attack speed already includes haste. Wait for a full vanilla attack.
+        if(!ranged&&!spell&&w.enabled())interval=max(interval,(int)min(1200,ceil(20/max(.01,speed)-.5)));
+        // A launch-speed estimate only. Scale the actual impact in DamageRules.
+        float base=spell?blessings.arcane():ranged?(float)(3*arrowDamage(blessings,bowPower)):w.enabled()?(float)max(0,attack):0;
+        return new CombatStats(w,Doctrine.NONE,round(100*base*blessings.power()),spell?1400:w.reach,
+                interval,blessings.critChance(),150+blessings.critDamage(),0,ranged?-2:0,kit.attack,0,focused,false);
+    }
     static CombatStats of(Kit kit,Weapon w,double attack,double speed,int ammo,boolean focused){
+        if(kit.blessings.active())return water(kit,w,attack,speed,0,focused);
         boolean ranged=w==Weapon.BOW;
         int interval=kit.has(FEATHER)?round(w.ticks*.78f):w.ticks;
         if(!ranged&&w.enabled())interval=max(interval,(int)min(1200,ceil(20/max(.01,speed)-.5)));

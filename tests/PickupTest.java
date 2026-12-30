@@ -126,10 +126,9 @@ public final class PickupTest {
             FloorTide.receive(new PassageCue(mode,mode,0,0),System.nanoTime());
             mail.add(reward(9,0));
             waitTicks(21);
-            if(mode!=FLOOR) check(new Screen().draw().empty()&&hero.sounds==sounds,"wait until uncover");
-            if(mode==FLOOR) new Screen().draw().find("+9 金币");
+            check(new Screen().draw().empty()&&hero.sounds==sounds,"wait until uncover");
             FloorTide.receive(new PassageCue(mode,CANCEL,0,0),System.nanoTime());
-            if(mode!=FLOOR){waitTicks(20);new Screen().draw().find("+9 金币");}
+            waitTicks(20);new Screen().draw().find("+9 金币");
             waitTicks(30);
             check(hero.sounds==++sounds&&new Screen().draw().empty(),"one sound only");
         }
@@ -160,6 +159,6 @@ public final class PickupTest {
         mail=(ArrayDeque<Burst>)drops.get(null);
         var stage=new Stage();mc.f_91073_=stage;mc.f_91074_=hero;
         trajectory(stage);chain(stage);blocked();layout();passagesAndCrowds();
-        System.out.println("Pass (client doubles): grounded drops, magnetic tracking, coin rolls, actual stack counts, modal deferral, pickup sound, fade, five route layouts, session cleanup, cloud deferral, live lift and 32 simultaneous rewards.");
+        System.out.println("Pass (client doubles): grounded drops, magnetic tracking, coin rolls, actual stack counts, modal deferral, pickup sound, fade, five route layouts, session cleanup, cloud and lift deferral and 32 simultaneous rewards.");
     }
 }

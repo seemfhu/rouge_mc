@@ -12,6 +12,8 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.projectile.AbstractArrow;
 import net.minecraft.world.entity.projectile.Arrow;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.enchantment.EnchantmentHelper;
+import net.minecraft.world.item.enchantment.Enchantments;
 import static java.lang.Math.*;
 
 /** One controller per participant. All distances and permissions are recomputed here. */
@@ -64,6 +66,7 @@ final class Combat {
     private long swingAt=Long.MIN_VALUE;
     void manualSwing(long now){swingAt=now;}
     State tick(ServerPlayer p,Journey run,Kit kit){
+        if(kit.blessings.active())return water(p,run,kit);
         var stack=p.m_21205_();
         Weapon w=Weapon.resolve(Weapon.key(stack));
         Ammo arrows=w==Weapon.BOW?ammo(p):new Ammo(0,null);
@@ -102,6 +105,41 @@ final class Combat {
         if(primary!=target)face(p,target);
         return new State(target,stats(p,w,kit,arrows,focused));
     }
+    // Movement is a separate preference. Manual steering still attacks the nearest
+    // visible guard, using the weapon maintained by Loadout (possibly a worn book).
+    private State water(ServerPlayer p,Journey run,Kit kit){
+        Weapon w=kit.blessings.weapon();
+        ItemStack stack=p.m_21205_();
+        boolean ready=w==Weapon.SPELL||w.enabled()&&Weapon.of(stack)==w;
+        int power=w==Weapon.BOW&&ready?EnchantmentHelper.m_44843_(Enchantments.f_44988_,stack):0;
+        double damage=p.m_21133_(Attributes.f_22281_),speed=p.m_21133_(Attributes.f_22283_);
+        var stats=Criticals.totals(p,CombatStats.water(kit,w,damage,speed,power,false));
+        kit.canStrike=ready;
+        if(!ready||kit.offer!=0||run.phase()!=Journey.Phase.COMBAT||!Raid.valid(p)||!Encounter.inCourt(run,p)
+                ||p.m_6117_()||p.f_36096_!=p.f_36095_)return new State(null,stats);
+        var guards=Raid.guards(p,run.id(),max(8,stats.radius()));
+        if(guards.isEmpty())return new State(null,stats);
+        Mob target=guards.get(0);
+        face(p,target);
+        if(kit.attack<=0&&p.m_20280_(target)<=stats.radius()*stats.radius()){
+            boolean fired;
+            if(w==Weapon.SPELL){
+                fired=Raid.of(p).dive.launch(p,run,target);
+            }else{
+                var hit=DamageRules.Hit.roll(stats,kit,run,0);
+                if(w==Weapon.BOW){
+                    int punch=EnchantmentHelper.m_44843_(Enchantments.f_44989_,stack);
+                    boolean flame=EnchantmentHelper.m_44843_(Enchantments.f_44990_,stack)>0;
+                    fired=shoot(p,target,stack,new Ammo(-2,null),hit,CombatStats.arrowDamage(kit.blessings,power),punch,flame);
+                }else fired=melee(p,target,stack,null,hit);
+            }
+            if(fired){
+                kit.attack=stats.interval();
+                stats=Criticals.totals(p,CombatStats.water(kit,w,damage,speed,power,false));
+            }
+        }
+        return new State(target,stats);
+    }
     private static boolean melee(ServerPlayer p,Mob mob,ItemStack weapon,Ammo ammo,DamageRules.Hit hit){
         if(p.m_36403_(.5f)<.999f)return false;
         p.m_21011_(HAND,true);
@@ -119,6 +157,10 @@ final class Combat {
         return true;
     }
     private static boolean shoot(ServerPlayer p,Mob mob,ItemStack bow,Ammo ammo,DamageRules.Hit hit){
+        return shoot(p,mob,bow,ammo,hit,3,0,false);
+    }
+    private static boolean shoot(ServerPlayer p,Mob mob,ItemStack bow,Ammo ammo,DamageRules.Hit hit,
+                                 double damage,int punch,boolean flame){
         if(ammo.count==0||ammo.count>0&&(ammo.first==null||ammo.first.m_41619_()))return false;
         var level=p.m_284548_();
         var arrow=new Arrow(level,p);
@@ -126,14 +168,16 @@ final class Combat {
         double flight=hypot(dx,dz)/3;
         double dy=(mob.m_20186_()+mob.m_20188_())*.5-p.m_20188_()+.1+.025*flight*max(0,flight-1);
         arrow.m_6686_(dx,dy,dz,3f,0f);
-        arrow.m_36781_(3);
+        arrow.m_36781_(damage);
+        if(punch>0)arrow.m_36735_(punch);
+        if(flame)arrow.m_20254_(100);
         arrow.f_36705_=AbstractArrow.Pickup.DISALLOWED;
         DamageRules.mark(arrow,hit,level.m_46467_());
         if(!level.m_7967_(arrow))return false;
         if(ammo.count>0){
             ammo.first.m_41774_(1);p.m_150109_().m_6596_();
-            bow.m_41622_(1,p,who->who.m_21190_(HAND));
         }
+        if(ammo.count>0||ammo.count==-2&&!p.m_7500_())bow.m_41622_(1,p,who->who.m_21190_(HAND));
         level.m_6263_(null,p.m_20185_(),p.m_20186_(),p.m_20189_(),SoundEvents.f_11687_,SoundSource.PLAYERS,.75f,1f);
         p.m_21011_(HAND,true);
         return true;

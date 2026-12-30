@@ -11,12 +11,25 @@ final class MoonTravel {
     static final int LIFT=7;
     private MoonTravel(){}
 
+    // The first sluice is shared by the party even when its members stand on
+    // opposite shores. Recompute from receipts so manual detours need no reset.
+    static int tour(VaultNet.Frame f){
+        if(f.node()==BOSS)return f.room()+1<Arena.COUNT?LIFT:-1;
+        int seen=f.visited(),count=gates(seen);
+        if(count==0)return ((f.seed()^(f.room()/3))&1)==0?WEST:EAST;
+        if(!cleared(seen,MARKET))return MARKET;
+        if(count==1)return cleared(seen,WEST)?EAST:WEST;
+        return BOSS;
+    }
     static int source(VaultNet.Frame f,Point at){
         int nearest=f.node();
         if(at==null||nearest==BOSS)return nearest;
         double best=Double.MAX_VALUE;
         for(var n:f.atlas().nodes()){
-            if(n.index()!=f.node()&&!cleared(f.visited(),n.index()))continue;
+            // A teammate can still be choosing a card, so either promenade
+            // may be physically underfoot before its receipt reaches the HUD.
+            boolean promenade=series(f.seed())&&(n.index()==WALK_W||n.index()==WALK_E);
+            if(!promenade&&n.index()!=f.node()&&!cleared(f.visited(),n.index()))continue;
             double d=Math.hypot(at.x()-n.x()-.5,at.z()-f.origin()-n.z()-.5);
             if(d<best){best=d;nearest=n.index();}
         }
@@ -63,6 +76,13 @@ final class MoonTravel {
             // Wait in the actual encounter zone for the party, the combat
             // result or the shop. Plan the rest on the authoritative new map.
             if(!cleared(f.visited(),next)&&(gate(next)||next==MARKET))break;
+        }
+        if(series(f.seed())){
+            // On a manual detour one can be a full corridor behind the nearest
+            // junction. Rejoin it before asking local A* to cross the next leg.
+            var n=f.atlas().node(from);
+            var center=new Point(n.x()+.5,f.origin()+n.z()+.5);
+            if(start.distance(center)>10&&start.distance(points.get(0))>22)points.add(0,center);
         }
         return new Leg(points.toArray(Point[]::new),next);
     }

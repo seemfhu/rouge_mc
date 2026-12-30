@@ -1,6 +1,7 @@
 package io.embercrypt;
 
 import java.util.*;
+import java.util.concurrent.ThreadLocalRandom;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.damagesource.DamageSource;
@@ -12,14 +13,15 @@ import net.minecraftforge.fml.common.Mod;
 import static io.embercrypt.Relics.*;
 import static java.lang.Math.*;
 
-/** Attribute modifiers only apply to a scoped native melee hit or a tracked dungeon arrow.
- * Shock, thorns, manual attacks, other mods' projectiles and secondary procs aren't replayed. */
+/** Blessings scale the original player-owned damage event. Only a scoped melee
+ * attack or tracked arrow can trigger a weapon proc, never its secondary damage. */
 @Mod.EventBusSubscriber(modid="embercrypt")
 public final class DamageRules {
     private static final String MARK="embercrypt:auto_arrow";
     record Hit(CombatStats stats,int room,int origin,int node,int smith,int relics,boolean critical){
         static Hit roll(CombatStats s,Kit k,Journey run,int roll){
-            return new Hit(s,run.id(),run.origin,run.node(),k.smith,k.relics,!s.apothic()&&roll<s.crit());
+            boolean legacyCrit=!k.blessings.active()&&!s.apothic()&&roll<s.crit();
+            return new Hit(s,run.id(),run.origin,run.node(),k.smith,k.relics,legacyCrit);
         }
         float damage(float amount,float healthFraction){
             if(!(amount>0)||!Float.isFinite(amount))return 0;
@@ -31,7 +33,15 @@ public final class DamageRules {
         }
         float heal(float amount,float hp){return min(2,max(0,min(hp,amount))*stats.drain()/100f);}
     }
-    private record Swing(ServerPlayer player,Mob target,Hit hit){}
+    private static final class Swing {
+        final ServerPlayer player;
+        final Mob target;
+        final Hit hit;
+        DamageSource primary;
+        Swing(ServerPlayer player,Mob target,Hit hit){
+            this.player=player;this.target=target;this.hit=hit;
+        }
+    }
     private record Flight(Hit hit,long tick){}
     private static final ThreadLocal<Swing> ACTIVE=new ThreadLocal<>();
     // No level, owner or projectile in values. An orphan reloaded from disk is inert.
@@ -50,7 +60,8 @@ public final class DamageRules {
     }
     private static boolean melee(DamageSource s){
         var swing=ACTIVE.get();
-        return swing!=null&&!(s instanceof Elements)&&s.m_7639_()==swing.player&&s.m_7640_()==swing.player;
+        return swing!=null&&(swing.primary==null||swing.primary==s)&&!(s instanceof Elements)
+                &&s.m_7639_()==swing.player&&s.m_7640_()==swing.player;
     }
     private static Hit allowed(DamageSource s,LivingEntity victim){
         if(!(victim instanceof Mob mob)||!(s.m_7639_() instanceof ServerPlayer p)||!Raid.valid(p)
@@ -99,6 +110,9 @@ public final class DamageRules {
             e.setCanceled(true);
             return;
         }
+        // AttributesLib creates extra fire/cold/health hits at LOWEST during the
+        // same swing. Those still benefit from blessings, but cannot proc echo.
+        if(melee(source))ACTIVE.get().primary=source;
         DungeonHit.set(source,true);
     }
     // Hold attack bonuses until the incoming event has a real player source. Applies
@@ -112,9 +126,22 @@ public final class DamageRules {
     }
     // Resolve base power before Apothic Attributes handles its own critical strike at HIGH.
     @SubscribeEvent(priority=EventPriority.HIGHEST) public static void scale(LivingHurtEvent e){
-        var s=e.getSource();if(!melee(s)&&!marked(s.m_7640_()))return;
-        var mob=e.getEntity();var hit=allowed(s,mob);
-        if(hit!=null&&e.getAmount()>0)e.setAmount(hit.damage(e.getAmount(),mob.m_21223_()/max(.01f,mob.m_21233_())));
+        var s=e.getSource();
+        if(!(s.m_7639_() instanceof ServerPlayer p)||!(e.getEntity() instanceof Mob mob)
+                ||!Raid.valid(p)||mob.m_9236_()!=p.m_284548_()||!(e.getAmount()>0)||!Float.isFinite(e.getAmount()))return;
+        var blessings=Raid.of(p).kit.blessings;
+        if(blessings.active()){
+            var run=EmberCrypt.current(p.m_284548_());
+            if(run==null||run.phase()!=Journey.Phase.COMBAT||!Encounter.tagged(mob,run)||!Encounter.inCourt(run,p))return;
+            float power=blessings.power();
+            if(!Criticals.present(p)&&blessings.critChance()>0)
+                power*=Criticals.fallback(blessings.critChance(),blessings.critDamage(),ThreadLocalRandom.current().nextInt(100));
+            e.setAmount(e.getAmount()*power);
+            return;
+        }
+        if(!melee(s)&&!marked(s.m_7640_()))return;
+        var hit=allowed(s,mob);
+        if(hit!=null)e.setAmount(hit.damage(e.getAmount(),mob.m_21223_()/max(.01f,mob.m_21233_())));
     }
     @SubscribeEvent(priority=EventPriority.LOWEST) public static void landed(LivingDamageEvent e){
         var s=e.getSource();if(!melee(s)&&!marked(s.m_7640_()))return;
@@ -124,9 +151,13 @@ public final class DamageRules {
         float heal=hit.heal(e.getAmount(),m.m_21223_());
         if(heal>0&&p.m_21223_()<p.m_21233_())p.m_5634_(heal);
         var raid=Raid.of(p);
-        raid.skills.effects.stars.strike(p,EmberCrypt.session(p.m_284548_()),raid.kit,(Mob)m);
-        raid.skills.effects.stars.weaponHit(p,EmberCrypt.session(p.m_284548_()),raid.kit,(Mob)m,hit.stats().weapon());
-        raid.skills.effects.weaponHit(p,EmberCrypt.session(p.m_284548_()),raid.kit,(Mob)m);
+        if(raid.kit.blessings.active()){
+            raid.echo(p,(Mob)m,hit.stats().weapon(),e.getAmount());
+        }else{
+            raid.skills.effects.stars.strike(p,EmberCrypt.session(p.m_284548_()),raid.kit,(Mob)m);
+            raid.skills.effects.stars.weaponHit(p,EmberCrypt.session(p.m_284548_()),raid.kit,(Mob)m,hit.stats().weapon());
+            raid.skills.effects.weaponHit(p,EmberCrypt.session(p.m_284548_()),raid.kit,(Mob)m);
+        }
         if(hit.critical)p.m_284548_().m_8767_(ParticleTypes.f_123797_,m.m_20185_(),m.m_20188_(),m.m_20189_(),13,.28,.26,.28,.09);
         if(s.m_7640_() instanceof Arrow arrow)FLIGHTS.remove(arrow);
     }

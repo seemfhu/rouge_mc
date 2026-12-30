@@ -61,14 +61,16 @@ final class MoonParty {
         for(var p:List.copyOf(level.m_6907_()))if(Raid.valid(p))team.add(p);
         tracks.keySet().retainAll(team);
         if(team.isEmpty())return;
+        if(run.modern())for(var member:team)ready&=Raid.of(member).dive.prepare(member,run);
         for(var p:team){
             Step step=tracks.computeIfAbsent(p,k->new Step());
             double x=p.m_20185_()-.5,z=p.m_20189_()-run.origin-.5;
             if(guard(run,step,p,level,x,z,deck)){ready=false;continue;}
             double dx=abs(x-run.x()),dz=z-run.z();
             var raid=Raid.of(p);
-            if(run.phase()==READY||run.phase()==OPEN)raid.kit.offerPath();
-            boolean chosen=raid.update(p,run,dx<=9&&abs(dz)<10);
+            if(!run.modern()&&(run.phase()==READY||run.phase()==OPEN))raid.kit.offerPath();
+            if(run.modern())raid.water(p,run,ready);
+            boolean chosen=run.modern()?ready:raid.update(p,run,dx<=9&&abs(dz)<10);
             ready&=chosen;
             if(chosen&&Encounter.inCourt(run,p))inside=true;
             if(chosen&&run.node()==BOSS&&dx<=2.5&&dz<=-4.5&&dz>=-8.5)near=true;
@@ -95,6 +97,7 @@ final class MoonParty {
                 return;
             }
         }
+        if(!ready&&run.modern()){Passage.cancelFloor(run);return;}
         run.encounter.tick(level,run,port);
         run.tick(port,inside&&(run.phase()!=READY||ready),Passage.gate(level,run,near&&ready));
         if(id!=run.id()&&id%3==2)Passage.landGroup(level,run);

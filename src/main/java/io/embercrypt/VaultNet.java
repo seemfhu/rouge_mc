@@ -16,7 +16,43 @@ public final class VaultNet {
     public static Battle battle(){return battle;}
     public static Frame frame(){return latest;}
     private static final ArrayDeque<Burst> drops=new ArrayDeque<>();
-    public static void clear(){latest=null;battle=null;drops.clear();}
+    public static void clear(){latest=null;battle=null;water=null;drops.clear();}
+    private static volatile Water water;
+    public static Water water(){return water;}
+    public static final int EQUIP=15;
+    /** Private equipment and card offers are only transmitted to their owner. */
+    public record Water(int origin,int offer,int xp,int level,boolean premium,List<Loadout.Choice> choices,
+                        List<Blessings.Card> cards,List<Integer> ranks){
+        public Water{
+            choices=List.copyOf(choices);cards=List.copyOf(cards);ranks=List.copyOf(ranks);
+            if(choices.size()>Loadout.MAX_CHOICES||cards.size()>3||ranks.size()!=Blessings.ALL.length)
+                throw new IllegalArgumentException("Invalid water hand");
+        }
+        void encode(FriendlyByteBuf b){
+            b.m_130130_(origin);b.m_130130_(offer);b.m_130130_(xp);b.m_130130_(level);b.m_130130_(premium?1:0);
+            b.m_130130_(choices.size());
+            for(var c:choices){b.m_130130_(c.id());b.m_130130_(c.weapon().ordinal());b.m_130055_(c.icon());}
+            b.m_130130_(cards.size());
+            for(var c:cards)b.m_130130_(c.ordinal());
+            for(int n:ranks)b.m_130130_(n);
+        }
+        static Water read(FriendlyByteBuf b){
+            int origin=b.m_130242_(),offer=b.m_130242_(),xp=b.m_130242_(),level=b.m_130242_();
+            boolean premium=b.m_130242_()==1;
+            int count=b.m_130242_();
+            if(count<0||count>Loadout.MAX_CHOICES)throw new IllegalArgumentException("Invalid weapon count");
+            var choices=new ArrayList<Loadout.Choice>();
+            for(int i=0;i<count;i++)choices.add(new Loadout.Choice(b.m_130242_(),Weapon.byId(b.m_130242_()),b.m_130267_()));
+            count=b.m_130242_();
+            if(count<0||count>3)throw new IllegalArgumentException("Invalid blessing count");
+            var cards=new ArrayList<Blessings.Card>();
+            for(int i=0;i<count;i++)cards.add(Blessings.ALL[b.m_130242_()]);
+            var ranks=new ArrayList<Integer>();
+            for(var c:Blessings.ALL)ranks.add(b.m_130242_());
+            return new Water(origin,offer,xp,level,premium,choices,cards,ranks);
+        }
+    }
+    static void water(ServerPlayer p,Water data){channel.send(PacketDistributor.PLAYER.with(()->p),data);}
     // The ordinary HUD cache is reset on dimension swaps. Departure and arrival
     // packets must instead survive that swap and be flushed on disconnect.
     private static final ArrayDeque<PassageCue> cues=new ArrayDeque<>();
@@ -170,7 +206,12 @@ public final class VaultNet {
         static Action read(FriendlyByteBuf b){return new Action(b.m_130242_(),b.m_130242_());}
     }
     static void register(){
-        channel=NetworkRegistry.newSimpleChannel(new ResourceLocation("embercrypt","vault"),()->"24","24"::equals,"24"::equals);
+        channel=NetworkRegistry.newSimpleChannel(new ResourceLocation("embercrypt","vault"),()->"25","25"::equals,"25"::equals);
+        channel.registerMessage(6,Water.class,Water::encode,Water::read,(msg,handle)->{
+            var ctx=handle.get();
+            ctx.enqueueWork(()->water=msg);
+            ctx.setPacketHandled(true);
+        },Optional.of(NetworkDirection.PLAY_TO_CLIENT));
         channel.registerMessage(4,PassageCue.class,PassageCue::encode,PassageCue::read,(msg,handle)->{
             var ctx=handle.get();
             ctx.enqueueWork(()->{

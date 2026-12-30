@@ -75,6 +75,8 @@ mc('server.level.ServerPlayer','public ServerLevel m_284548_(){return null;} pub
 exec(Path(__file__).with_name("gameplay_signatures.py").read_text(encoding="utf8"))
 exec(Path(__file__).with_name("passage_signatures.py").read_text(encoding="utf8"))
 exec(Path(__file__).with_name("home_signatures.py").read_text(encoding="utf8"))
+exec(Path(__file__).with_name("loadout_signatures.py").read_text(encoding="utf8"))
+exec(Path(__file__).with_name("water_signatures.py").read_text(encoding="utf8"))
 for name,(path,body,decl,extends) in classes.items():
     p=ROOT/('/'.join(path.split('.'))+'.java')
     p.parent.mkdir(parents=True,exist_ok=True)

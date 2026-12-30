@@ -160,8 +160,8 @@ final class Encounter {
         if(a.delay>0){a.delay--;return;}
         if(!visible||!m.m_142582_(p)||spacing>0)return;
         // Count committed attacks, not attempts. A phase change must not postpone the third cast.
-        boolean surge=kind==Bestiary.LUNAR&&Moon.city(r.atlas())&&Moon.gates(r.visited())==1&&a.casts%3==2;
-        Move move=kind.pattern(a.phase,a.index,surge);
+        boolean surge=(kind==Bestiary.LUNAR||r.modern()&&r.node()==Moon.BOSS)&&Moon.city(r.atlas())&&Moon.gates(r.visited())==1&&a.casts%3==2;
+        Move move=surge?Move.SURGE:kind.pattern(a.phase,a.index,false);
         boolean selfArea=move==Move.QUAKE||move==Move.HAMMER||move==Move.WARD;
         boolean far=d>move.reach-.2;
         boolean placedOnTarget=switch(move){
@@ -208,7 +208,13 @@ final class Encounter {
             // Each attack is a single hit, including the centre of overlapping lanes.
             for(var cast:a.zones)if(cast.contains(player.m_20185_(),player.m_20189_())){
                 var source=new DamageSource(level.m_9598_().m_175515_(Registries.f_268580_).m_246971_(MOB_ATTACK),m);
-                player.m_6469_(source,amount);
+                float scale=1;
+                if(r.modern()){
+                    var b=Raid.of(player).kit.blessings;
+                    if(b.weapon()==Weapon.SWORD||b.weapon()==Weapon.AXE||b.weapon()==Weapon.FIST)
+                        scale-=.07f*b.rank(Blessings.Card.PARRY);
+                }
+                player.m_6469_(source,amount*scale);
                 break;
             }
         }

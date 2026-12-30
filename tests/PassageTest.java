@@ -73,13 +73,24 @@ public final class PassageTest {
         var arrived=net.read(ARRIVE);
         check(arrived.token()==token&&arrived.room()==0&&arrived.origin()==0&&p.place==RuntimeTest.vault);
         check(arrived.x()==0&&arrived.z()==5&&arrived.riseHalf()==0);
-        Passage.covered(p,token);
+        var run=EmberCrypt.current(p.place);
+        check(Passage.revealing(run));
+        Passage.covered(p,token);Passage.covered(other,-token);
+        check(Passage.revealing(run));
+        Passage.covered(p,-token);
+        check(!Passage.revealing(run));
         check(RuntimeTest.invoke("rescue")==1&&net.sent.isEmpty());
         check(RuntimeTest.invoke("leave")==1&&p.place==home&&p.x==421.75&&p.data.v.isEmpty());
         token=enter();
         for(int i=0;i<31;i++)tick();
         check(p.place==home);
         tick();check(net.read(ARRIVE).token()==token&&p.place==RuntimeTest.vault);
+        // A stalled client must not hold a shared expedition forever.
+        run=EmberCrypt.current(p.place);
+        for(int i=1;i<Passage.REVEAL_TICKS;i++)Passage.tickTravel(RuntimeTest.vault);
+        check(Passage.revealing(run));
+        Passage.tickTravel(RuntimeTest.vault);
+        check(!Passage.revealing(run)&&net.read(CANCEL).token()==token);
         check(RuntimeTest.invoke("leave")==1);
         token=enter();
         p.alive=false;tick();check(net.read(CANCEL).token()==token);p.alive=true;
@@ -118,6 +129,7 @@ public final class PassageTest {
         Passage.covered(other,first.token());Passage.covered(a,first.token());
         check(!Passage.gate(level,run,true)&&net.sent.isEmpty());
         Passage.covered(b,first.token());
+        Passage.covered(b,-first.token()); // premature, before arrival
         check(Passage.gate(level,run,true));
         run.tick(new VaultWorld(level,run.origin),true,true);
         a.velocity=new Vec3(.08,-.4,-.12);
@@ -130,8 +142,16 @@ public final class PassageTest {
             check(p.y==height(3)+1.08&&p.z==-1024+center(3)+5.5);
             check(p.yaw==20&&p.pitch==-7&&p.f_19864_&&p.velocity.f_82480_==0);
         }
-        check(a.velocity.f_82479_==.08&&a.velocity.f_82481_==-.12);
-        check(Math.abs(Math.hypot(b.velocity.f_82479_,b.velocity.f_82481_)-.28)<1e-8);
+        check(a.velocity.f_82479_==0&&a.velocity.f_82481_==0);
+        check(b.velocity.f_82479_==0&&b.velocity.f_82481_==0);
+        // Only a matching reveal from each actual viewer may release the party.
+        check(Passage.revealing(run));
+        Passage.covered(a,-first.token());Passage.covered(a,-first.token());
+        Passage.covered(other,-first.token());Passage.covered(b,-first.token()-1);
+        Passage.covered(b,first.token());
+        check(Passage.revealing(run));
+        Passage.logout(new PlayerEvent.PlayerLoggedOutEvent(){public Player getEntity(){return b;}});
+        check(!Passage.revealing(run)&&net.sent.isEmpty());
         b.velocity=new Vec3(Double.NaN,0,1);
         EmberCrypt.ascend(b,level,run);
         check(b.velocity.f_82479_==0&&b.velocity.f_82481_==0);
@@ -158,15 +178,16 @@ public final class PassageTest {
             check(cue.equals(PassageCue.read(buf))&&buf.ints.isEmpty());
         }
     }
-    static void allAscents(){
+    static void allAscents(boolean water)throws Exception{
         var key=RuntimeTest.vault.id;
+        var age=Journey.class.getDeclaredField("age");age.setAccessible(true);
         for(int k=2;k<COUNT-1;k+=3){
-            int seed=9876543,origin=-Atlas.EXPEDITION;
+            int seed=water?0x82ed72af:9876543,origin=-Atlas.EXPEDITION;
             var map=Atlas.generate(seed,k/3);
-            ReplayTest.load(7,k,origin,OPEN,0);
+            ReplayTest.load(water?9:7,k,origin,OPEN,0);
             ReplayTest.current.m_128405_("seed",seed);
             ReplayTest.current.m_128405_("node",map.nodes().size()-1);
-            ReplayTest.current.m_128405_("visited",1);
+            ReplayTest.current.m_128405_("visited",water?0x7f7f:1);
             var saved=RuntimeTest.vault.m_7654_();
             var level=new Level(){
                 public net.minecraft.server.MinecraftServer m_7654_(){return saved;}
@@ -176,38 +197,33 @@ public final class PassageTest {
             var run=EmberCrypt.session(level);
             check(run.id()==k&&run.seed()==seed&&run.current().role()==Branch.BOSS);
             level.players.add(p);p.place=level;p.x=run.x()+.5;p.y=height(k)+1;p.z=origin+run.z()-6.5;
-            var kit=Raid.of(p).kit;
-            kit.style=Doctrine.from(1);
-            var e=new TickEvent.LevelTickEvent();e.phase=TickEvent.Phase.END;e.level=level;
-            EmberCrypt.levelTick(e);
-            // A player already on the exit plate must first claim each required reward.
-            check(net.sent.isEmpty()&&run.id()==k&&kit.offer==VaultNet.PATH);
-            check(kit.pickPath(2)==Discipline.NATURE);
-            EmberCrypt.levelTick(e);
-            check(net.sent.isEmpty()&&run.id()==k&&kit.offer>0);
-            kit.pick(0);EmberCrypt.levelTick(e);
-            if(k%6==5){
-                check(net.sent.isEmpty()&&run.id()==k&&kit.offer>0);
-                kit.pickSigil(0);EmberCrypt.levelTick(e);
-            }
+            check(!Passage.gate(level,run,true));
             var cue=net.read(FLOOR);
             check(cue.room()==k+1&&net.sent.isEmpty());
-            for(int i=0;i<5;i++){
-                EmberCrypt.levelTick(e);
-                check(run.id()==k&&kit.offer==0&&net.sent.isEmpty());
-            }
+            for(int i=0;i<5;i++)check(!Passage.gate(level,run,true)&&run.id()==k);
             Passage.covered(p,cue.token());
-            EmberCrypt.levelTick(e);
+            check(Passage.gate(level,run,true));
+            run.tick(new VaultWorld(level,run),true,true);
+            Passage.landGroup(level,run);
             var landing=net.read(ARRIVE);
-            int next=k/3+1==Moon.TIER?Moon.seed(seed):seed;
-            var dest=Atlas.generate(next,k/3+1).node(0);
-            check(run.id()==k+1&&kit.offer==0&&landing.token()==cue.token()&&net.sent.isEmpty());
-            check(run.seed()==next&&run.node()==0&&run.visited()==1&&run.current().equals(dest));
+            var dest=Atlas.generate(run.seed(),k/3+1).node(0);
+            check(run.id()==k+1&&landing.token()==cue.token()&&net.sent.isEmpty());
+            check(run.node()==0&&run.visited()==1&&run.current().equals(dest));
+            if(water)check(run.seed()==seed);
             check(landing.x()==dest.x()&&landing.z()==origin+dest.z()+5&&landing.riseHalf()==0);
             check(p.x==landing.x()+.5&&p.z==landing.z()+.5&&p.y==height(k+1)+1.08);
-            check(kit.path==Discipline.NATURE);
-            EmberCrypt.levelTick(e);
-            check(run.id()==k+1&&kit.offer==0&&net.sent.isEmpty());
+            // Simulate a player already touching the trigger while the picture is still hidden.
+            p.z=origin+dest.z()+.5;
+            var e=new TickEvent.LevelTickEvent();e.phase=TickEvent.Phase.END;e.level=level;
+            int before=age.getInt(run);
+            for(int i=0;i<30;i++){
+                EmberCrypt.levelTick(e);
+                check(Passage.revealing(run)&&run.phase()==READY&&age.getInt(run)==before);
+            }
+            Passage.covered(p,-cue.token());
+            check(!Passage.revealing(run));
+            run.tick(new VaultWorld(level,run),true,false);
+            check(run.phase()==COMBAT);
         }
     }
     /** A saved service chamber may be off-centre and share a room id with a different row.
@@ -240,7 +256,9 @@ public final class PassageTest {
         check(cue.token()==token&&cue.room()==node.room()&&cue.origin()==origin);
         check(cue.x()==node.x()&&cue.z()==origin+node.z()+5&&cue.riseHalf()==3);
         check(p.x==cue.x()+.5&&p.z==cue.z()+.5&&p.y==height(node.room())+1.08+1.5);
-        check(RuntimeTest.invoke("leave")==1&&net.sent.isEmpty());
+        check(Passage.revealing(EmberCrypt.current(level)));
+        check(RuntimeTest.invoke("leave")==1&&net.read(CANCEL).token()==token&&net.sent.isEmpty());
+        check(!Passage.revealing(EmberCrypt.current(level)));
     }
     static void victory()throws Exception{
         var key=RuntimeTest.vault.id;
@@ -319,7 +337,7 @@ public final class PassageTest {
     public static void main(String[] args)throws Exception{
         RuntimeTest.main(args);
         var f=VaultNet.class.getDeclaredField("channel");f.setAccessible(true);f.set(null,net);
-        codec();entry();floor();allAscents();victory();deaths();terrace();
-        System.out.println("Pass: server travel handshake, stale/foreign ACK, entry and group timeouts, cancellation, return point, no room/recovery effects, all 7 seeded ascents after path and rewards, saved terrace and legacy pad, velocity, victory, actual respawn and logout.");
+        codec();entry();floor();allAscents(false);allAscents(true);victory();deaths();terrace();
+        System.out.println("Pass: server travel handshake, stale/foreign ACK, entry and group timeouts, cancellation, return point, no room/recovery effects, 7 legacy + 7 water ascents awaiting full reveal, saved terrace and legacy pad, velocity, victory, actual respawn and logout.");
     }
 }

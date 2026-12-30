@@ -19,10 +19,23 @@ final class Criticals {
         return CHANCE!=null&&DAMAGE!=null&&p.m_21051_(CHANCE)!=null&&p.m_21051_(DAMAGE)!=null;
     }
     static int chanceBonus(Kit kit){
+        if(kit.blessings.active())return kit.blessings.critChance();
         return (kit.style==Doctrine.HAWK?20:0)+(kit.has(FOCUS)?15:0)+(kit.has(FANG)?5:0);
     }
     static int damageBonus(Kit kit){
+        if(kit.blessings.active())return kit.blessings.critDamage();
         return (kit.style==Doctrine.HAWK?50:0)+(kit.has(FANG)?50:0);
+    }
+    // Only used without AttributesLib. A single roll covers the fractional part
+    // above any guaranteed crits. Additional tiers decay like the native bonus.
+    static float fallback(int chance,int damage,int roll){
+        float total=1,step=1.5f+damage/100f;
+        while(chance>roll&&step>1){
+            total*=step;
+            chance-=100;
+            step*=.85f;
+        }
+        return total;
     }
     private static void update(AttributeInstance attr,UUID id,double bonus){
         if(attr==null)return;

@@ -28,6 +28,8 @@ public final class Journey {
     private boolean released;
     private java.util.List<Causeways.Bonus> bonuses=java.util.List.of();
     public Atlas atlas(){return plan;}
+    boolean defeated;
+    boolean modern(){return Moon.series(seed());}
     public int seed(){return plan==null?0:plan.seed();}
     public int node(){return node;}
     public int visited(){return visited;}
@@ -100,7 +102,7 @@ public final class Journey {
     public boolean pending(){return plan==null&&room%3==1&&side==0;}
     public Branch role(){return plan==null?Branch.at(room,side,origin):current().role();}
     public String title(){
-        if(Moon.city(plan))return "第 3 层  ·  沉月水城  ·  "+Moon.name(node);
+        if(Moon.city(plan))return "第 "+(plan.tier()+1)+" 层  ·  沉月水城  ·  "+Moon.name(node);
         return plan==null?Arena.title(room):"第 "+(plan.tier()+1)+" 层  ·  "+theme(plan.tier())+
                 "  ·  "+(current().row()+1)+" / "+plan.rows();
     }
@@ -134,9 +136,12 @@ public final class Journey {
                     world.chime(room);
                     if(Moon.city(plan)){
                         visited=Moon.mark(visited,node);
+                        if(modern()&&room==COUNT-1){
+                            switchTo(Phase.COMPLETE,world);world.district(this,true);return;
+                        }
                         switchTo(Phase.OPEN,world);
                         world.district(this,true);
-                        world.message(switch(node){
+                        if(!modern())world.message(switch(node){
                             case Moon.SOUTH -> "§b沉月水城  §f沿东西两岸探索，开启任意一闸可入王庭";
                             case Moon.BOSS -> Moon.gates(visited)==1?"§6单闸制胜  §f额外 12 金币 · 领取秘宝后升层":"§b湖心归静  §f领取秘宝后升层";
                             default -> Moon.gates(visited)==1?"§b石桥升起  §f保留潮汐可获 12 金，也可再开一闸消潮":"§b两闸齐开  §f潮汐已封印，前往湖心王庭";
@@ -159,7 +164,7 @@ public final class Journey {
                         int nextSeed=plan==null?world.newSeed():seed();
                         if(nextSeed!=0){
                             int tier=room/3+1;
-                            int key=tier==Moon.TIER?Moon.seed(nextSeed):Math.abs(nextSeed);
+                            int key=modern()?nextSeed:tier==Moon.TIER?Moon.seed(nextSeed):Math.abs(nextSeed);
                             install(Atlas.generate(key,tier),0,1);
                             world.floor(room);world.chime(room);
                             switchTo(Phase.READY,world);return;

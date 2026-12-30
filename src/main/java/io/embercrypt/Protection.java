@@ -9,7 +9,7 @@ import net.minecraftforge.event.entity.player.PlayerInteractEvent;
 import net.minecraftforge.eventbus.api.*;
 import net.minecraftforge.fml.common.Mod;
 
-/** Do not change the global game mode or gamerules. World generation writes blocks directly. */
+/** Dimension-only interaction rules. World generation writes blocks directly. */
 @Mod.EventBusSubscriber(modid="embercrypt")
 public final class Protection {
     static boolean locked(LevelAccessor level){return level instanceof Level w&&EmberCrypt.vault(w);}

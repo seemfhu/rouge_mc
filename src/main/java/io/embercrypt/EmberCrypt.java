@@ -28,8 +28,7 @@ public final class EmberCrypt {
     public EmberCrypt(){
         VaultBlocks.register();
         VaultNet.register();
-        // Install optional flight listeners before any saved chunk can load projectiles.
-        SkillBook.provider();
+        // The water campaign uses its own missiles. Legacy providers load on demand.
     }
     static boolean vault(Level level){return level!=null&&VAULT.equals(level.m_46472_());}
     static Journey session(ServerLevel level){
@@ -37,13 +36,22 @@ public final class EmberCrypt {
     }
     static Journey current(ServerLevel level){return RUNS.get(level);}
     @SubscribeEvent
+    public static void started(net.minecraftforge.event.server.ServerStartedEvent event){
+        var server=event.getServer();
+        // A save-wide rule, including vanilla equipment, XP and other dimensions.
+        new VaultWorld(server.m_129783_()).run("gamerule keepInventory true");
+        var level=server.m_129880_(VAULT);
+        if(level!=null)VaultWorld.initialize(level);
+    }
+    @SubscribeEvent
     public static void register(RegisterCommandsEvent event){
         event.getDispatcher().register(Commands.m_82127_("ember")
             .then(Commands.m_82127_("enter").executes(EmberCrypt::enter))
             .then(Commands.m_82127_("leave").executes(EmberCrypt::leave))
             .then(Commands.m_82127_("status").executes(ctx->{
                 var p=ctx.getSource().m_81375_();
-                (vault(p.m_284548_())?Raid.of(p).skills:new SkillBook()).report(p);
+                say(p,"2.0.0-alpha.1  ·  沉月水城  ·  "+(Criticals.present(p)?"神化暴击":"地牢暴击")+"  ·  "+NumberRules.ensure());
+                say(p,(Weapon.Books.TYPE!=null?"铁魔法法术书已接入":"未检测到铁魔法法术书")+"  ·  B 切换自动移动");
                 return 1;
             }))
             .then(Commands.m_82127_("relight").executes(ctx->{
@@ -120,6 +128,16 @@ public final class EmberCrypt {
         if(dest==null)return null;
         NumberRules.ensure();
         var run=session(dest);
+        if(run.modern()&&run.defeated){
+            if(dest.m_6907_().stream().anyMatch(Raid::valid)){
+                say(p,"队友仍在挑战，待本局结束后重新进入。");return null;
+            }
+            int next=run.origin-Atlas.EXPEDITION;
+            if(next< -29000000){say(p,"路线已到达世界边界。");return null;}
+            Passage.cancelFloor(run);
+            run=new VaultWorld(dest,next).startWater(run.seed());
+            RUNS.put(dest,run);
+        }
         // Remember the position at actual departure, not while a player may
         // still be falling or moving during the opening shot.
         double x=p.m_20185_(),y=p.m_20186_(),z=p.m_20189_();
@@ -130,7 +148,7 @@ public final class EmberCrypt {
         home.m_128347_(KEY+"x",x);home.m_128347_(KEY+"y",y);
         home.m_128347_(KEY+"z",z);home.m_128347_(KEY+"yaw",yaw);
         home.m_128347_(KEY+"pitch",pitch);
-        tip(p,"§6"+run.title()+"  §f自带装备  ·  B 自动战斗  ·  O 重铸  ·  I 图鉴");
+        if(!run.modern())tip(p,"§6"+run.title());
         return run;
     }
     private static int again(CommandContext<CommandSourceStack> context)throws CommandSyntaxException{
@@ -144,9 +162,9 @@ public final class EmberCrypt {
         if(origin< -29000000){say(p,"路线已到达世界边界。");return 0;}
         // A separate stretch of void preserves every previous chest and platform.
         var port=new VaultWorld(level,origin);
-        RUNS.put(level,port.start(old.seed()));
+        RUNS.put(level,old.modern()?port.startWater(old.seed()):port.start(old.seed()));
         Raid.reset(p);land(p,level,0);
-        tip(p,"新一局已开启。战法、金币、药水和秘宝重新计算，原版背包保留。");return 1;
+        tip(p,"新一局已开启。祝福重置，背包保留。");return 1;
     }
     private static int rescue(CommandContext<CommandSourceStack> context)throws CommandSyntaxException{
         var p=context.getSource().m_81375_();var level=p.m_284548_();
@@ -191,7 +209,9 @@ public final class EmberCrypt {
             return;
         }
         Journey run=session(level);
-        Treasure.lightCrossing(level,run);
+        if(run.modern())for(var p:level.m_6907_())if(Raid.valid(p))p.m_36324_().m_38707_(20,1f);
+        if(Passage.revealing(run))return;
+        if(!run.modern())Treasure.lightCrossing(level,run);
         int id=run.id(),floor=height(id);boolean inside=false,near=false;
         VaultWorld port=new VaultWorld(level,run);
         if(Moon.city(run.atlas())){run.travel.tick(level,run,port);return;}

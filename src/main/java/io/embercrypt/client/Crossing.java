@@ -13,7 +13,7 @@ public final class Crossing {
     private Point[] approach;
     private int leg;
     private int via=-1;
-    private boolean lift;
+    private boolean lift,guided;
     private double[] remaining;
     private final double initial;
     private int ticks,waiting;
@@ -23,7 +23,7 @@ public final class Crossing {
         if(f.atlas()!=null){
             if(f.phase()!=Journey.Phase.OPEN.ordinal())return -1;
             if(Moon.city(f.atlas())){
-                if(f.node()==Moon.BOSS)return f.room()+1;
+                if(f.node()==Moon.BOSS)return f.room()+1<Arena.COUNT?f.room()+1:-1;
                 var open=Moon.exits(f.atlas(),f.node(),f.visited());
                 return open.isEmpty()?-1:f.atlas().node(open.get(0)).room();
             }
@@ -51,6 +51,7 @@ public final class Crossing {
     }
     static int automatic(VaultNet.Frame f){
         if(f==null||f.offer()!=0||f.hunt()<0||f.phase()!=Journey.Phase.OPEN.ordinal())return -1;
+        if(Moon.series(f.seed()))return MoonTravel.tour(f);
         if(Moon.city(f.atlas())&&VaultView.localNode(f)!=f.node())return -1;
         var exits=options(f);
         return exits.size()==1?exits.get(0):-1;
@@ -68,6 +69,7 @@ public final class Crossing {
             var plan=f.atlas();
             var from=plan.node(source);
             if(city&&source!=Moon.BOSS){
+                guided=Moon.series(seed)&&f.hunt()>=0&&choice==MoonTravel.tour(f);
                 var road=MoonTravel.steps(f,start,choice);
                 via=road.via();approach=road.points();
                 landing=approach[approach.length-1];
@@ -77,7 +79,7 @@ public final class Crossing {
             }else if(city||from.exits().isEmpty()){
                 if(choice!=(city?MoonTravel.LIFT:0))throw new IllegalArgumentException("Invalid lift");
                 lift=true;
-                int nextSeed=target/3==Moon.TIER?Moon.seed(seed):abs(seed);
+                int nextSeed=Moon.series(seed)?seed:target/3==Moon.TIER?Moon.seed(seed):abs(seed);
                 landing=pad(Atlas.generate(nextSeed,target/3).node(0));
                 approach=new Point[]{new Point(from.x()+.5,origin+from.z()-6.5)};
             }else{
@@ -110,19 +112,25 @@ public final class Crossing {
                 &&f.origin()==origin&&f.seed()==seed&&f.node()==source&&f.room()==sourceRoom;
     }
     MoonTravel.Resume resume(VaultNet.Frame f,Point at){
-        if(via<0||via==choice||f==null||f.seed()!=seed||f.origin()!=origin
+        // A fresh city shares the same seed, but never the previous floor's itinerary.
+        if(Moon.series(seed)||via<0||via==choice||f==null||f.seed()!=seed||f.origin()!=origin
                 ||!Moon.city(f.atlas())||at.distance(landing)>12)return null;
         return new MoonTravel.Resume(origin,seed,via,choice);
     }
     public boolean running(VaultNet.Frame f,Point at){
         if(f==null||f.origin()!=origin||f.offer()!=0)return false;
         if(via>=0){
+            if(Moon.series(seed)&&(f.room()/3!=sourceRoom/3||f.phase()!=Journey.Phase.OPEN.ordinal()
+                    ||guided&&(f.hunt()<0||MoonTravel.tour(f)!=choice)))return false;
             if(f.seed()!=seed||!Moon.city(f.atlas())||f.phase()>Journey.Phase.OPEN.ordinal()
                     ||f.phase()==Journey.Phase.COMBAT.ordinal())return false;
         }else if(seed!=0){
-            // The signed seed tags just the city tier. Either lift can cross that boundary.
-            if(f.seed()!=seed&&!(lift&&f.room()==target&&f.node()==0&&abs(f.seed())==abs(seed)
-                    &&(sourceRoom/3==Moon.TIER||Moon.city(f.atlas()))))return false;
+            // Only a legacy lift may change the seed sign at the former city tier.
+            if(f.seed()!=seed){
+                boolean legacyLift=!Moon.series(seed)&&lift&&f.room()==target&&f.node()==0
+                    &&abs(f.seed())==abs(seed)&&(sourceRoom/3==Moon.TIER||Moon.city(f.atlas()));
+                if(!legacyLift)return false;
+            }
             boolean onWay=f.room()==sourceRoom&&f.node()==source&&f.phase()==Journey.Phase.OPEN.ordinal();
             boolean arrived=f.room()==target&&f.node()==(lift?0:choice)&&f.phase()==Journey.Phase.READY.ordinal();
             if(!onWay&&!arrived)return false;

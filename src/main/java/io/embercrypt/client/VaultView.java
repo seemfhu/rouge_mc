@@ -44,6 +44,16 @@ public final class VaultView {
     static boolean sheet,spellMenu,book,guide;
     private static boolean pursuing,manual,starting;
     private static int chaseTicks,lastPrey=-1,evadeTicks;
+    private static int override;
+    private static boolean water(){
+        var f=VaultNet.frame();return f!=null&&Moon.series(f.seed());
+    }
+    static void toggle(){override=0;toggleHunt();}
+    private static void intervene(){
+        if(!water()){manualControl();return;}
+        // A click, drag or WASD nudge only borrows control until that move finishes.
+        onward=null;override=12;evadeTicks=advanceTicks=0;pursuing=false;
+    }
     private static void manualControl(){
         onward=null;
         var f=VaultNet.frame();
@@ -68,6 +78,16 @@ public final class VaultView {
         }
         if(evadeTicks>0)return;
         Point at=playerPos(),goal;
+        if(water()){
+            var battle=VaultNet.battle();
+            var dodge=WaterDodge.escape(f,battle,at,VaultView::terrain);
+            if(!dodge.isEmpty()){
+                stop();pursuing=true;path.addAll(dodge);planned=dodge.get(dodge.size()-1);
+                stalled=chaseTicks=0;lastPrey=-1;best=Double.MAX_VALUE;
+                evadeTicks=battle.casts().stream().mapToInt(Battle.Cast::left).max().orElse(0)+1;
+                return;
+            }
+        }
         var room=f.atlas()==null?null:f.atlas().node(f.node());
         int cx=room==null?f.side()*Arena.ISLE:room.x();
         int cz=f.origin()+(room==null?Arena.center(f.room()):room.z());
@@ -81,7 +101,7 @@ public final class VaultView {
             if(foe==null||!foe.m_6084_()){if(pursuing)stop();return;}
             goal=new Point(foe.m_20185_(),foe.m_20189_());
             var stats=f.stats();
-            boolean weapon=stats.weapon().enabled()&&!stats.emptyBow();
+            boolean weapon=stats.weapon()==Weapon.SPELL||stats.weapon().enabled()&&!stats.emptyBow();
             double range=weapon?stats.radius():f.skills().canAim()&&!f.skills().low()?Skill.RANGE:
                     f.skills().skill()==Skill.SHOCK||f.skills().reserve()==Skill.SHOCK?4:f.formations()!=0?Skill.RANGE:0;
             boolean insideCourt=Arena.inCourt(f.room(),at.x()-cx-.5,at.z()-cz-.5);
@@ -191,7 +211,7 @@ public final class VaultView {
         planned=goal;path.clear();path.addAll(next);
     }
     static void beginPassage(){
-        onward=null;stop();sheet=book=spellMenu=guide=false;arrivedRoom=-1;
+        override=0;onward=null;stop();sheet=book=spellMenu=guide=false;arrivedRoom=-1;
     }
     // Discard coordinates from the old floor. Keep the selected route
     // and mouse hold so they can continue once the new map arrives.
@@ -247,6 +267,7 @@ public final class VaultView {
         }
         var state=VaultNet.frame();
         if(!awaitingMap(state))arrivedRoom=-1;
+        if(water()&&inside())enabled=true;
         if(state==null||state.hunt()<0)manual=false;
         if(state==null||state.hunt()>=0||state.offer()!=0)starting=false;
         if(onward!=null&&(!active()||!onward.valid(state)))onward=null;
@@ -255,7 +276,10 @@ public final class VaultView {
         if(!active()||!FieldGuide.allowed(state))guide=false;
         if(state==null||!active()||state.offer()!=0)spellMenu=book=false;
         boolean can=ready()&&!choosing();
-        focus(can);
+        if(water()){
+            sheet=book=spellMenu=guide=false;
+            if(state.offer()!=0||state.hunt()<0)override=0;
+        }else focus(can);
         if(!can){
             if(reward())park(state);else if(active()&&state!=null)suspend();else stop();
             sheet=false;
@@ -273,6 +297,7 @@ public final class VaultView {
                 if(holdTicks%2==0||hypot(u-sampledU,v-sampledV)>.016)steer(true);
             }
         }
+        else if(water()&&override>0){if(path.isEmpty())override--;}
         else if(!awaitingMap(state))advance(state);
         Spoils.tick(inside());
         VaultAir.tick(state);
@@ -360,6 +385,11 @@ public final class VaultView {
         if(!ready()||e.getButton()<0||e.getButton()>1)return;
         if(e.getAction()!=1)return; // Allow releases to clear a previously held vanilla key.
         e.setCanceled(true);
+        if(water()){
+            if(e.getButton()!=0)return;
+            if(WaterHud.click(width,height,VaultNet.frame())||reward())return;
+            intervene();stop();held=true;pressU=u;pressV=v;steer(false);return;
+        }
         if(reward()){
             guide=book=spellMenu=false;park(VaultNet.frame());if(e.getButton()==0)choose(VaultHud.hover(width,height));
         }else if(guide){
@@ -387,6 +417,14 @@ public final class VaultView {
         else skill(VaultNet.SHOCK);
     }
     @SubscribeEvent public static void crosshair(RenderGuiOverlayEvent.Pre e){
+        if(inside()&&water()){
+            var id=e.getOverlay().id();
+            if(VanillaGuiOverlay.HOTBAR.id().equals(id)||VanillaGuiOverlay.FOOD_LEVEL.id().equals(id)
+                ||VanillaGuiOverlay.PLAYER_HEALTH.id().equals(id)||VanillaGuiOverlay.ARMOR_LEVEL.id().equals(id)
+                ||VanillaGuiOverlay.EXPERIENCE_BAR.id().equals(id)||VanillaGuiOverlay.ITEM_NAME.id().equals(id)){
+                e.setCanceled(true);return;
+            }
+        }
         if(active()&&(VanillaGuiOverlay.CROSSHAIR.id().equals(e.getOverlay().id())
             ||sheet&&VanillaGuiOverlay.PLAYER_LIST.id().equals(e.getOverlay().id())))e.setCanceled(true);
     }
@@ -424,6 +462,16 @@ public final class VaultView {
     }
     @SubscribeEvent public static void key(InputEvent.Key e){
         if(FloorTide.blocking())return;
+        if(water()&&inside()){
+            if(e.getAction()==1&&ready()){
+                int key=e.getKey();
+                if(key==91)span=min(30f,span+1.5f);
+                else if(key==93)span=max(9f,span-1.5f);
+                else if(key==297)VaultAir.toggle();
+                else WaterHud.key(key,VaultNet.frame());
+            }
+            return;
+        }
         if(e.getKey()==258){
             sheet=e.getAction()!=0&&ready()&&!choosing();
             return;
@@ -521,11 +569,12 @@ public final class VaultView {
         }
         Point move;
         if(abs(f)+abs(l)>.0001f){
-            manualControl();stop();
+            intervene();stop();
             double angle=toRadians(YAW)-atan2(l,f),speed=min(1,hypot(f,l));
             move=new Point(-sin(angle)*speed,cos(angle)*speed);
         }else move=drive(p);
         var state=VaultNet.frame();
+        if(water()&&move!=null&&state.hunt()>=0&&hypot(move.x(),move.z())>.78)p.m_6858_(true);
         Entity target=state==null||state.target()==0?null:mc.f_91073_.m_6815_(state.target());
         boolean aim=target!=null&&target.m_6084_();
         if(!aim&&move==null)return;

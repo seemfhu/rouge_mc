@@ -16,6 +16,24 @@ final class VaultWorld implements Journey.Port {
     private final ServerLevel level;
     private final CommandSourceStack source;
     private static final ResourceLocation STORE=new ResourceLocation("embercrypt","expedition");
+    private static final ResourceLocation WATER=new ResourceLocation("embercrypt","water_v2");
+    // Seed a separate ledger on server start. Do not touch the old campaign data or generate
+    // any terrain until someone enters. Layout 9 is always a water campaign.
+    static void initialize(ServerLevel level){
+        var storage=level.m_7654_().m_129897_();
+        if(storage.m_78044_(WATER).m_128451_("layout")==9)return;
+        var old=storage.m_78044_(STORE);
+        int first=old.m_128441_("room")?Math.min(0,old.m_128451_("origin"))-Atlas.EXPEDITION:0;
+        var tag=new CompoundTag();
+        tag.m_128405_("layout",9);tag.m_128405_("origin",first);
+        storage.m_78046_(WATER,tag);
+    }
+    Journey startWater(int previous){
+        int next;
+        do{next=0x82ed0000|java.util.concurrent.ThreadLocalRandom.current().nextInt(65536);}while(next==previous);
+        session=Journey.mapped(origin,next,0,0,1,Journey.Phase.READY);
+        floor(0);save(0,Journey.Phase.READY);return session;
+    }
     private static final Map<String,BlockState> STATES=new HashMap<>();
     private int origin,side;
     private Journey session;
@@ -177,6 +195,7 @@ final class VaultWorld implements Journey.Port {
         }
     }
     public void visit(int id,boolean arrive){
+        if(mapped()&&session.modern())return;
         Branch role=mapped()?session.role():Branch.at(id,side,origin);
         if(role.fight())return;
         int x=mapped()?session.x()+2:Visitor.x(side),y=height(id)+1,z=mapped()?origin+session.z()+1:Visitor.z(id,origin);
@@ -226,26 +245,35 @@ final class VaultWorld implements Journey.Port {
         }
         tag.m_128405_("layout",mapped()?(Moon.city(session.atlas())?8:7):6);tag.m_128405_("side",id%3==1?side:0);
         tag.m_128405_("origin",origin);tag.m_128405_("room",id);tag.m_128405_("phase",phase.ordinal());
-        level.m_7654_().m_129897_().m_78046_(STORE,tag);
+        boolean water=mapped()&&session.modern();
+        if(water){
+            tag.m_128405_("layout",9);
+            tag.m_128405_("defeated",session.defeated?1:0);
+        }
+        level.m_7654_().m_129897_().m_78046_(water?WATER:STORE,tag);
     }
     public Journey restore(){
         NumberRules.ensure();
-        var tag=level.m_7654_().m_129897_().m_78044_(STORE);
+        var storage=level.m_7654_().m_129897_();
+        var tag=storage.m_78044_(WATER);
+        if(tag.m_128451_("layout")!=9)tag=storage.m_78044_(STORE);
         if(!tag.m_128441_("room")){
-            return start(0);
+            if(tag.m_128451_("layout")!=9)return start(0);
+            origin=tag.m_128451_("origin");return startWater(0);
         }
         origin=tag.m_128451_("origin");
         int id=Math.max(0,Math.min(COUNT-1,tag.m_128451_("room")));
         var modes=Journey.Phase.values();
         Journey.Phase mode=modes[Math.floorMod(tag.m_128451_("phase"),modes.length)];
         int layout=tag.m_128451_("layout");
-        if(layout==7||layout==8){
+        if(layout==7||layout==8||layout==9){
             int seed=tag.m_128451_("seed"),at=tag.m_128451_("node"),seen=tag.m_128451_("visited");
             var graph=Atlas.generate(seed,id/3);
-            if((layout==8)!=Moon.city(graph)||seed==0||at<0||at>=graph.nodes().size()||graph.node(at).room()!=id)
+            if((layout>=8)!=Moon.city(graph)||layout==9&&!Moon.series(seed)||seed==0||at<0||at>=graph.nodes().size()||graph.node(at).room()!=id)
                 throw new IllegalStateException("EmberCrypt: invalid expedition map. Restore the saved world backup.");
             session=Journey.mapped(origin,seed,id/3,at,seen,mode);
-            if(layout==8)restoreCity();
+            session.defeated=layout==9&&tag.m_128451_("defeated")==1;
+            if(layout>=8&&!session.defeated)restoreCity();
             return session;
         }
         // The former last boss is now the fifth gate. Keep the arena, rewards and position.

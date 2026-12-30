@@ -34,6 +34,16 @@ final class NumberRules {
             active=table.get(null);
         }
         if(active==null)return "跳字规则未生效";
-        return installed.get()==active?"跳字 · 地牢元素表":"跳字 · 外部规则";
+        String label=installed.get()==active?"跳字 · 地牢元素表":"跳字 · 外部规则";
+        // ImpactNumbers 0.1.15 queues standalone hits with a zero crit multiplier.
+        // Never switch the pack's source or queue a second floating number.
+        try{
+            var scripted=api.getDeclaredField("scriptedDamage");
+            if(scripted.getType()==boolean.class&&scripted.trySetAccessible())
+                label+=scripted.getBoolean(null)?" · 脚本判暴":" · 独立模式无暴击标识";
+        }catch(ReflectiveOperationException|RuntimeException ignored){
+            // Other versions need only provide the classifier API.
+        }
+        return label;
     }
 }

@@ -13,7 +13,10 @@ public final class Moon {
     private static final String[] NAMES={"南码头","西廊","西水闸","北市","东水闸","东廊","湖心王庭"};
     private static final int FIRST_EAST=1<<16;
     public static int seed(int raw){return -max(1,abs(raw));}
-    public static boolean city(Atlas a){return a!=null&&a.tier()==TIER&&a.seed()<0;}
+    // Dedicated seed range for the eight-floor water campaign. The old city
+    // only existed at tier two and used the original negative expedition seed.
+    public static boolean series(int seed){return (seed>>>16)==0x82ed;}
+    public static boolean city(Atlas a){return a!=null&&(series(a.seed())||a.tier()==TIER&&a.seed()<0);}
     public static String name(int node){return node>=0&&node<=BOSS?NAMES[node]:"沉月水城";}
     public static boolean gate(int n){return n==WEST||n==EAST;}
     public static boolean cleared(int visited,int n){return n>=0&&n<=BOSS&&(visited&(1<<(8+n)))!=0;}
@@ -29,17 +32,18 @@ public final class Moon {
             visited=n==EAST?visited|FIRST_EAST:visited&~FIRST_EAST;
         return visited|(1<<n)|(1<<(n+8));
     }
-    static Atlas build(int seed){
-        Random r=new Random(0x4d4f4f4eL*seed);
-        int z=-Atlas.STRIDE*TIER-36,west=35+r.nextInt(4),east=35+r.nextInt(4);
+    static Atlas build(int seed){return build(seed,TIER);}
+    static Atlas build(int seed,int tier){
+        Random r=new Random(0x4d4f4f4eL*seed+(series(seed)?tier*99371L:0));
+        int z=-Atlas.STRIDE*tier-36,west=35+r.nextInt(4),east=35+r.nextInt(4);
         int[] xx={0,-west,-west,r.nextInt(7)-3,east,east,0};
         int[] zz={z+36,z+26+r.nextInt(3),z,z-33-r.nextInt(3),z,z+26+r.nextInt(3),z};
         Branch[] roles={Branch.HALL,Branch.WELL,Branch.HUNT,Branch.SHOP,Branch.HUNT,Branch.WELL,Branch.BOSS};
         List<List<Integer>> adj=List.of(List.of(WALK_W,WALK_E),List.of(WEST,SOUTH),List.of(MARKET,BOSS,WALK_W),
             List.of(WEST,EAST),List.of(WALK_E,BOSS,MARKET),List.of(EAST,SOUTH),List.of(WEST,EAST));
         List<Atlas.Node> sites=new ArrayList<>();
-        for(int n=0;n<=BOSS;n++)sites.add(new Atlas.Node(n,n,xx[n],zz[n],TIER*3+(n==SOUTH?0:n==BOSS?2:1),roles[n],adj.get(n)));
-        return new Atlas(seed,TIER,7,List.copyOf(sites));
+        for(int n=0;n<=BOSS;n++)sites.add(new Atlas.Node(n,n,xx[n],zz[n],tier*3+(n==SOUTH?0:n==BOSS?2:1),roles[n],adj.get(n)));
+        return new Atlas(seed,tier,7,List.copyOf(sites));
     }
     private static boolean open(int a,int b,int seen){
         if(a==BOSS||b==BOSS)return cleared(seen,a==BOSS?b:a);

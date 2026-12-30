@@ -27,8 +27,10 @@ public final class Raid {
     private static final UUID SPEED_ID=UUID.fromString("06dc4685-90fd-46c3-b8bd-0e9009a92421");
     private static final String PERSIST="PlayerPersisted";
     final Kit kit;
+    final Dive dive;
+    private static final String CAMPAIGN="embercrypt_water_v2";
     final Combat combat=new Combat();
-    final SkillBook skills=new SkillBook();
+    final SkillBook skills;
     private final Treasure treasure=new Treasure();
     private VaultNet.Frame last;
     private long lastAction=Long.MIN_VALUE;
@@ -37,6 +39,14 @@ public final class Raid {
         origin=EmberCrypt.session(p.m_284548_()).origin;
         CompoundTag root=p.getPersistentData();
         CompoundTag keep=root.m_128469_(PERSIST);
+        if(EmberCrypt.session(p.m_284548_()).modern()){
+            var data=keep.m_128469_(CAMPAIGN);
+            if(!data.m_128441_("origin")||data.m_128451_("origin")!=origin)data=new CompoundTag();
+            data.m_128405_("origin",origin);
+            keep.m_128365_(CAMPAIGN,data);root.m_128365_(PERSIST,keep);
+            skills=new SkillBook(null);kit=new Kit(null);dive=new Dive(p,kit,data,origin);return;
+        }
+        dive=null;skills=new SkillBook();
         CompoundTag data=keep.m_128469_("embercrypt");
         // An old route moves by exactly one band on migration. Keep its personal ledger.
         boolean legacy=data.m_128441_("origin")&&!data.m_128441_("layout")&&data.m_128451_("origin")==origin+512;
@@ -53,16 +63,29 @@ public final class Raid {
     static Raid of(ServerPlayer p){return PLAYERS.computeIfAbsent(p,Raid::new);}
     static void reset(ServerPlayer p){
         var r=PLAYERS.remove(p);
-        if(r!=null)r.apply(p,false);
+        if(r!=null){if(r.dive!=null)r.dive.gear.release(p);r.apply(p,false);}
     }
     private static void bonus(ServerPlayer p,Attribute a,UUID id,double value,AttributeModifier.Operation op,boolean enable){
         var attr=p.m_21051_(a);if(attr==null)return;
-        boolean present=attr.m_22111_(id)!=null;
+        var current=attr.m_22111_(id);
+        if(enable&&current!=null&&current.m_22218_()!=value){attr.m_22120_(id);current=null;}
+        boolean present=current!=null;
         if(enable&&!present)attr.m_22118_(new AttributeModifier(id,"EmberCrypt",value,op));
         if(!enable&&present)attr.m_22120_(id);
     }
     private void apply(ServerPlayer p,boolean active){
         Criticals.apply(p,kit,active);
+        if(dive!=null){
+            int hp=kit.blessings.rank(Blessings.Card.HEART);
+            int haste=kit.blessings.rank(Blessings.Card.HASTE);
+            bonus(p,Attributes.f_22276_,HEART_ID,4*hp,AttributeModifier.Operation.ADDITION,active&&hp>0);
+            bonus(p,Attributes.f_22283_,HASTE_ID,1/(1-.08*haste)-1,AttributeModifier.Operation.MULTIPLY_TOTAL,active&&haste>0);
+            var run=EmberCrypt.current(p.m_284548_());
+            bonus(p,Attributes.f_22279_,SPEED_ID,.32,AttributeModifier.Operation.MULTIPLY_TOTAL,
+                    active&&run!=null&&run.phase()!=Journey.Phase.COMBAT);
+            if(!active&&p.m_21223_()>p.m_21233_())p.m_21153_(p.m_21233_());
+            return;
+        }
         bonus(p,Attributes.f_22276_,SCAR_ID,-2,AttributeModifier.Operation.ADDITION,active&&(kit.sigils&Sigil.SCAR)!=0);
         bonus(p,Attributes.f_22283_,HASTE_ID,.28,AttributeModifier.Operation.MULTIPLY_TOTAL,active&&kit.has(FEATHER));
         bonus(p,Attributes.f_22276_,HEART_ID,4,AttributeModifier.Operation.ADDITION,active&&kit.has(HEART));
@@ -72,16 +95,37 @@ public final class Raid {
     @SubscribeEvent public static void change(PlayerEvent.PlayerChangedDimensionEvent e){
         if(e.getEntity() instanceof ServerPlayer p&&!EmberCrypt.vault(p.m_284548_())){
             Raid r=PLAYERS.remove(p);
-            if(r!=null)r.apply(p,false);
+            if(r!=null){if(r.dive!=null)r.dive.gear.release(p);r.apply(p,false);}
         }
     }
-    @SubscribeEvent public static void death(LivingDeathEvent e){
+    @SubscribeEvent(priority=net.minecraftforge.eventbus.api.EventPriority.LOWEST)
+    public static void defeat(LivingDeathEvent e){
+        if(e.isCanceled()||!(e.getEntity() instanceof ServerPlayer p)||!EmberCrypt.vault(p.m_284548_()))return;
+        var level=p.m_284548_();
+        var run=EmberCrypt.session(level);
+        if(!run.modern())return;
+        reset(p);
+        p.getPersistentData().m_128469_(PERSIST).m_128473_(CAMPAIGN);
+        // Keep the shared floor for surviving teammates. Once empty, the next
+        // entry starts from scratch even if the server restarted after death.
+        run.defeated=true;
+        new VaultWorld(level,run).save(run.id(),run.phase());
+    }
+    void echo(ServerPlayer p,Mob m,Weapon weapon,float damage){
+        if(dive!=null&&damage>0)dive.echo(m,weapon);
+    }
+    @SubscribeEvent(priority=net.minecraftforge.eventbus.api.EventPriority.LOWEST)
+    public static void death(LivingDeathEvent e){
         if(!(e.getEntity() instanceof Mob m)||!(e.getSource().m_7639_() instanceof ServerPlayer p))return;
         if(!EmberCrypt.vault(p.m_284548_())||m.m_9236_()!=p.m_284548_())return;
         var run=EmberCrypt.session(p.m_284548_());
         boolean city=Moon.city(run.atlas());
         if(city&&!Encounter.tagged(m,run))return;
         if(run.phase()==Journey.Phase.COMBAT&&m.m_19880_().contains("ec_guard_"+run.id())){
+            if(run.modern()){
+                for(var member:p.m_284548_().m_6907_())if(valid(member))of(member).dive.kill(member);
+                return;
+            }
             var r=of(p);var k=r.kit;
             r.skills.effects.stars.kill(p,run,k,m);
             if(k.has(Sigil.ASH))r.skills.effects.burst(p,run,m,8+run.id()/3,Skill.FIRE);
@@ -135,7 +179,14 @@ public final class Raid {
         }
         return prey;
     }
+    void water(ServerPlayer p,Journey run,boolean ready){
+        apply(p,true);dive.tick(p,run,this,ready);
+    }
     boolean update(ServerPlayer p,Journey run,boolean nearby){
+        if(dive!=null){
+            boolean ready=dive.prepare(p,run);
+            water(p,run,ready);return ready;
+        }
         kit.bind(run);
         // In co-op another player can advance while a teammate is still choosing.
         if((Study.draft(kit.offer)&&Study.room(kit.offer)!=run.id())||
@@ -200,6 +251,10 @@ public final class Raid {
         var level=p.m_284548_();
         Raid r=of(p);Kit k=r.kit;
         long now=level.m_46467_();
+        if(r.dive!=null){
+            if(now==r.lastAction||Passage.revealing(EmberCrypt.session(level)))return;
+            r.lastAction=now;r.dive.action(p,msg);return;
+        }
         if(msg.key()==VaultNet.HUNT){
             if(msg.argument()==0||msg.argument()==1&&k.offer==0){
                 k.hunt=msg.argument()==1;k.automatic=false;

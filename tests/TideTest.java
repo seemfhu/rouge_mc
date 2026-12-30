@@ -19,6 +19,7 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.client.event.*;
+import net.minecraftforge.network.simple.SimpleChannel;
 import static org.lwjgl.opengl.GL33C.*;
 
 /** Renderer state transactions and client ordering using compile-only GL fixtures. */
@@ -68,7 +69,14 @@ public final class TideTest {
         for(int i=33;i<=51;i++)v.step(i*100000000L,true,false);
         check(v.reveal==1,"fallback voyage end");
     }
+    static int lastAck()throws Exception{
+        var packet=SimpleChannel.last;
+        var method=packet.getClass().getDeclaredMethod("token");method.setAccessible(true);
+        return (Integer)method.invoke(packet);
+    }
     static void terrain()throws Exception{
+        var channel=VaultNet.class.getDeclaredField("channel");channel.setAccessible(true);
+        channel.set(null,new SimpleChannel());
         var mc=Minecraft.m_91087_();
         Map<String,Block> blocks=new HashMap<>();
         BuiltInRegistries.f_256975_=id->blocks.computeIfAbsent(id.toString(),k->new Block());
@@ -106,12 +114,12 @@ public final class TideTest {
         // A replay has a shifted world origin, and a seeded hall drifts away
         // from the old central lane. Read its real pad rather than template Z.
         int seed=1,origin=-Atlas.EXPEDITION;
-        while(Atlas.generate(seed,1).node(0).x()==0)seed++;
+        while(seed<128&&Atlas.generate(seed,1).node(0).x()==0)seed++;
         var plan=Atlas.generate(seed,1);
         var hall=plan.node(0);
         world.x=hall.x();world.z=origin+hall.z()+5;
         var mapped=new VaultNet.Frame(3,0,0,0,0,0,0,0,0,0,0,0,origin,0,0).route(seed,0,1);
-        field.set(null,mapped);
+        field.set(null,null); // No new HUD data arrives until the transition is complete.
         for(int rise=0;rise<=4;rise++){
             var arrived=new PassageCue(65,ARRIVE,3,origin,world.x,world.z,rise);
             var floor=new FloorTide.Clip(new PassageCue(65,FLOOR,3,origin),0);
@@ -141,45 +149,51 @@ public final class TideTest {
         VaultView.tick(endTick);
         var oldFrame=new VaultNet.Frame(2,io.embercrypt.Journey.Phase.OPEN.ordinal(),0,0,0,0,0,0,0,0,0,0,0,0,0);
         field.set(null,oldFrame);
-        var trip=VaultView.class.getDeclaredField("trip");trip.setAccessible(true);
-        var crossing=new Crossing(oldFrame,new io.embercrypt.Navigation.Point(.5,-68.9),0);
-        trip.set(null,crossing);
         FloorTide.receive(departure,System.nanoTime());
-        var held=VaultView.class.getDeclaredField("held");held.setAccessible(true);
-        held.set(null,true);
-        check(VaultView.walking()&&!FloorTide.blocking(),"N crossing stays live");
-        var hud=new RenderGuiEvent.Pre();FloorTide.hud(hud);check(!hud.isCanceled(),"live HUD");
-        var hand=new RenderHandEvent();FloorTide.hand(hand);check(!hand.isCanceled(),"live hand");
+        check(FloorTide.blocking()&&!VaultView.ready(),"lift must freeze controls");
+        var hud=new RenderGuiEvent.Pre();FloorTide.hud(hud);check(hud.isCanceled(),"no old HUD during lift");
+        var hand=new RenderHandEvent();FloorTide.hand(hand);check(hand.isCanceled(),"hand hidden");
         var preEntities=new RenderLevelStageEvent(){public Stage getStage(){return Stage.AFTER_CUTOUT_BLOCKS;}};
         colourCopies=depthCopies=draws=0;
         FloorTide.render(event);
         check(colourCopies==0&&draws==0,"never capture hero or effects after entities");
         FloorTide.render(preEntities);
-        check(colourCopies==1&&draws==0,"terrain only, live while waiting");
+        check(colourCopies==1&&draws==0&&lastAck()==7,"only coverage acknowledged");
         FloorTide.receive(arrival,System.nanoTime());
         VaultView.tick(endTick); // destination packet can beat the next Atlas frame
-        var routeTick=VaultView.class.getDeclaredField("routeTick");routeTick.setAccessible(true);
-        check(VaultView.ground()==Arena.height(3)+1&&routeTick.getInt(null)==0,"no stale lift path");
         FloorTide.render(preEntities);
-        check(draws==1&&colourCopies==1,"draw over destination");
+        check(draws==1&&colourCopies==1&&lastAck()==7,"drawing over destination still holds server");
         field.set(null,f);VaultView.tick(endTick);
-        check(routeTick.getInt(null)==1,"resume immediately on first current map");
-        check(trip.get(null)==crossing&&(boolean)held.get(null),"N and held pointer survive");
         Input keys=new Input();keys.f_108567_=1;keys.f_108572_=true;
         VaultView.movement(new MovementInputUpdateEvent(){public Input getInput(){return keys;}});
-        check(keys.f_108567_!=0&&keys.f_108572_,"WASD and jump live");
-        FloorTide.skip(new InputEvent.Key(){public int getAction(){return 1;}public int getKey(){return 296;}});
-        check(!FloorTide.active()&&live.isEmpty(),"F7 frees the floor");
+        check(keys.f_108567_==0&&!keys.f_108572_,"movement locked until reveal");
+        var active=FloorTide.class.getDeclaredField("clip");active.setAccessible(true);
+        var playing=(FloorTide.Clip)active.get(null);
+        for(int i=0;i<16&&FloorTide.active();i++){
+            playing.last=System.nanoTime()-100_000_000L;
+            FloorTide.render(preEntities);
+            if(i<10)check(FloorTide.blocking()&&lastAck()==7,"no early reveal ACK");
+        }
+        check(!FloorTide.active()&&lastAck()==-7&&live.isEmpty(),"reveal ACK only after last frame");
+        var skip=new InputEvent.Key(){public int getAction(){return 1;}public int getKey(){return 296;}};
+        FloorTide.receive(new PassageCue(72,FLOOR,3,0),System.nanoTime());
+        FloorTide.skip(skip);
+        check(!FloorTide.active()&&lastAck()==72,"early F7 only confirms coverage");
+        FloorTide.receive(arrival,System.nanoTime());
+        check(lastAck()==72,"foreign arrival ignored");
+        FloorTide.receive(new PassageCue(72,ARRIVE,3,0),System.nanoTime());
+        check(lastAck()==-72,"early F7 releases only on matching ARRIVE");
         FloorTide.receive(departure,System.nanoTime());
         FloorTide.receive(new PassageCue(7,CANCEL,3,0),System.nanoTime());
-        check(!FloorTide.active(),"server cancellation");
+        check(!FloorTide.active()&&lastAck()==-72,"server cancellation without ACK");
         FloorTide.receive(new PassageCue(8,ENTRY,-1,0),System.nanoTime());
-        check(FloorTide.blocking(),"entry cover");
-        VaultView.key(new InputEvent.Key(){public int getKey(){return 74;}public int getAction(){return 1;}});
-        check(!VaultView.guide&&!VaultView.ready(),"no hidden field guide during entry");
+        check(FloorTide.blocking()&&!VaultView.ready(),"entry cover");
         keys.f_108567_=1;keys.f_108572_=true;
         VaultView.movement(new MovementInputUpdateEvent(){public Input getInput(){return keys;}});
         check(keys.f_108567_==0&&!keys.f_108572_,"blocking cinematic");
+        FloorTide.receive(new PassageCue(8,ARRIVE,3,0),System.nanoTime());
+        FloorTide.skip(skip);
+        check(lastAck()==-8&&!FloorTide.active(),"F7 after arrival releases entry");
         FloorTide.receive(new PassageCue(9,FAILURE,-1,0),System.nanoTime());
         check(!FloorTide.blocking(),"death UI remains accessible");
         var menu=new ScreenEvent.Render.Pre();
@@ -240,6 +254,6 @@ public final class TideTest {
     }
     public static void main(String[] args)throws Exception{
         clips();terrain();surface();
-        System.out.println("Pass: seeded and legacy lifts, five terrace levels, stale HUD, live controls, clouds, victory, respawn, F7, GL rollback.");
+        System.out.println("Pass: seeded and legacy lifts, five terrace levels, stale HUD, two-stage ACK, input lock, clouds, victory, respawn, F7, GL rollback.");
     }
 }

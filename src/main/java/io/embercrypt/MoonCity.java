@@ -22,12 +22,35 @@ public final class MoonCity {
     private final Random r;
     private MoonCity(Atlas a){
         if(!city(a))throw new IllegalArgumentException("Expected water district");
-        map=a;cz=a.node(BOSS).z();r=new Random(a.seed()*0x5deece66dL);
+        map=a;cz=a.node(BOSS).z();r=new Random(a.seed()*0x5deece66dL+(series(a.seed())?a.tier()*947L:0));
     }
     private static int key(int x,int h,int z){
         return ((h+16)<<16)|((x+128)<<8)|(z+128);
     }
+    // Roofs, sails and glass change with the district. Leave the road palette,
+    // floor heights and all navigation-sensitive blocks alone.
+    private record Trim(String roof,String glass,String awning,String lights){}
+    private static final Trim[] TRIM={
+        new Trim("cherry_planks","pink_stained_glass","pink_wool","pearlescent_froglight"),
+        new Trim("birch_planks","white_stained_glass","light_blue_wool","pearlescent_froglight"),
+        new Trim(EAVE,SKY,"red_wool",LIGHT),
+        new Trim("crimson_planks","purple_stained_glass","magenta_wool","pearlescent_froglight"),
+        new Trim("polished_blackstone_bricks","orange_stained_glass","orange_wool",LIGHT),
+        new Trim("prismarine_bricks","cyan_stained_glass","lime_wool","verdant_froglight"),
+        new Trim("mangrove_planks","yellow_stained_glass","yellow_wool",LIGHT),
+        new Trim("deepslate_tiles","magenta_stained_glass","purple_wool","pearlescent_froglight")
+    };
     private void put(int x,int h,int z,String name){
+        if(series(map.seed())&&h>0){
+            Trim trim=TRIM[map.tier()];
+            name=switch(name){
+                case EAVE->trim.roof;
+                case SKY->trim.glass;
+                case "red_wool"->trim.awning;
+                case LIGHT->trim.lights;
+                default->name;
+            };
+        }
         blocks.put(key(x,h,z),new Cell(x,Y+h,cz+z,name));
     }
     private void pole(int x,int z,int base,int end,String material){
@@ -222,7 +245,7 @@ public final class MoonCity {
             }
             if(side==10)put(x,5,y,INK);
         }
-        if(id==SOUTH||id==BOSS)put(cx-3,1,z+5,"chest");
+        if(id==SOUTH||id==BOSS)put(cx-3,1,z+5,series(map.seed())?"sea_lantern":"chest");
         if(id==BOSS){
             // Northern stair plate and its suspended moon.
             for(int i=-2;i<=2;i++)for(int j=-8;j<=-5;j++)
@@ -379,7 +402,7 @@ public final class MoonCity {
             edit.add(new Cell(x,Y-1,v,JADE));
             if(h>=2)edit.add(new Cell(x,Y,v,Terraces.RISER));
             edit.add(new Cell(x,Y+h/2,v,stone));
-            if(h==1)edit.add(new Cell(x,Y+1,v,Terraces.SLABS[TIER]));
+            if(h==1)edit.add(new Cell(x,Y+1,v,Terraces.SLABS[a.tier()]));
             if(rail){
                 edit.add(new Cell(x,Y+1+(h+1)/2,v,index%4==1?LIGHT:"prismarine_wall"));
                 if(index%4==1)edit.add(new Cell(x,Y+2+(h+1)/2,v,JADE));

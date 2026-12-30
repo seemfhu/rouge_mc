@@ -189,10 +189,19 @@ enum Bestiary {
     // New expeditions occupy twice the old Z span. Keep the paired boss
     // rotation in sync with the guide without changing the physical origin tag.
     static Bestiary mapBoss(Atlas map,int origin,boolean alternate){
-        if(Moon.city(map))return LUNAR;
+        if(Moon.city(map)&&map.tier()==Moon.TIER)return LUNAR;
         return boss(map.tier(),origin/2,alternate);
     }
     static List<Bestiary> mapParty(Atlas map,int origin,Branch role){
+        if(Moon.series(map.seed())){
+            int tier=map.tier();
+            return switch(role){
+                case HALL -> party(tier*3,origin/2,0);
+                case HUNT -> tier%2==0?List.of(LANCER,BREWER):List.of(ARCHER,WARDEN);
+                case BOSS -> List.of(mapBoss(map,origin,false));
+                default -> List.of();
+            };
+        }
         if(Moon.city(map))return switch(role){
             case HALL -> List.of(WARDEN,BOWMAN);
             case HUNT -> List.of(LANCER,BREWER);
@@ -220,7 +229,8 @@ enum Bestiary {
     }
     static List<Bestiary> party(Journey run){
         if(Moon.city(run.atlas())&&Moon.gate(run.node())&&Moon.gates(run.visited())>0
-                &&Moon.first(run.visited())!=run.node())return List.of(LOCKKEEPER);
+                &&Moon.first(run.visited())!=run.node())return List.of(run.modern()&&run.atlas().tier()!=Moon.TIER?
+                        HUNTERS[Math.floorMod(run.seed()+run.atlas().tier(),HUNTERS.length)]:LOCKKEEPER);
         return run.atlas()==null?party(run.id(),run.origin,run.side()):mapParty(run.atlas(),run.origin,run.role());
     }
     static Bestiary identify(Set<String> tags){

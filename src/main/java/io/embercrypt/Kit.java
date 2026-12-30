@@ -6,6 +6,7 @@ import static io.embercrypt.Relics.*;
 
 /** Player-specific run ledger. Reward and choice bits are committed before the next frame. */
 final class Kit {
+    final Blessings blessings=new Blessings();
     private static final String[] DELAY_KEYS=java.util.Arrays.stream(Skill.values())
             .map(s->"delay_"+s.name()).toArray(String[]::new);
     int gold,potions=2,relics,kills,chests,vaults,springs,awards,offer,shock,dash,attack;

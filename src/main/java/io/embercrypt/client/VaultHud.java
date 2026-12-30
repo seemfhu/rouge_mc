@@ -428,7 +428,8 @@ final class VaultHud {
     static void render(GuiGraphics g,VaultNet.Frame f){
         int w=g.m_280182_(),h=g.m_280206_();
         if(f!=null&&f.room()>=0&&f.room()<Arena.COUNT){
-            if(f.offer()!=0)choices(g,w,h,f);
+            if(Moon.series(f.seed()))WaterHud.render(g,w,h,f);
+            else if(f.offer()!=0)choices(g,w,h,f);
             else if(VaultView.guide&&FieldGuide.allowed(f))FieldGuide.render(g,w,h,f);
             else if(VaultView.book)CollectionBook.render(g,w,h,f);
             else if(VaultView.spellMenu)ForgePanel.draw(g,w,h,f);

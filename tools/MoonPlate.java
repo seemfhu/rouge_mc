@@ -11,14 +11,20 @@ import static java.lang.Math.*;
 /** Offline axonometric survey of the real MoonCity block output. No game assets.
  * Compile against build/classes, then run io.embercrypt.MoonPlate docs/moon-city.jpg */
 public final class MoonPlate {
-    private static final int W=2150,H=1610;
+    private final int W,H;
     private static final double A=.43,U=16.3,C=cos(A),S=sin(A),P=.716,Q=sqrt(1-P*P);
-    private static int x(double x,double z){return (int)round(W*.5+U*(C*x-S*z));}
-    private static int y(double x,double z,double h){return (int)round(H*.51+U*((S*x+C*z)*P-h*Q));}
+    private int x(double x,double z){return (int)round(W*.5+U*(C*x-S*z));}
+    private int y(double x,double z,double h){return (int)round(H*.51+U*((S*x+C*z)*P-h*Q));}
     private final String[][][] terrain=new String[124][124][28];
     private final Random random=new Random(19);
-    private final BufferedImage image=new BufferedImage(W,H,BufferedImage.TYPE_INT_RGB);
-    private final Graphics2D g=image.createGraphics();
+    private final BufferedImage image;
+    private final Graphics2D g;
+    public MoonPlate(){this(2150,1610);}
+    private MoonPlate(int width,int height){
+        W=width;H=height;
+        image=new BufferedImage(W,H,BufferedImage.TYPE_INT_RGB);
+        g=image.createGraphics();
+    }
     private final ArrayList<Point> lights=new ArrayList<>();
     private static int color(String b){
         return switch(b){
@@ -46,6 +52,11 @@ public final class MoonPlate {
             case "lily_pad" -> 0x5ba97f;
             case "purple_glazed_terracotta","magenta_stained_glass" -> 0xa77fe5;
             case "blue_terracotta","polished_blackstone_slab","chiseled_stone_bricks" -> 0x464767;
+            case "smooth_sandstone_slab","cut_red_sandstone_slab" -> 0xd7b58a;
+            case "dark_prismarine_slab","prismarine_brick_slab" -> 0x3d8e85;
+            case "smooth_quartz_slab" -> 0xf2eae3;
+            case "polished_blackstone_brick_slab" -> 0x39394c;
+            case "purpur_slab" -> 0xa871b9;
             case "light_blue_glazed_terracotta","light_blue_stained_glass","cyan_stained_glass" -> 0x60d6e4;
             case "water" -> 0x186786;
             default -> throw new IllegalArgumentException(b);
@@ -102,10 +113,14 @@ public final class MoonPlate {
         if(light&&(top||!occupied(i,j+1,k)))lights.add(new Point((a+d)/2,(aa+dd)/2));
     }
     public static BufferedImage survey(){
-        var plate=new MoonPlate();plate.render(false);return plate.image;
+        return survey(Atlas.generate(Moon.seed(291),2),2150,1610);
     }
-    private void render(boolean legend){
-        var map=Atlas.generate(Moon.seed(291),2);int z0=map.node(Moon.BOSS).z();
+    public static BufferedImage survey(Atlas map,int width,int height){
+        var plate=new MoonPlate(width,height);
+        plate.render(map,false);return plate.image;
+    }
+    private void render(Atlas map,boolean legend){
+        int z0=map.node(Moon.BOSS).z();
         load(MoonCity.build(map),z0);
         for(int n:new int[]{2,4})for(int k=0;k<MoonCity.span(map,n);k++)load(MoonCity.segment(map,n,k),z0);
         g.setPaint(new RadialGradientPaint(W/2f,H/2f,W*.62f,new float[]{0,1},new Color[]{new Color(0x20425e),new Color(0x07111e)}));
@@ -119,6 +134,7 @@ public final class MoonPlate {
         order.sort(Comparator.comparingDouble(t->S*t.x+C*t.y));
         for(var p:order)for(int k=-4;k<=20;k++)if(occupied(p.x,p.y,k))voxel(p.x,p.y,k,terrain[62+p.x][62+p.y][5+k]);
         for(Point p:lights){
+            if(p.x<0||p.y<0||p.x>=W||p.y>=H)continue;
             Color t=image.getRGB(p.x,p.y)==-1?new Color(255,222,131,56):new Color(250,217,134,57);
             g.setPaint(new RadialGradientPaint(p.x,p.y,46,new float[]{0,1},new Color[]{t,new Color(255,221,176,0)}));
             g.fillRect(p.x-46,p.y-46,92,92);
@@ -134,6 +150,6 @@ public final class MoonPlate {
         g.dispose();
     }
     public static void main(String[] args)throws Exception{
-        var plate=new MoonPlate();plate.render(true);ImageIO.write(plate.image,"jpg",new File(args[0]));
+        var plate=new MoonPlate();plate.render(Atlas.generate(Moon.seed(291),2),true);ImageIO.write(plate.image,"jpg",new File(args[0]));
     }
 }

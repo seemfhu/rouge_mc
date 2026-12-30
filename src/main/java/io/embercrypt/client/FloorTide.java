@@ -27,7 +27,8 @@ public final class FloorTide {
     private static final System.Logger LOG=System.getLogger("embercrypt.passage");
     private static final long LIMIT=12_000_000_000L;
     private static Clip clip;
-    private static int floorToken;
+    // Keep this pending even when F7 skips the visual before the teleport.
+    private static int pendingToken,pendingMode;
 
     static final class Clip {
         final int token,mode;
@@ -80,8 +81,8 @@ public final class FloorTide {
             landAge+=dt;
             readyFrames=ready?readyFrames+1:0;
             if(mode==FLOOR){
-                // Movement is live even on slow clients. Never wait under the old
-                // terrain indefinitely if the renderer cannot report readiness.
+                // A renderer can delay its mesh notification. Begin the effect
+                // after a short grace period without releasing the server gate.
                 if(readyFrames>=1||landAge>=.25f)reveal=0;
             }else if(mode==VICTORY){
                 if(readyFrames>=5&&age>=3.24f)reveal=0;
@@ -112,24 +113,28 @@ public final class FloorTide {
     }
 
     static boolean active(){return clip!=null;}
-    static boolean blocking(){return clip!=null&&(clip.mode==ENTRY||clip.mode==VICTORY);}
+    static boolean blocking(){return clip!=null&&(clip.mode==ENTRY||clip.mode==FLOOR||clip.mode==VICTORY);}
     static void receive(PassageCue cue,long now){
         int mode=cue.mode();
         if(mode==ENTRY||mode==FLOOR||mode==VICTORY||mode==FAILURE){
             if(clip!=null&&cue.token()==clip.token)return;
             finish(false);
             clip=new Clip(cue,now);
-            floorToken=mode==FLOOR?cue.token():0;
+            pendingToken=mode==FLOOR||mode==ENTRY?cue.token():0;
+            pendingMode=mode;
             if(blocking())VaultView.beginPassage();
             return;
         }
-        // Even if F7 or unsupported graphics skipped the effect, discard only
-        // the route nodes belonging to the old floor at the actual teleport.
-        if(floorToken!=0&&cue.token()==floorToken&&(mode==CANCEL||mode==ARRIVE)){
-            floorToken=0;
-            if(mode==ARRIVE&&cue.room()>=0&&cue.room()<Arena.COUNT)VaultView.floorArrived(cue);
+        boolean arrival=false;
+        if(pendingToken!=0&&cue.token()==pendingToken&&(mode==CANCEL||mode==ARRIVE)){
+            pendingToken=0;
+            arrival=mode==ARRIVE;
+            if(arrival&&pendingMode==FLOOR&&cue.room()>=0&&cue.room()<Arena.COUNT)VaultView.floorArrived(cue);
         }
         if(clip!=null&&!clip.accept(cue))finish(false);
+        // A skipped or unsupported visual is already clear. Never release the
+        // second gate before ARRIVE, even when the first frame was skipped.
+        if(arrival&&clip==null)VaultNet.covered(-cue.token());
     }
     private static void poll(long now){
         for(PassageCue cue;(cue=VaultNet.pollCue())!=null;)receive(cue,now);
@@ -145,6 +150,8 @@ public final class FloorTide {
             catch(RuntimeException|LinkageError ex){
                 LOG.log(System.Logger.Level.WARNING,"Could not release portal surface",ex);
             }
+            if(acknowledge&&current.arrived&&(current.mode==FLOOR||current.mode==ENTRY))
+                VaultNet.covered(-current.token);
         }
     }
     private static boolean loading(Minecraft mc){
@@ -166,10 +173,8 @@ public final class FloorTide {
             return world.m_46805_(pos)&&(mc.f_91060_.m_202430_(pos)||c.landAge>1.2f);
         }
         if(!VaultView.inside())return false;
-        var frame=VaultNet.frame();
-        // ARRIVE may precede the first HUD frame of the new tier. For lifts,
-        // the server's pad and its actual loaded blocks are authoritative.
-        if(c.mode==ENTRY&&(frame==null||frame.room()!=c.room||frame.origin()!=c.origin))return false;
+        // The server is holding encounter and HUD ticks until the reveal
+        // completes. Use its ARRIVE pad, never a possibly stale frame.
         Vec3 anchor=c.landing;
         if(anchor==null)return false;
         int deck=Arena.height(c.room),y=deck+(c.riseHalf+1)/2;
@@ -202,16 +207,16 @@ public final class FloorTide {
         // if the player starts taking damage, even during the long mist ending.
         if(mc.f_91074_!=null&&clip.mode!=FLOOR&&(!dead||clip.mode!=FAILURE)){
             float hp=mc.f_91074_.m_21223_();
-            if(clip.arrived&&hp<clip.health){finish(false);return;}
+            if(clip.arrived&&hp<clip.health){finish(true);return;}
             clip.health=hp;
         }
         if(!clip.arrived||loading(mc))return;
-        if(clip.mode==FLOOR&&!VaultView.inside()){finish(false);return;}
+        if(clip.mode==FLOOR&&!VaultView.inside()){finish(true);return;}
         if(clip.mode!=ENTRY)return;
         var f=VaultNet.frame();
         // Do not blind a player joining an already-active encounter.
         if(!VaultView.inside()||f!=null&&f.origin()==clip.origin&&f.room()==clip.room&&
-                f.phase()==Journey.Phase.COMBAT.ordinal())finish(false);
+                f.phase()==Journey.Phase.COMBAT.ordinal())finish(true);
     }
     @SubscribeEvent(priority=EventPriority.LOWEST)
     public static void render(RenderLevelStageEvent e){
@@ -252,21 +257,21 @@ public final class FloorTide {
         // Specifically leave the death screen, respawn buttons and pause GUI alone.
         if(!(e.getScreen() instanceof ReceivingLevelScreen||e.getScreen() instanceof ProgressScreen))return;
         long now=System.nanoTime();
-        if(c.timedOut(now)){finish(false);return;}
+        if(c.timedOut(now)){finish(true);return;}
         try{
             c.step(now,false,false);
             c.paint(null,null);
             e.setCanceled(true);
         }catch(IOException|RuntimeException|LinkageError ex){
             LOG.log(System.Logger.Level.WARNING,"Keeping standard loading screen",ex);
-            finish(false);
+            finish(true);
         }
     }
     @SubscribeEvent public static void skip(InputEvent.Key e){
         if(e.getKey()==296&&e.getAction()==1&&active())finish(true); // F7
     }
     @SubscribeEvent public static void logout(ClientPlayerNetworkEvent.LoggingOut e){
-        VaultNet.clearCues();floorToken=0;finish(false);
+        VaultNet.clearCues();pendingToken=0;finish(false);
     }
     @SubscribeEvent public static void hand(RenderHandEvent e){if(blocking())e.setCanceled(true);}
     @SubscribeEvent public static void hud(RenderGuiEvent.Pre e){if(blocking())e.setCanceled(true);}

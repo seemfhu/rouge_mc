@@ -15,7 +15,7 @@ import io.embercrypt.VaultNet.PassageCue;
 import static io.embercrypt.VaultNet.PassageCue.*;
 
 /**
- * Short server-side barriers for dimension travel and a one-frame floor capture.
+ * Server barriers cover both ends of travel. A terrain capture is not a finished reveal.
  * A client may release its own wait, never request a destination or advance a run.
  * All mutations run on the server thread. No pending transition is persisted.
  */
@@ -23,6 +23,39 @@ import static io.embercrypt.VaultNet.PassageCue.*;
 public final class Passage {
     private Passage(){}
     private static final int ENTRY_TICKS=32,VICTORY_TICKS=65,FLOOR_TICKS=8;
+    // FloorTide gives up after twelve seconds. Allow for its final packet on
+    // slow connections, then force the viewport open and resume the party.
+    static final int REVEAL_TICKS=300;
+    private static final Map<ServerPlayer,Reveal> reveals=new WeakHashMap<>();
+    private static final class Reveal {
+        final Journey run;
+        final int token,room;
+        int remaining=REVEAL_TICKS;
+        Reveal(Journey run,int token){this.run=run;this.token=token;this.room=run.id();}
+    }
+    static boolean revealing(Journey run){
+        for(var pending:reveals.values())
+            if(pending.run==run&&pending.room==run.id())return true;
+        return false;
+    }
+    private static void abortReveal(ServerPlayer p){
+        var pending=reveals.remove(p);
+        if(pending!=null)VaultNet.cue(p,new PassageCue(pending.token,CANCEL,pending.room,pending.run.origin));
+    }
+    private static void tickReveals(ServerLevel level){
+        if(reveals.isEmpty()||!EmberCrypt.vault(level))return;
+        var run=EmberCrypt.current(level);
+        for(var p:List.copyOf(reveals.keySet())){
+            var pending=reveals.get(p);
+            if(pending==null)continue;
+            if(p.m_284548_()!=level){
+                if(run==pending.run)abortReveal(p);
+                continue;
+            }
+            if(!Raid.valid(p)||run!=pending.run||pending.room!=pending.run.id()||
+                    --pending.remaining<=0)abortReveal(p);
+        }
+    }
     private static int serial;
     private static final Map<ServerPlayer,Wait> trips=new WeakHashMap<>();
     private static final Map<Journey,Wait> floors=new WeakHashMap<>();
@@ -51,13 +84,25 @@ public final class Passage {
                 // server teleport, including its terrace, before the next HUD frame.
                 int x=(int)Math.floor(p.m_20185_()),z=(int)Math.floor(p.m_20189_());
                 int half=(int)Math.round(2*(p.m_20186_()-Arena.height(result.id())-1));
+                // A party waits for all participating viewers. A late joiner
+                // cannot freeze an existing fight by repeatedly entering.
+                if(mode==FLOOR||result.phase()==Journey.Phase.READY)
+                    reveals.put(p,new Reveal(result,token));
                 VaultNet.cue(p,new PassageCue(token,ARRIVE,result.id(),result.origin,x,z,
                     Math.max(0,Math.min(4,half))));
             }else VaultNet.cue(p,new PassageCue(token,ARRIVE,result.id(),result.origin));
         }
         boolean ready(){return !viewers.containsValue(false)||--remaining<=0;}
     }
+    // Positive tokens acknowledge initial coverage. A negative token can
+    // acknowledge only the matching recipient's already-issued ARRIVE.
     static void covered(ServerPlayer p,int token){
+        if(token<0){
+            var pending=reveals.get(p);
+            if(pending!=null&&pending.token==-token&&pending.room==pending.run.id()&&
+                EmberCrypt.current(p.m_284548_())==pending.run)reveals.remove(p);
+            return;
+        }
         Wait trip=trips.get(p);
         if(trip!=null&&trip.token==token)trip.viewers.replace(p,true);
         for(Wait floor:floors.values())if(floor.token==token)floor.viewers.replace(p,true);
@@ -86,6 +131,7 @@ public final class Passage {
         if(trip!=null)trip.end(p,null);
     }
     static void tickTravel(ServerLevel level){
+        tickReveals(level);
         if(trips.isEmpty())return;
         boolean vault=EmberCrypt.vault(level);
         if(!vault&&level!=level.m_7654_().m_129783_())return;
@@ -138,11 +184,17 @@ public final class Passage {
         for(ServerPlayer p:List.copyOf(level.m_6907_())){
             if(!Raid.valid(p))continue;
             EmberCrypt.ascend(p,level,run);
-            if(wait!=null)wait.end(p,run);
+            if(wait!=null){
+                // A sprint across the old threshold must not push the player
+                // into the next encounter while the floor is still rising.
+                p.m_20334_(0,0,0);p.f_19864_=true;
+                wait.end(p,run);
+            }
         }
         if(wait!=null)for(var p:List.copyOf(wait.viewers.keySet()))wait.end(p,null);
     }
     static void cancel(ServerPlayer p){
+        abortReveal(p);
         cancelTravel(p);
         for(var wait:floors.values())wait.end(p,null);
     }
@@ -181,6 +233,7 @@ public final class Passage {
     @SubscribeEvent public static void logout(PlayerEvent.PlayerLoggedOutEvent e){
         if(e.getEntity() instanceof ServerPlayer p){
             forgetDeath(p);
+            reveals.remove(p);
             trips.remove(p);
             for(var wait:floors.values())wait.viewers.remove(p);
         }
