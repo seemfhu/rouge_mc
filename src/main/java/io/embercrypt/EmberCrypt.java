@@ -50,7 +50,7 @@ public final class EmberCrypt {
             .then(Commands.m_82127_("leave").executes(EmberCrypt::leave))
             .then(Commands.m_82127_("status").executes(ctx->{
                 var p=ctx.getSource().m_81375_();
-                say(p,"2.4.1  ·  打击回响  ·  "+(Criticals.present(p)?"神化暴击":"地牢暴击")+"  ·  "+NumberRules.ensure());
+                say(p,"2.5.0  ·  沉月光影  ·  "+(Criticals.present(p)?"神化暴击":"地牢暴击")+"  ·  "+NumberRules.ensure());
                 var provider=SkillBook.provider();
                 say(p,provider!=null&&provider.lightningReady()?"铁魔法连锁闪电可用":"连锁闪电使用地牢雷伤");
                 if(vault(p.m_284548_())&&session(p.m_284548_()).modern()){

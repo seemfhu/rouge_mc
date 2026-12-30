@@ -14,3 +14,16 @@ public static void glUniform4fv(int id,float[] v){
     lastSightTiles=v.clone();groundBatches++;
 }
 ''')
+
+# Offline checks for the RGBA8 water reflection map.
+extend('GL33C','''
+public static int waterUploads;
+public static void glPixelStorei(int key,int value){state.put(key,value);}
+public static void glTexImage2D(int t,int l,int f,int w,int h,int b,int c,int p,java.nio.ByteBuffer data){
+    if(!data.isDirect()||data.remaining()!=w*h*4||f!=32856||c!=6408||p!=5121||
+       glGetInteger(3314)!=0||glGetInteger(3315)!=0||glGetInteger(3316)!=0)
+        throw new AssertionError("unexpected reflection upload");
+    waterUploads++;
+    if(failAt==9)error=1282;
+}
+''')

@@ -98,6 +98,7 @@ final class ResonanceCombat {
             default -> 1;
         };
         nextVisual.put(kind,clock+gap);
+        SpellFlash.resonance(p,kind,a);
         ResonanceFX.play(p,kind,a.x,a.y,a.z,a.dx,a.dz,a.radius);
         ActionFXBridge.emit(kind,p.m_19879_(),a.x,a.y,a.z,a.dx,0,a.dz,a.radius);
     }

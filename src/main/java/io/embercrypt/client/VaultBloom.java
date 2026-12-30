@@ -29,6 +29,7 @@ public final class VaultBloom implements AutoCloseable {
         if(e.getKey()!=298||e.getAction()!=1||!VaultView.active()||FloorTide.active())return;
         var mc=Minecraft.m_91087_();
         if(mc.f_91080_!=null||mc.f_91074_==null)return;
+        if((e.getModifiers()&1)!=0){Lagoon.toggle();return;} // Shift+F9
         preset=unavailable?0:(preset+1)%GAIN.length;
         unavailable=false;
         mc.f_91074_.m_5661_(Component.m_237113_("地牢泛光 · "+LABEL[preset]),true);

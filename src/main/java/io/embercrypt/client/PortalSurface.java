@@ -40,11 +40,14 @@ final class PortalSurface implements AutoCloseable {
     }
     // Both passes use the same oversized triangle. The caller owns the returned program.
     static int link(String fragment)throws IOException{
+        return link(resource("pass.vert"),fragment);
+    }
+    static int link(String vertex,String fragment)throws IOException{
         int program=glCreateProgram();
         if(program==0)throw new IOException("No shader program");
         boolean linked=false;
         try{
-            attach(program,35633,resource("pass.vert"));
+            attach(program,35633,vertex);
             attach(program,35632,fragment);
             glLinkProgram(program);
             if(glGetProgrami(program,35714)==0)throw new IOException(glGetProgramInfoLog(program));
@@ -74,6 +77,17 @@ final class PortalSurface implements AutoCloseable {
         glTexParameteri(TEX,10242,33071);
         glTexParameteri(TEX,10243,33071);
         return id;
+    }
+    static void uploadRGBA(int size,java.nio.ByteBuffer pixels)throws IOException{
+        // NativeImage uploads can leave a nonzero row length and source offset.
+        int row=glGetInteger(3314),skipRows=glGetInteger(3315),skipPixels=glGetInteger(3316);
+        try{
+            glPixelStorei(3314,0);glPixelStorei(3315,0);glPixelStorei(3316,0);
+            glTexImage2D(TEX,0,32856,size,size,0,6408,5121,pixels);
+            if(glGetError()!=0)throw new IOException("Terrain atlas upload failed");
+        }finally{
+            glPixelStorei(3314,row);glPixelStorei(3315,skipRows);glPixelStorei(3316,skipPixels);
+        }
     }
     private static boolean copy(RenderTarget rt,int format){
         glCopyTexImage2D(TEX,0,format,0,0,rt.f_83915_,rt.f_83916_,0);

@@ -33,6 +33,8 @@ final class Awakening {
         if(outcome==MagicSchool.Dispatch.SENT){
             nativeCasts++;
             supports.merge(shot.type(),1,Integer::sum);
+            var from=shot.from();
+            SpellFlash.cast(p,r,target,shot.type().element,from.x(),from.y(),from.z(),shot.type().speed);
         }else track(shot.type().element,outcome);
         return outcome!=MagicSchool.Dispatch.FALLBACK;
     }
@@ -161,6 +163,7 @@ final class Awakening {
         }
     }
     private void proc(ServerPlayer p,Journey r,Mob target){
+        if(b.weapon()==Weapon.SPELL)SpellFlash.impact(p,r,target,Skill.ARCANE);
         int n=++strikes;
         if(b.rank(SPARK)>0&&n%(b.rank(STORM)>0?2:3)==0){
             int power=3*b.rank(SPARK);
@@ -328,12 +331,14 @@ final class Awakening {
         var provider=SkillBook.provider();
         Skill spell=switch(form){case MISSILE->Skill.ARCANE;case ARROW->Skill.RIFT;case CASCADE->Skill.COMET;};
         switch(track(spell,provider==null?MagicSchool.Dispatch.FALLBACK:provider.fire(p,r,m,shot))){
-            case SENT -> {return true;}
+            case SENT -> {}
             case REJECTED -> {return false;}
-            case FALLBACK -> {}
+            case FALLBACK -> {
+                if(bolts.size()>=(primary?12:11))return false;
+                bolts.add(new Bolt(m,shot));
+            }
         }
-        if(bolts.size()>=(primary?12:11))return false;
-        bolts.add(new Bolt(m,shot));
+        SpellFlash.cast(p,r,m,spell,x,y,z,form.speed);
         return true;
     }
     boolean launch(ServerPlayer p,Journey r,Mob target){
@@ -439,6 +444,7 @@ final class Awakening {
     }
     // Native impacts arrive via LivingDamageEvent. Neither a miss nor a veto arms a debuff.
     void accentLanded(ServerPlayer p,Journey r,Mob m,Skill kind,float damage){
+        SpellFlash.impact(p,r,m,kind);
         combos.landed(m,kind);
         if(kind==Skill.FIRE){
             Debuff effect=status(m);effect.burn=(int)damage;effect.heat=12;
@@ -474,7 +480,9 @@ final class Awakening {
             if(next==null)return true;
             target=next;power=5;jumps--;
         }
-        return track(Skill.LIGHTNING,provider.lightning(p,r,target,power,jumps,cause))!=MagicSchool.Dispatch.FALLBACK;
+        var result=track(Skill.LIGHTNING,provider.lightning(p,r,target,power,jumps,cause));
+        if(result==MagicSchool.Dispatch.SENT)SpellFlash.impact(p,r,target,Skill.LIGHTNING);
+        return result!=MagicSchool.Dispatch.FALLBACK;
     }
     private void chain(ServerPlayer p,Journey r,Mob start,Skill element,int hops,float strength){
         var pool=new ArrayList<>(Raid.guards(p,r.id(),18));
@@ -538,6 +546,7 @@ final class Awakening {
         // A pack struck by several overlapping areas needs at most eight small
         // impact bursts per tick. The damage above is never gated by this cap.
         if(impactBursts++>=8)return true;
+        SpellFlash.impact(p,r,m,element);
         var provider=SkillBook.provider();
         if(provider==null||!provider.impactParticles(p,element,m.m_20185_(),m.m_20186_()+1,m.m_20189_(),5)){
             var particle=switch(element){

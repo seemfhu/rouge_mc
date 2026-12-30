@@ -8,7 +8,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraftforge.network.*;
 import net.minecraftforge.network.simple.SimpleChannel;
 
-/** Only the server chooses targets, damage, loot, and cooldowns. No positions arrive from here. */
+/** Only the server chooses targets, damage, loot, and cooldowns. No positions arrive from clients. */
 public final class VaultNet {
     private static SimpleChannel channel;
     private static volatile Frame latest;
@@ -16,7 +16,7 @@ public final class VaultNet {
     public static Battle battle(){return battle;}
     public static Frame frame(){return latest;}
     private static final ArrayDeque<Burst> drops=new ArrayDeque<>();
-    public static void clear(){latest=null;battle=null;water=null;drops.clear();harvests.clear();impacts.clear();}
+    public static void clear(){latest=null;battle=null;water=null;drops.clear();harvests.clear();impacts.clear();lights.clear();}
     private static volatile Water water;
     public static Water water(){return water;}
     public static final int EQUIP=15;
@@ -89,6 +89,60 @@ public final class VaultNet {
     static boolean online(){return channel!=null;}
     static void cue(ServerPlayer player,PassageCue cue){
         channel.send(PacketDistributor.PLAYER.with(()->player),cue);
+    }
+    // World-space light events are visual only. Two positions at 1/16 block
+    // fit in two ints relative to the lake centre, even at the world border.
+    public enum Tint { ARCANE, FIRE, ICE, STORM, SUN, BLOOD }
+    public record LightRay(int from,int to,Tint tint,int ticks,int quarters){
+        public LightRay{
+            if(tint==null||ticks<0||ticks>20||quarters<8||quarters>32||ticks==0&&from!=to)
+                throw new IllegalArgumentException("Invalid light");
+        }
+        public static int point(double x,double y,double z){
+            return ((int)Math.round(x*16)&2047)<<21|((int)Math.round(y*16)&1023)<<11|((int)Math.round(z*16)&2047);
+        }
+        public static float x(int pos){return (pos>>21)/16f;}
+        public static float y(int pos){return (pos<<11>>22)/16f;}
+        public static float z(int pos){return (pos<<21>>21)/16f;}
+    }
+    public record Lights(int origin,int seed,int room,int node,List<LightRay> rays){
+        public static final int MAX=4;
+        private static final Tint[] TINTS=Tint.values();
+        public Lights{
+            if(!Moon.series(seed)||room<0||room>=Arena.COUNT||node<0||node>Moon.BOSS||
+                    rays.isEmpty()||rays.size()>MAX)throw new IllegalArgumentException("Invalid light batch");
+            rays=List.copyOf(rays);
+        }
+        public boolean matches(Frame f){
+            return f!=null&&origin==f.origin()&&seed==f.seed()&&room==f.room()&&node==f.node();
+        }
+        void encode(FriendlyByteBuf b){
+            b.m_130130_(origin);b.m_130130_(seed);b.m_130130_(room);b.m_130130_(node);
+            b.m_130130_(rays.size());
+            for(var ray:rays){
+                b.m_130130_(ray.tint.ordinal()|ray.ticks<<3|ray.quarters<<8);
+                b.m_130130_(ray.from);
+                if(ray.ticks!=0)b.m_130130_(ray.to);
+            }
+        }
+        static Lights read(FriendlyByteBuf b){
+            int origin=b.m_130242_(),seed=b.m_130242_(),room=b.m_130242_(),node=b.m_130242_(),n=b.m_130242_();
+            if(n<1||n>MAX)throw new IllegalArgumentException("Invalid light count");
+            var rays=new ArrayList<LightRay>(n);
+            for(int i=0;i<n;i++){
+                int flags=b.m_130242_(),kind=flags&7,ticks=flags>>3&31;
+                if(kind>=TINTS.length)throw new IllegalArgumentException("Invalid light tint");
+                int from=b.m_130242_(),to=ticks==0?from:b.m_130242_();
+                rays.add(new LightRay(from,to,TINTS[kind],ticks,flags>>>8));
+            }
+            return new Lights(origin,seed,room,node,rays);
+        }
+    }
+    private static final ArrayDeque<Lights> lights=new ArrayDeque<>();
+    public static Lights pollLights(){return lights.poll();}
+    public static void clearLights(){lights.clear();}
+    static void lights(ServerPlayer p,Lights batch){
+        if(channel!=null)channel.send(PacketDistributor.PLAYER.with(()->p),batch);
     }
     // Ordered by priority. Only preset and direction cross the wire, never an
     // arbitrary amplitude, duration, camera transform or client hit request.
@@ -275,7 +329,15 @@ public final class VaultNet {
         if(channel!=null)channel.sendToServer(new Tactics.Decision(action,token,value));
     }
     static void register(){
-        channel=NetworkRegistry.newSimpleChannel(new ResourceLocation("embercrypt","vault"),()->"30","30"::equals,"30"::equals);
+        channel=NetworkRegistry.newSimpleChannel(new ResourceLocation("embercrypt","vault"),()->"31","31"::equals,"31"::equals);
+        channel.registerMessage(11,Lights.class,Lights::encode,Lights::read,(msg,handle)->{
+            var ctx=handle.get();
+            ctx.enqueueWork(()->{
+                if(lights.size()>=2)lights.removeFirst();
+                lights.addLast(msg);
+            });
+            ctx.setPacketHandled(true);
+        },Optional.of(NetworkDirection.PLAY_TO_CLIENT));
         channel.registerMessage(10,ImpactCue.class,ImpactCue::encode,ImpactCue::read,(msg,handle)->{
             var ctx=handle.get();
             ctx.enqueueWork(()->{

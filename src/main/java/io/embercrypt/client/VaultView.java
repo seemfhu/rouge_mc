@@ -524,7 +524,10 @@ public final class VaultView {
                 int key=e.getKey();
                 if(key==91)span=min(30f,span+1.5f);
                 else if(key==93)span=max(9f,span-1.5f);
-                else if(key==297)VaultAir.toggle();
+                else if(key==297){
+                    if((e.getModifiers()&2)!=0)DepthCue.cycleQuality();
+                    else if((e.getModifiers()&1)!=0)DepthCue.toggle();else VaultAir.toggle();
+                }
                 else if(key==299)ImpactShake.toggle((e.getModifiers()&1)!=0); // F10 / Shift+F10
                 else WaterHud.key(key,VaultNet.frame());
             }

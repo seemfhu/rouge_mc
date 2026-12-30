@@ -1,10 +1,52 @@
-# 烬石地牢 2.4.1 · 打击回响
+# 烬石地牢 2.5.0 · 沉月光影
 
 **Minecraft Java 1.20.1 · Forge 47.x · Java 17**
 
-[下载 2.4.1](https://github.com/seemfhu/rouge_mc/raw/main/dist/EmberCrypt-2.4.1-Forge-1.20.1.jar) · [校验值](dist/SHA256SUMS) · [离线测试记录](offline-test-results.txt) · [历史版本说明](HISTORY.md)
+[下载 2.5.0](dist/EmberCrypt-2.5.0-Forge-1.20.1.jar) · [下载 2.4.3](dist/EmberCrypt-2.4.3-Forge-1.20.1.jar) · [下载 2.4.1](https://github.com/seemfhu/rouge_mc/raw/main/dist/EmberCrypt-2.4.1-Forge-1.20.1.jar) · [校验值](dist/SHA256SUMS) · [离线测试记录](offline-test-results.txt) · [历史版本说明](HISTORY.md)
 
 在主世界用**铁锭、金粒、紫水晶碎片各 1 个**无序合成一把**沉月钥匙**。对着空气右键，选好装备后按「确认出征」。钥匙可以反复使用，通关、重玩和返回都可以用按钮完成。
+
+## 2.5.0 · 沉月光影
+
+集市的吊灯会在石板上投下暖光，海晶灯照亮桥面，岸边的水纹会沿着石墙移动。看树下和梁柱旁的投影，就能判断哪里有顶棚，哪里有实体遮挡。法术飞过时，地面会随之亮起，命中和共鸣还会在落点短暂闪光。火焰、寒冰、雷电、奥术、圣光和鲜血各有颜色。
+
+![集市灯光和法术照明的同机位对照，左侧关闭新增光效，右侧开启](docs/moonlight.jpg)
+
+上图用同一层水城的生成数据和模组着色器离线渲染。材质、角色、弹体和场景深度为模拟，省略游戏界面。光照作用于地牢地形，保留原有脚下标记、战斗预警和怪物的绘制顺序。
+
+局内按 **Ctrl + F8** 循环切换，默认使用均衡。客户端设置保存在 `config/embercrypt-lighting.txt`。
+
+| 档位 | 同屏法术光源上限 | 场景效果 |
+| --- | ---: | --- |
+| 均衡 `balanced` | 5 | 彩色灯光、墙面照明、岸边水纹 |
+| 精致 `high` | 8 | 在均衡基础上叠加更细的水纹 |
+| 关闭新增光效 `off` | 0 | 保留原有阴影和通行提示 |
+| 性能 `low` | 2 | 阴影和地面法术光，省去彩色灯光贴图与墙面绘制 |
+
+- **Shift + F8** 控制整个地形光影层。选「关闭」时连同法术投光一起关闭。水面反射、雾和泛光仍可独立调整。
+- 客户端在后台依据本层布局、升桥和封门状态预计算光照，均衡和精致复用同一套贴图。原阴影贴图占 4 MiB，彩光与岸线合用一张 512×512 的 RGBA8 贴图，额外占 1 MiB。只绘制视野附近已加载的地形，光照层无需全屏拷贝。
+- 法术光跟随本模组的战斗事件，包括铁魔法接管和内置攻击。运动轨迹按发射时的起点、目标和速度估算，追踪弹转弯时可能偏离。密集施法时合并相近光效，限制仅影响画面。动态光不计算逐灯遮挡，不改变方块亮度、刷怪或伤害。
+- 无需额外光影包。联机请同时升级客户端与服务器到 **2.5.0**，网络协议已升至 **31**。
+
+## 2.4.3 · 光影辨路
+
+看投影落在什么地方，就能判断灯梁、树冠和顶棚离地有多高。脚边的接触阴影会随起跳变淡。走近物体时，还可以根据地上的线条判断能否通行。
+
+| 看到的提示 | 含义 |
+| --- | --- |
+| 金色实线 | 前方有挡路的柱子、墙壁或高台，要从旁边绕行 |
+| 青色虚线 | 头顶有梁或顶棚，这一段下方留出了通行空间 |
+| 青色人形 | 不透明地形挡住了角色，只在被遮住的部分显示定位轮廓 |
+
+![左列为原始画面，右列为新增的地形提示](docs/depth-cues.jpg)
+
+**局内按 Shift + F8**，在「阴影与通行提示」「仅光影」「关闭」之间切换。F8 仍然控制雾色与微粒。选择记录在客户端的 `config/embercrypt-depth.txt`，可用值为 `guide`、`shadow` 和 `off`。
+
+沉月水城的投影由当前楼层、通路和水闸状态在后台计算，采用固定光向与 1024×1024 的地面纹理。提示使用正交镜头和地形深度，先于脚下标记与战斗预警绘制。人形是定位用的简化轮廓。通行提示针对生成的地图，未计入临时实体和其他模组改变的碰撞。若光影包接管渲染目标，效果可能跳过。上图使用地图数据和实际着色器做离线对照，角色、材质和场景深度为模拟，省略原有界面和战斗标记。
+
+## 2.4.2 · 灯影涟漪
+
+水面映出岸灯、楼阁和石桥，水波把倒影打散成细短的亮纹。按 **Shift + F9** 切换柔和、明澈和关闭，F9 单独切换泛光。倒影按当前楼层和水闸状态生成，采用简化方块颜色，不反射角色、怪物和实时法术。客户端设置保存在 `config/embercrypt-water.txt`，可用值为 `soft`、`clear` 和 `off`。
 
 ## 2.4.1 · 打击回响
 
@@ -133,7 +175,7 @@ minIntervalMs=0
 ## 安装与升级
 
 - **整个存档会启用死亡保留物品。** 服务器启动时开启 `keepInventory`。所有维度的玩家死亡都保留原版背包和经验。卸载后若需恢复，执行 `/gamerule keepInventory false`。第三方饰品、墓碑与特殊死亡流程建议先用备份验证。
-- 升级前请回主世界退出并备份存档。移走旧版地牢 JAR，将 2.4.1 放入 `mods`。联机双方都要更新，网络协议为 30。2.2.0 的未完成水城按已有奥术祝福计算形态，金币从 0 开始，已击败的怪物不补发。2.0 的水城祝福保留原有存储编号，部分效果已调整。推荐从新局开始体验，回退时请使用备份。0.21 的旧流派、双槽和遗物不转入水城。
+- 升级前请回主世界退出并备份存档。移走旧版地牢 JAR，将 2.5.0 放入 `mods`。联机双方都要更新，网络协议为 31。2.2.0 的未完成水城按已有奥术祝福计算形态，金币从 0 开始，已击败的怪物不补发。2.0 的水城祝福保留原有存储编号，部分效果已调整。推荐从新局开始体验，回退时请使用备份。0.21 的旧流派、双槽和遗物不转入水城。
 - 铁魔法、神化属性和 ImpactNumbers 均为可选联动。只装地牢也能用剑、重斧和弓。要用法术书，安装适配 1.20.1 的铁魔法和它所需的依赖。
 - 保留旧版下载 [2.4.0](https://github.com/seemfhu/rouge_mc/raw/main/dist/EmberCrypt-2.4.0-Forge-1.20.1.jar) · [2.3.2](https://github.com/seemfhu/rouge_mc/raw/main/dist/EmberCrypt-2.3.2-Forge-1.20.1.jar) · [2.3.1](https://github.com/seemfhu/rouge_mc/raw/main/dist/EmberCrypt-2.3.1-Forge-1.20.1.jar) · [2.3.0](https://github.com/seemfhu/rouge_mc/raw/main/dist/EmberCrypt-2.3.0-Forge-1.20.1.jar) · [2.2.0](https://github.com/seemfhu/rouge_mc/raw/main/dist/EmberCrypt-2.2.0-Forge-1.20.1.jar) · [2.1.0](https://github.com/seemfhu/rouge_mc/raw/main/dist/EmberCrypt-2.1.0-Forge-1.20.1.jar) · [2.0.0-alpha.3](https://github.com/seemfhu/rouge_mc/raw/main/dist/EmberCrypt-2.0.0-alpha.3-Forge-1.20.1.jar) · [alpha.2](https://github.com/seemfhu/rouge_mc/raw/main/dist/EmberCrypt-2.0.0-alpha.2-Forge-1.20.1.jar) · [alpha.1](https://github.com/seemfhu/rouge_mc/raw/main/dist/EmberCrypt-2.0.0-alpha.1-Forge-1.20.1.jar) · [0.21.0](https://github.com/seemfhu/rouge_mc/raw/main/dist/EmberCrypt-0.21.0-Forge-1.20.1.jar)
 
@@ -197,6 +239,9 @@ minIntervalMs=0
 | 悬停左上角图标 | 查看已选祝福等级和效果 |
 | 方括号键 | 缩放正交镜头 |
 | F7 · F8 · F9 | 跳过过场 · 切换雾色和微粒 · 切换柔光、炫光和关闭 |
+| Ctrl + F8 | 切换均衡、精致、关闭新增光效、性能 |
+| Shift + F8 | 切换阴影与通行提示、仅光影和关闭 |
+| Shift + F9 | 水面倒影切换柔和、明澈和关闭 |
 | F10 · Shift + F10 | 切换震屏强度 · 单独切换连续震屏 |
 | `/ember status` · `/ember rescue` | 查看联动状态，或回到当前安全落点 |
 | `/ember leave` · `/ember again` | 离开地牢，或通关后打开再战准备 |
