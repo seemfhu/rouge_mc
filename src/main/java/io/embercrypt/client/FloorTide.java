@@ -3,7 +3,9 @@ package io.embercrypt.client;
 import io.embercrypt.Arena;
 import io.embercrypt.Ground;
 import io.embercrypt.Journey;
+import io.embercrypt.Navigation;
 import io.embercrypt.Navigation.Surface;
+import net.minecraft.client.gui.GuiGraphics;
 import io.embercrypt.VaultNet;
 import io.embercrypt.VaultNet.PassageCue;
 import static io.embercrypt.VaultNet.PassageCue.*;
@@ -19,8 +21,9 @@ import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import java.io.IOException;
+import static java.lang.Math.*;
 
-/** Server-cued local transitions. The floor pass runs before entities, never on the GUI. */
+/** Server-cued local transitions. Only the pre-entity pass can capture the outgoing terrain. */
 @Mod.EventBusSubscriber(modid="embercrypt",value=Dist.CLIENT)
 public final class FloorTide {
     private FloorTide(){}
@@ -29,13 +32,14 @@ public final class FloorTide {
     private static Clip clip;
     // Keep this pending even when F7 skips the visual before the teleport.
     private static int pendingToken,pendingMode;
+    private static PassageCue delayedFloor;
 
     static final class Clip {
         final int token,mode;
         final PortalSurface surface;
         SkywakeFilm film;
         int room,origin,readyFrames,missedStages,riseHalf;
-        boolean arrived,sent,shown,probed;
+        boolean arrived,sent,shown,probed,compat,terrainFrame,advanced;
         Vec3 landing;
         long last,expiry;
         float age,landAge,reveal=-1,health=Float.NaN;
@@ -55,8 +59,12 @@ public final class FloorTide {
             if(cue.mode()==CANCEL)return false;
             if(cue.mode()!=ARRIVE||arrived)return true;
             if(mode!=FAILURE&&(cue.room()<0||cue.room()>=Arena.COUNT))return false;
-            // Never copy a destination frame as the old floor after a missed deadline.
-            if(mode==FLOOR&&(!shown||cue.room()!=room||cue.origin()!=origin))return false;
+            // Both packets may be dequeued in one frame. We can no longer capture
+            // the source, but the new floor still gets its full arrival wave.
+            if(mode==FLOOR){
+                if(cue.room()!=room||cue.origin()!=origin)return false;
+                if(!shown)compat=true;
+            }
             if(mode==FLOOR||mode==ENTRY){
                 // A template id has no spatial meaning on a seeded map. The server
                 // supplied the absolute pad it used, including any rescued terrace.
@@ -81,9 +89,9 @@ public final class FloorTide {
             landAge+=dt;
             readyFrames=ready?readyFrames+1:0;
             if(mode==FLOOR){
-                // A renderer can delay its mesh notification. Begin the effect
-                // after a short grace period without releasing the server gate.
-                if(readyFrames>=1||landAge>=.25f)reveal=0;
+                // Give new chunks time to mesh. A renderer which never reports its
+                // mesh can still show a complete wave before the safety timeout.
+                if(readyFrames>=1||landAge>=1.5f)reveal=0;
             }else if(mode==VICTORY){
                 if(readyFrames>=5&&age>=3.24f)reveal=0;
             }else if(readyFrames>=2&&age>=.90f)reveal=0;
@@ -121,7 +129,7 @@ public final class FloorTide {
             finish(false);
             clip=new Clip(cue,now);
             pendingToken=mode==FLOOR||mode==ENTRY?cue.token():0;
-            pendingMode=mode;
+            pendingMode=mode;delayedFloor=null;
             if(blocking())VaultView.beginPassage();
             return;
         }
@@ -129,16 +137,30 @@ public final class FloorTide {
         if(pendingToken!=0&&cue.token()==pendingToken&&(mode==CANCEL||mode==ARRIVE)){
             pendingToken=0;
             arrival=mode==ARRIVE;
+            if(arrival&&delayedFloor!=null&&clip==null&&delayedFloor.token()==cue.token()){
+                // The server may spend longer generating the next floor than the
+                // source capture timeout. Rebuild just the arrival wave in this case.
+                clip=new Clip(delayedFloor,now);VaultView.beginPassage();
+            }
+            delayedFloor=null;
             if(arrival&&pendingMode==FLOOR&&cue.room()>=0&&cue.room()<Arena.COUNT)VaultView.floorArrived(cue);
         }
         if(clip!=null&&!clip.accept(cue))finish(false);
+        if(arrival&&clip!=null&&clip.arrived){
+            clip.expiry=now+LIMIT;
+            clip.last=now;
+        }
         // A skipped or unsupported visual is already clear. Never release the
         // second gate before ARRIVE, even when the first frame was skipped.
         if(arrival&&clip==null)VaultNet.covered(-cue.token());
     }
     private static void poll(long now){
         for(PassageCue cue;(cue=VaultNet.pollCue())!=null;)receive(cue,now);
-        if(clip!=null&&clip.timedOut(now))finish(true);
+        if(clip!=null&&clip.timedOut(now)){
+            if(clip.mode==FLOOR&&!clip.arrived&&pendingToken==clip.token)
+                delayedFloor=new PassageCue(clip.token,FLOOR,clip.room,clip.origin);
+            finish(true);
+        }
     }
     private static void finish(boolean acknowledge){
         Clip current=clip;clip=null;
@@ -218,6 +240,19 @@ public final class FloorTide {
         if(!VaultView.inside()||f!=null&&f.origin()==clip.origin&&f.room()==clip.room&&
                 f.phase()==Journey.Phase.COMBAT.ordinal())finish(true);
     }
+    private static boolean advance(Clip c,long now){
+        var mc=Minecraft.m_91087_();
+        if(c.mode==FLOOR){
+            c.advanced=true;
+            if(!VaultView.active())c.compat=true;
+        }
+        Vec3 at=feet();
+        boolean ready=c.reveal<0&&terrain(c,mc,at);
+        c.step(now,ready,mc.m_91104_()&&c.mode!=FAILURE||c.mode==FLOOR&&loading(mc));
+        if(c.reveal>=1){finish(true);return false;}
+        if(c.reveal>=0&&c.landing==null)c.landing=at;
+        return true;
+    }
     @SubscribeEvent(priority=EventPriority.LOWEST)
     public static void render(RenderLevelStageEvent e){
         boolean terrainStage=e.getStage()==RenderLevelStageEvent.Stage.AFTER_CUTOUT_BLOCKS;
@@ -225,29 +260,31 @@ public final class FloorTide {
         long now=System.nanoTime();poll(now);
         Clip c=clip;
         if(c==null)return;
-        // A renderer can omit the cutout stage entirely. Do not replace it
-        // with a post-entity capture, or wait for the full server deadline.
         if(c.mode==FLOOR){
-            if(!terrainStage){
-                if(++c.missedStages>=3)finish(true);
-                return;
+            if(terrainStage){
+                c.terrainFrame=true;c.missedStages=0;
+            }else{
+                // Never sample a post-entity frame as the previous world. If the
+                // terrain hook is missing, retain the clock and use the water veil.
+                if(c.terrainFrame){c.terrainFrame=false;return;}
+                if(!c.compat&&++c.missedStages<2)return;
+                c.compat=true;
             }
-            c.missedStages=0;
         }else if(terrainStage)return;
-        var mc=Minecraft.m_91087_();
-        if(terrainStage&&(!VaultView.inside()||!VaultView.active())){finish(true);return;}
-        Vec3 at=feet();
-        boolean ready=c.reveal<0&&terrain(c,mc,at);
-        c.step(now,ready,mc.m_91104_()&&c.mode!=FAILURE);
-        if(c.reveal>=1){finish(true);return;}
-        if(c.reveal>=0&&c.landing==null)c.landing=at;
+        if(!advance(c,now))return;
+        if(c.compat){c.cover();return;}
         try{
-            c.paint(e,c.landing==null?at:c.landing);
+            c.paint(e,c.landing==null?feet():c.landing);
             c.shown=true;
             if(c.age>=c.coverSeconds())c.cover();
         }catch(IOException|RuntimeException|LinkageError ex){
-            LOG.log(System.Logger.Level.WARNING,"Passage disabled for this transfer",ex);
-            finish(true);
+            if(c.mode==FLOOR){
+                LOG.log(System.Logger.Level.WARNING,"Using water veil instead of terrain capture",ex);
+                c.compat=true;c.cover();
+            }else{
+                LOG.log(System.Logger.Level.WARNING,"Passage disabled for this transfer",ex);
+                finish(true);
+            }
         }
     }
     @SubscribeEvent
@@ -271,8 +308,95 @@ public final class FloorTide {
         if(e.getKey()==296&&e.getAction()==1&&active())finish(true); // F7
     }
     @SubscribeEvent public static void logout(ClientPlayerNetworkEvent.LoggingOut e){
-        VaultNet.clearCues();pendingToken=0;finish(false);
+        VaultNet.clearCues();pendingToken=0;delayedFloor=null;finish(false);
     }
     @SubscribeEvent public static void hand(RenderHandEvent e){if(blocking())e.setCanceled(true);}
-    @SubscribeEvent public static void hud(RenderGuiEvent.Pre e){if(blocking())e.setCanceled(true);}
+    /** Project a circle in the landing plane, so zoom, aspect ratio, and floor
+     * elevation agree in both passes. The shader and the vanilla rim share the
+     * very same expanding radius, measured in blocks rather than pixels. */
+    record Wake(float x,float y,float span,float reach){
+        static final float SQUASH=(float)sin(toRadians(Navigation.PITCH));
+        static Wake at(Vec3 pad,float aspect){
+            float x=.5f,y=.55f,span=2*VaultView.halfHeight();
+            var view=VaultView.projection();
+            if(pad!=null&&view!=null){
+                var point=view.project(pad.f_82479_,pad.f_82480_,pad.f_82481_);
+                // The teleport may arrive one render before a fresh camera anchor.
+                if(abs(point.x())<=1&&abs(point.z())<=1){
+                    x=(float)(point.x()+1)*.5f;y=(float)(point.z()+1)*.5f;
+                }
+            }
+            float reach=span*(float)hypot(max(x,1-x)*aspect,max(y,1-y)/SQUASH);
+            return new Wake(x,y,span,reach);
+        }
+        float radius(float progress){
+            float t=max(0,min(1,progress));
+            return -.86f+(reach+2.31f)*t*(.66f+.34f*t);
+        }
+        // Cross-section of an ellipse. Merging each half into a single span
+        // keeps work bounded even at high resolutions and maximum zoom.
+        private static int extent(float radius,float dy){
+            return radius<=abs(dy)?0:round((float)sqrt(radius*radius-dy*dy));
+        }
+        private static void band(GuiGraphics g,int w,int cx,int y,int end,int from,int to,int color){
+            if(to<=from)return;
+            if(from==0){
+                if(cx+to>0&&cx-to<w)g.m_280509_(max(0,cx-to),y,min(w,cx+to),end,color);
+                return;
+            }
+            if(cx-from>0&&cx-to<w)g.m_280509_(max(0,cx-to),y,min(w,cx-from),end,color);
+            if(cx+to>0&&cx+from<w)g.m_280509_(max(0,cx+from),y,min(w,cx+to),end,color);
+        }
+        void paint(GuiGraphics g,int w,int h,float progress,boolean veil){
+            if(progress<0){
+                if(veil)g.m_280509_(0,0,w,h,0xd00b263c);
+                return;
+            }
+            if(progress>=1)return;
+            int cx=round(x*w),cy=round(y*h);
+            float scale=h/span,r=radius(progress)*scale;
+            int step=max(1,(h+239)/240);
+            float core=max(step*.95f,scale*.13f),glow=core*3.8f,trail=max(6*core,scale*1.15f);
+            int fade=round(255*min(1,(1-progress)*10));
+            g.m_286007_(() -> {
+                for(int row=0;row<h;row+=step){
+                    int end=min(h,row+step);
+                    float dy=((row+end)*.5f-cy)/SQUASH;
+                    int outer=extent(r+glow,dy);
+                    if(veil)band(g,w,cx,row,end,outer,w,0x09223c|(fade*216/255<<24));
+                    if(outer==0)continue;
+                    int a=extent(r+core,dy),b=extent(r-core,dy),inside=extent(r-glow,dy);
+                    band(g,w,cx,row,end,a,outer,0x0785b3|(fade*145/255<<24));
+                    band(g,w,cx,row,end,b,a,0xe1fffa|(fade<<24));
+                    band(g,w,cx,row,end,inside,b,0x4ef6ef|(fade*141/255<<24));
+                    band(g,w,cx,row,end,extent(r-trail-core*.74f,dy),
+                            extent(r-trail+core*.74f,dy),0x95efff|(fade*165/255<<24));
+                }
+            });
+        }
+    }
+
+    // This is the last pass, after shader packs and translucent water. The rim
+    // always uses the standard game renderer, even when a terrain capture worked.
+    @SubscribeEvent(priority=EventPriority.HIGHEST)
+    public static void hud(RenderGuiEvent.Pre e){
+        if(!blocking())return;
+        Clip c=clip;
+        var g=e.getGuiGraphics();
+        if(c.mode==FLOOR&&g!=null){
+            if(!c.advanced){
+                // A replacement renderer can omit both level events. Advance at
+                // most once per GUI frame and never acknowledge the reveal early.
+                c.compat=true;
+                if(!advance(c,System.nanoTime()))return;
+                c.cover();
+            }
+            c.advanced=false;
+            if(!loading(Minecraft.m_91087_())&&(c.compat||c.arrived)){
+                int w=g.m_280182_(),h=g.m_280206_();
+                if(w>0&&h>0)Wake.at(c.landing,w/(float)h).paint(g,w,h,c.reveal,c.compat);
+            }
+        }
+        e.setCanceled(true);
+    }
 }

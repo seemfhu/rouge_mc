@@ -149,6 +149,13 @@ final class PortalSurface implements AutoCloseable {
             glUniform1f(u("Age"),age);
             glUniform1f(u("Reveal"),reveal);
             float reach=VaultView.active()?VaultView.halfHeight()*(float)Math.hypot(aspect,1.63):30f;
+            if(mode==FLOOR){
+                var wake=FloorTide.Wake.at(feet,aspect);
+                glUniform3f(u("Wake"),wake.x(),1-wake.y(),FloorTide.Wake.SQUASH);
+                glUniform1f(u("Span"),wake.span());
+                glUniform1f(u("Radius"),wake.radius(reveal));
+                reach=wake.reach();
+            }
             glUniform1f(u("Reach"),reach);
             int colour=mode==VICTORY?0xffc251:COLOURS[Math.floorMod(room/3,COLOURS.length)];
             glUniform3f(u("Tint"),(colour>>16)/255f,(colour>>8&255)/255f,(colour&255)/255f);

@@ -129,14 +129,17 @@ public final class DamageRules {
         var s=e.getSource();
         if(!(s.m_7639_() instanceof ServerPlayer p)||!(e.getEntity() instanceof Mob mob)
                 ||!Raid.valid(p)||mob.m_9236_()!=p.m_284548_()||!(e.getAmount()>0)||!Float.isFinite(e.getAmount()))return;
-        var blessings=Raid.of(p).kit.blessings;
+        var raid=Raid.of(p);
+        var blessings=raid.kit.blessings;
         if(blessings.active()){
             var run=EmberCrypt.current(p.m_284548_());
             if(run==null||run.phase()!=Journey.Phase.COMBAT||!Encounter.tagged(mob,run)||!Encounter.inCourt(run,p))return;
-            float power=blessings.power();
-            if(!Criticals.present(p)&&blessings.critChance()>0)
-                power*=Criticals.fallback(blessings.critChance(),blessings.critDamage(),ThreadLocalRandom.current().nextInt(100));
-            e.setAmount(e.getAmount()*power);
+            boolean nativeRoll=Criticals.present(p);
+            float factor=1;
+            if(!nativeRoll&&blessings.critChance()>0)
+                factor=Criticals.fallback(blessings.critChance(),blessings.critDamage(),ThreadLocalRandom.current().nextInt(100));
+            e.setAmount(e.getAmount()*blessings.power()*factor);
+            CritTrace.track(e,raid.feedback,nativeRoll,factor);
             return;
         }
         if(!melee(s)&&!marked(s.m_7640_()))return;

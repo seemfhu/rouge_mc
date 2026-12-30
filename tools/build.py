@@ -35,14 +35,14 @@ probe.write_text(source.replace('class DamageSource {','class DamageSource exten
 compile_dir('tests','tests',os.pathsep.join(['build/classes','build/api','build/iron-mock']),[str(probe)])
 probe.unlink()
 subprocess.run(['java','-Xverify:all','-cp',os.pathsep.join(['build/tests','build/classes','build/api']),'io.embercrypt.RouteTest'],check=True)
-for t in ['io.embercrypt.PassageTest','io.embercrypt.WaterRunTest','io.embercrypt.client.WaterDodgeTest','io.embercrypt.client.WaterHudTest','io.embercrypt.BlessingCritTest','io.embercrypt.LoadoutTest','io.embercrypt.client.WaterRouteTest','io.embercrypt.client.SkywakeFilmTest','io.embercrypt.client.TideTest','io.embercrypt.AtlasTest','io.embercrypt.MoonTest','io.embercrypt.MoonBattleTest','io.embercrypt.MoonRewardTest','io.embercrypt.MoonClientTest','io.embercrypt.CausewayTest','io.embercrypt.AtlasWalkTest','io.embercrypt.client.AtlasHudTest','io.embercrypt.EncounterTest','io.embercrypt.WildPatternsTest','io.embercrypt.FaunaTest','io.embercrypt.FieldGuideTest','io.embercrypt.ThreatHudTest','io.embercrypt.FoeMotionTest','io.embercrypt.ArtTest','io.embercrypt.NavigationTest','io.embercrypt.RaidTest','io.embercrypt.ClientTest','io.embercrypt.ReplayTest','io.embercrypt.ExpansionTest','io.embercrypt.RewardsTest','io.embercrypt.client.PickupTest','io.embercrypt.TierTest','io.embercrypt.ReliefTest','io.embercrypt.CombatTest','io.embercrypt.AimTest','io.embercrypt.SkillTest','io.embercrypt.RuneTest','io.embercrypt.CriticalTest','io.embercrypt.PickerTest','io.embercrypt.BookTest','io.embercrypt.RapidTest','io.embercrypt.SigilTest','io.embercrypt.FormationTest','io.embercrypt.FusionTest','io.embercrypt.RefitTest','io.embercrypt.StudyTest','io.embercrypt.BuildTest','io.embercrypt.PathHudTest','io.embercrypt.SpecDraftTest','io.embercrypt.SpecCombatTest','io.embercrypt.SpecHudTest','io.embercrypt.PassiveTest','io.embercrypt.FormationBookTest']:
+for t in ['io.embercrypt.PassageTest','io.embercrypt.WaterRunTest','io.embercrypt.client.WaterDodgeTest','io.embercrypt.client.WaterHudTest','io.embercrypt.BlessingCritTest','io.embercrypt.CritTraceTest','io.embercrypt.LoadoutTest','io.embercrypt.client.WaterRouteTest','io.embercrypt.client.SkywakeFilmTest','io.embercrypt.client.TideTest','io.embercrypt.AtlasTest','io.embercrypt.MoonTest','io.embercrypt.MoonBattleTest','io.embercrypt.MoonRewardTest','io.embercrypt.MoonClientTest','io.embercrypt.CausewayTest','io.embercrypt.AtlasWalkTest','io.embercrypt.client.AtlasHudTest','io.embercrypt.EncounterTest','io.embercrypt.WildPatternsTest','io.embercrypt.FaunaTest','io.embercrypt.FieldGuideTest','io.embercrypt.ThreatHudTest','io.embercrypt.FoeMotionTest','io.embercrypt.ArtTest','io.embercrypt.NavigationTest','io.embercrypt.RaidTest','io.embercrypt.ClientTest','io.embercrypt.ReplayTest','io.embercrypt.ExpansionTest','io.embercrypt.RewardsTest','io.embercrypt.client.PickupTest','io.embercrypt.TierTest','io.embercrypt.ReliefTest','io.embercrypt.CombatTest','io.embercrypt.AimTest','io.embercrypt.SkillTest','io.embercrypt.RuneTest','io.embercrypt.CriticalTest','io.embercrypt.PickerTest','io.embercrypt.BookTest','io.embercrypt.RapidTest','io.embercrypt.SigilTest','io.embercrypt.FormationTest','io.embercrypt.FusionTest','io.embercrypt.RefitTest','io.embercrypt.StudyTest','io.embercrypt.BuildTest','io.embercrypt.PathHudTest','io.embercrypt.SpecDraftTest','io.embercrypt.SpecCombatTest','io.embercrypt.SpecHudTest','io.embercrypt.PassiveTest','io.embercrypt.FormationBookTest']:
     subprocess.run(['java','-Xverify:all','-cp',os.pathsep.join(['build/tests','build/classes','build/api','src/main/resources']),t],check=True)
 for t in ['io.embercrypt.IronTest','io.embercrypt.FormationIronTest','io.embercrypt.SpecIronTest']:
     subprocess.run(['java','-Dtest.iron=true','-Xverify:all','-cp',
         os.pathsep.join(['build/tests','build/classes','build/api','build/iron-mock']),t],check=True)
-artifact=out/'EmberCrypt-2.0.0-alpha.1-Forge-1.20.1.jar'
+artifact=out/'EmberCrypt-2.0.0-alpha.2-Forge-1.20.1.jar'
 with ZipFile(artifact,'w',ZIP_DEFLATED,compresslevel=9) as z:
-    z.writestr('META-INF/MANIFEST.MF','Manifest-Version: 1.0\r\nImplementation-Title: EmberCrypt\r\nImplementation-Version: 2.0.0-alpha.1\r\nMixinConfigs: embercrypt.mixins.json\r\n\r\n')
+    z.writestr('META-INF/MANIFEST.MF','Manifest-Version: 1.0\r\nImplementation-Title: EmberCrypt\r\nImplementation-Version: 2.0.0-alpha.2\r\nMixinConfigs: embercrypt.mixins.json\r\n\r\n')
     for folder in [out/'classes',Path('src/main/resources'),out/'art']:
         for p in sorted(folder.rglob('*')):
             if p.is_file():z.write(p,p.relative_to(folder).as_posix())
@@ -52,8 +52,8 @@ with ZipFile(artifact) as z:
     import art
     assert z.testzip()==None
     art.audit(z)
-    assert b'version="2.0.0-alpha.1"' in z.read('META-INF/mods.toml')
-    assert b'Implementation-Version: 2.0.0-alpha.1' in z.read('META-INF/MANIFEST.MF')
+    assert b'version="2.0.0-alpha.2"' in z.read('META-INF/mods.toml')
+    assert b'Implementation-Version: 2.0.0-alpha.2' in z.read('META-INF/MANIFEST.MF')
     for shader in ['pass.vert','pass.frag','sea.glsl','clouds.glsl']:
         assert len(z.read('assets/embercrypt/shaders/passage/'+shader))>=100
     assert not any(n.startswith(('assets/skywake/','dev/skywake/','org/lwjgl/','net/')) for n in z.namelist())
@@ -76,7 +76,11 @@ with ZipFile(artifact) as z:
             if '/mixin/' in name:assert b'RuntimeInvisibleAnnotations' in data and b'RuntimeVisibleAnnotations' in data
         if name.endswith(('.json','.mcmeta')):json.loads(data)
     mixins=json.loads(z.read('embercrypt.mixins.json'))
-    assert 'VaultHit' in mixins['mixins']
+    assert {'VaultHit','ApothicRoll','ImpactCrit'}<=set(mixins['mixins'])
+    for name,signature in [('ApothicRoll',b'apothCriticalStrike(Lnet/minecraftforge/event/entity/living/LivingHurtEvent;)V'),
+                           ('ImpactCrit',b'queueHit(Lnet/minecraftforge/event/entity/living/LivingDamageEvent;F)V')]:
+        hook=z.read('io/embercrypt/mixin/'+name+'.class')
+        assert b'Lorg/spongepowered/asm/mixin/Pseudo;' in hook and signature in hook
     assert b'm_269533_(Lnet/minecraft/tags/TagKey;)Z' in z.read('io/embercrypt/mixin/VaultHit.class')
     assert not any(n.startswith('data/minecraft/tags/damage_type/') for n in z.namelist())
     for name in mixins['mixins']+mixins['client']:

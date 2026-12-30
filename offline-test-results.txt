@@ -1,11 +1,14 @@
-EmberCrypt 2.0.0-alpha.1 | OpenJDK 21 compiler | Java 17 bytecode | protocol 25
-tools/build.py succeeded. All 58 test suites passed directly against the packaged JAR with -Xverify:all.
-587 unique archive entries. README, license, compiled classes, and resources verified byte-for-byte.
+EmberCrypt 2.0.0-alpha.2 | OpenJDK 21 compiler | Java 17 bytecode | protocol 25
+tools/build.py succeeded. All 59 test suites passed directly against the packaged JAR with -Xverify:all.
+595 unique archive entries. README, license, compiled classes, and resources verified byte-for-byte.
 Tests use offline Forge, Minecraft and optional mod fixtures. They do not test a real Minecraft client,
 Forge startup, production Mixin weaving, GPU rendering, multiplayer latency or external mod JARs.
 Legacy scenario tests cover compatibility code. WaterRun, WaterDodge, WaterRoute, WaterHud, Loadout,
-BlessingCrit, Tide and Passage cover the new campaign or shared travel behavior.
-5a3222fe969ee774c292067eca260523c439b101181cb2a488558311354061d0  EmberCrypt-2.0.0-alpha.1-Forge-1.20.1.jar
+BlessingCrit, CritTrace, Tide and Passage cover the new campaign or shared travel behavior.
+Static interface checks against compiled Apothic Attributes 1.3.7 and ImpactNumbers 0.1.15 passed.
+EGL software GL validation: all three shader paths linked. Revealed area increased monotonically from
+0 to 96000 pixels on a 400x240 test image. This is not an in-game recording.
+bad29f40ca2cdedb72bdeabd5f5ab6b209354408754ecb0c6691ceebece90777  EmberCrypt-2.0.0-alpha.2-Forge-1.20.1.jar
 
 [AimTest]
 Pass (test doubles): mouse-to-body projection, range, Tab press/release, style choices and route buttons.
@@ -32,6 +35,8 @@ Pass: 32 random floors, 326 links, 224 guarded 3x3 gaps, 448 rewards, level room
 Pass (test doubles): pointer to floor, walk around pillar with inertia, reject void, menu pass-through and relic HUD draw calls.
 [CombatTest]
 Pass (test doubles): native melee hooks, bow flights, ammo, rejected spawn, scoped damage, targeting, cooldown, snapshots, styles, 15 relics.
+[CritTraceTest]
+Pass (crit event doubles): native hook boundaries, melee, arrows, spell and proc hits, one fallback roll, scripted precedence, event identity, deferred drains, absorption and vetoes.
 [CriticalTest]
 Pass (attribute doubles): attributeslib total, equipment updates, stacked boosts, overcrit, single damage roll, fallback and cleanup.
 [EncounterTest]
@@ -120,7 +125,7 @@ Pass: four paths, 256 eight-floor runs with full and fallback spell pools, linke
 [ThreatHudTest]
 Pass (HUD doubles): 47 threat masks at two widths, 5 elevations, walls, voids, cache lifetime, priority, stagger, clipping and stale packets.
 [TideTest]
-Pass: seeded and legacy lifts, five terrace levels, stale HUD, two-stage ACK, input lock, clouds, victory, respawn, F7, GL rollback.
+Pass: seeded and legacy lifts, five terrace levels, stale HUD, projected ripples, missed capture, skipped render hooks, two-stage ACK, input lock, clouds, victory, respawn, F7, GL rollback.
 [TierTest]
 Pass (test doubles): 46 automatic trips with prebuilt floors and inertial input, 2048 branch builds, shop, runes, sigils and no duplication.
 [WaterDodgeTest]

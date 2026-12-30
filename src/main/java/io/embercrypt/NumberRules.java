@@ -40,7 +40,7 @@ final class NumberRules {
         try{
             var scripted=api.getDeclaredField("scriptedDamage");
             if(scripted.getType()==boolean.class&&scripted.trySetAccessible())
-                label+=scripted.getBoolean(null)?" · 脚本判暴":" · 独立模式无暴击标识";
+                label+=scripted.getBoolean(null)?" · 脚本判暴":" · 独立模式";
         }catch(ReflectiveOperationException|RuntimeException ignored){
             // Other versions need only provide the classifier API.
         }

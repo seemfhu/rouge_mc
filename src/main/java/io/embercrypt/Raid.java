@@ -27,6 +27,7 @@ public final class Raid {
     private static final UUID SPEED_ID=UUID.fromString("06dc4685-90fd-46c3-b8bd-0e9009a92421");
     private static final String PERSIST="PlayerPersisted";
     final Kit kit;
+    final CritTrace.Meter feedback=new CritTrace.Meter();
     final Dive dive;
     private static final String CAMPAIGN="embercrypt_water_v2";
     final Combat combat=new Combat();

@@ -33,6 +33,7 @@ public final class VaultView {
         return Arena.height(awaitingMap(f)?arrivedRoom:f==null?0:f.room())+1;
     }
     private static Camera camera;
+    static Camera projection(){return camera;}
     static double u=.18,v=.14;
     private static final ArrayDeque<Point> path=new ArrayDeque<>();
     private static Level previous;

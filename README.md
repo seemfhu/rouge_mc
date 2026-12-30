@@ -1,13 +1,20 @@
-# 烬石地牢 · 沉月水城 2.0.0-alpha.1
+# 烬石地牢 · 沉月水城 2.0.0-alpha.2
 
 **Minecraft Java 1.20.1 · Forge 47.x · Java 17**
-[下载水城测试版](https://github.com/seemfhu/rouge_mc/raw/main/dist/EmberCrypt-2.0.0-alpha.1-Forge-1.20.1.jar) · [保留的 0.21.0](https://github.com/seemfhu/rouge_mc/raw/main/dist/EmberCrypt-0.21.0-Forge-1.20.1.jar) · [SHA-256](dist/SHA256SUMS) · [测试记录](offline-test-results.txt)
+[下载水城测试版](https://github.com/seemfhu/rouge_mc/raw/main/dist/EmberCrypt-2.0.0-alpha.2-Forge-1.20.1.jar) · [上一版 alpha.1](https://github.com/seemfhu/rouge_mc/raw/main/dist/EmberCrypt-2.0.0-alpha.1-Forge-1.20.1.jar) · [保留的 0.21.0](https://github.com/seemfhu/rouge_mc/raw/main/dist/EmberCrypt-0.21.0-Forge-1.20.1.jar) · [SHA-256](dist/SHA256SUMS) · [测试记录](offline-test-results.txt)
 
 带上主世界的装备，选一件武器，沿河岸打通八层水城。角色默认会自己跑图、躲避地面预警和攻击。你可以专心挑祝福，随时接手走位。
 
 ![双闸开启后的第三层。左上角显示生命、经验、水闸和已选祝福，右上角切换自动移动](docs/water-run.jpg)
 
 *两张图片都由模组的地图生成器和界面代码离线绘制，使用样例角色数据和拉远的镜头。实际画面受视距、材质和光照影响。*
+
+## alpha.2 修复
+
+- **暴击跳字**。元素规则表处理伤害类型，暴击倍率随每次伤害事件传递。水城读取神化属性刚判定的倍率，在 ImpactNumbers 原有的跳字入口补上缺失的值，保留脚本已经给出的有效倍率。现有元素规则表和脚本无需改动。未安装神化属性时，跳字与伤害使用同一次地牢判定。
+- **换层扩散**。从玩家实际落点向外展开水纹。遇到同帧到达、截图失败、渲染阶段缺失或着色器异常时，使用游戏界面绘制水幕。下一层在队伍揭幕完成后开战，F7 仍可主动跳过。
+
+从 alpha.1 升级时替换地牢 JAR，保留存档和其他模组。已核对 Apothic Attributes 1.3.7 与 ImpactNumbers 0.1.15 的编译接口。进入水城并打几次怪后用 `/ember status` 查看当前暴击率、爆伤、命中数、神化判定次数、暴击次数和跳字收到的暴击次数。计数从本次入场开始，离场或断线后重置。
 
 ## 开始之前
 
@@ -43,7 +50,7 @@
 
 共有 23 种祝福，包含 6 种进化。每次击杀获得 1 点局内经验，第一层南码头首通再得 3 点。每满 5 点，清场后选一次普通祝福。第二闸精英和非终局首领另给潮汐祝福，普通卡最多升两级。已满级的卡退出候选池。满足进化条件后会在后续选牌中出现。
 
-**月瞳每级增加 8 个百分点暴击率，碎晶每级增加 25 个百分点暴击伤害。** 两者都拿到后可以选月蚀。全流派共用，覆盖带玩家归属的伤害，包括飞弹和祝福追加伤害。检测到神化属性时直接写入 `attributeslib:crit_chance` 与 `attributeslib:crit_damage`，交给它结算。未安装时使用地牢的后备判定。ImpactNumbers 0.1.15 独立模式会显示伤害数值，专门的暴击标识取决于整合包脚本有没有回传倍率，可用 `/ember status` 检查。
+**月瞳每级增加 8 个百分点暴击率，碎晶每级增加 25 个百分点暴击伤害。** 两者都拿到后可以选月蚀。全流派共用，覆盖带玩家归属的伤害，包括飞弹和祝福追加伤害。检测到神化属性时直接写入 `attributeslib:crit_chance` 与 `attributeslib:crit_damage`，交给它结算。未安装时使用地牢的后备判定。若有暴击但跳字接收次数一直为零，检查 `/ember status` 显示的跳字模式和模组版本。脚本模式须让原伤害事件进入跳字队列。
 
 ## 路线与重开
 

@@ -129,8 +129,11 @@ public final class PassageTest {
         Passage.covered(other,first.token());Passage.covered(a,first.token());
         check(!Passage.gate(level,run,true)&&net.sent.isEmpty());
         Passage.covered(b,first.token());
+        other.place=level;level.players.add(other);
+        check(!Passage.gate(level,run,true)&&net.read(FLOOR).equals(first));
+        level.players.remove(other);other.place=home;
         Passage.covered(b,-first.token()); // premature, before arrival
-        check(Passage.gate(level,run,true));
+        check(Passage.gate(level,run,true)&&net.read(CANCEL).token()==first.token());
         run.tick(new VaultWorld(level,run.origin),true,true);
         a.velocity=new Vec3(.08,-.4,-.12);
         b.velocity=new Vec3(-3,7,4);

@@ -173,6 +173,9 @@ public final class Passage {
         // party here indefinitely or advance without first clearing the room.
         for(ServerPlayer p:List.copyOf(wait.viewers.keySet()))
             if(!Raid.valid(p)||p.m_284548_()!=level)wait.end(p,null);
+        // A player joining after the first cue still needs their own reveal and
+        // acknowledgement. They share the original deadline with the party.
+        for(var p:level.m_6907_())if(Raid.valid(p))wait.join(p);
         return wait.ready();
     }
     static void cancelFloor(Journey run){

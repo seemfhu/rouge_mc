@@ -7,6 +7,8 @@ uniform int DepthMask;
 uniform mat4 FromClip, ToClip, ToSource;
 uniform vec3 FromEye, ToEye, Tint;
 uniform float Aspect, Age, Reveal, Reach;
+uniform vec3 Wake;
+uniform float Span, Radius;
 // @scene
 
 // Unproject each depth in its own camera basis. Offsets are eye minus feet, in
@@ -65,6 +67,7 @@ void main(){
     float t=clamp(Reveal,0.,1.);
 #endif
     if (t>=1.) {frag=vec4(0.);return;}
+#ifdef RETURN
     float radius=mix(-.86,Reach+1.45,t*(.66+.34*t));
     float delta=waveField(p,oldUV)-radius;
     float alpha=smoothstep(-.38,.38,delta);
@@ -74,5 +77,16 @@ void main(){
     float gate=smoothstep(0.,.068,t)*(1.-smoothstep(.91,1.,t));
     vec3 edge=((.49*glow+trail)*Tint+spark*vec3(1.,.88,.64)*.78)*gate;
     frag=vec4(base*alpha+edge,alpha);
+#else
+    // The terrain matte tracks the projected circle even without either depth
+    // attachment. Depth may curve it slightly over a building, never push the
+    // reveal off screen. The bright crest is drawn once, after water and FX.
+    float planar=length((uv-Wake.xy)*vec2(Aspect,1./Wake.z))*Span;
+    float warp=DepthMask==0?0.:clamp(waveField(p,oldUV)-planar,-.40,.40);
+    float delta=planar+warp-Radius;
+    float alpha=smoothstep(-.45,.45,delta);
+    vec3 foam=vec3(.09,.33,.39)*exp(-abs(delta)*1.6);
+    frag=vec4(base*alpha+foam,alpha);
+#endif
 #endif
 }
