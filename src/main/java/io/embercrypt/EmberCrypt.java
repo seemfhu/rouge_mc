@@ -50,13 +50,14 @@ public final class EmberCrypt {
             .then(Commands.m_82127_("leave").executes(EmberCrypt::leave))
             .then(Commands.m_82127_("status").executes(ctx->{
                 var p=ctx.getSource().m_81375_();
-                say(p,"2.3.2  ·  星海归航  ·  "+(Criticals.present(p)?"神化暴击":"地牢暴击")+"  ·  "+NumberRules.ensure());
+                say(p,"2.4.0  ·  魔法共鸣  ·  "+(Criticals.present(p)?"神化暴击":"地牢暴击")+"  ·  "+NumberRules.ensure());
                 var provider=SkillBook.provider();
                 say(p,provider!=null&&provider.lightningReady()?"铁魔法连锁闪电可用":"连锁闪电使用地牢雷伤");
                 if(vault(p.m_284548_())&&session(p.m_284548_()).modern()){
                     var raid=Raid.of(p);
                     say(p,CritTrace.status(p,raid));
                     say(p,raid.dive.style.spellReport());
+                    say(p,raid.dive.style.combos.report());
                 }
                 say(p,(Weapon.Books.TYPE!=null?"铁魔法法术书已接入":"未检测到铁魔法法术书")+"  ·  B 切换自动移动");
                 return 1;

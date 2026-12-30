@@ -96,6 +96,20 @@ public final class IronSchool implements MagicSchool {
         int total=FormationEffects.Missile.values().length;
         return "铁魔法实体 "+count+"/"+total+(count<total?" · 其余用地牢元素":"");
     }
+    @Override public Dispatch support(ServerPlayer p,Journey run,Mob target,FormationEffects.Shot shot){
+        if(hooks==null||broken.contains(shot.type()))return Dispatch.FALLBACK;
+        boolean inserting=false;
+        try{
+            if(!enabled(shot.type()))return Dispatch.FALLBACK;
+            var q=IronSchoolEntities.create(p,target,shot);
+            inserting=true;
+            return hooks.support(p,run,q,shot.type().element)?Dispatch.SENT:Dispatch.REJECTED;
+        }catch(LinkageError|RuntimeException failure){
+            broken.add(shot.type());
+            System.getLogger("EmberCrypt").log(System.Logger.Level.WARNING,"Resonance unavailable: "+shot.type(),failure);
+            return inserting?Dispatch.REJECTED:Dispatch.FALLBACK;
+        }
+    }
     public Dispatch conjure(ServerPlayer p,Journey run,Mob target,FormationEffects.Shot shot){
         if(hooks==null||broken.contains(shot.type()))return Dispatch.FALLBACK;
         boolean inserting=false;

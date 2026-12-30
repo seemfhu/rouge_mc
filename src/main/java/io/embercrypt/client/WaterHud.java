@@ -21,6 +21,7 @@ final class WaterHud {
     private static final int DEEP=0xff0c1a29,EDGE=0xff3e5c71,SEA=0xff163347,ICE=0xff8cd9ff;
     private static final int GEAR_H=112,CARD_H=96;
     private static final Card[] ALL=Card.values();
+    private static final Resonance[] PAIRS=Resonance.values();
     private static List<Rack> racks=List.of();
     private static Water cached;
     private static int focus,mouseX=-1,mouseY=-1;
@@ -364,7 +365,12 @@ final class WaterHud {
         center(g,cx,y,fit(text.substring(0,split).trim(),limit),WHITE);
         center(g,cx,y+12,fit(text.substring(split).replace("·","").trim(),limit),WHITE);
     }
-    private static void blessing(GuiGraphics g,Card c,Water d,int x,int y,int w,int i,boolean hot){
+    private static List<Resonance> unlocks(Water d,Card card){
+        var result=new ArrayList<Resonance>();
+        for(var link:PAIRS)if(link.unlocks(d.ranks(),card))result.add(link);
+        return result;
+    }
+    private static void blessing(GuiGraphics g,Card c,Water d,int x,int y,int w,int i,boolean hot,List<Resonance> links){
         int hue=tint(c),cx=x+w/2,rank=d.ranks().get(c.ordinal()),after=rank+c.gain(rank,d.premium());
         tile(g,x,y,w,CARD_H,i,hue,hot);
         icon(g,c.icon,cx-11,y+6,22);
@@ -372,9 +378,13 @@ final class WaterHud {
         center(g,cx,y+31,fit(c.title+"  "+(c.rare()?"进化":rank+" → "+after),w-6),hue);
         box(g,x+8,y+43,w-16,1,EDGE);
         detail(g,cx,y+49,w-8,c.detail);
-        if(!c.requires().isEmpty())center(g,cx,y+79,fit(c.requires(),w-6),GOLD);
+        if(!links.isEmpty()){
+            String message=links.size()==1?"激活 "+links.get(0).title:"激活 "+links.size()+" 组共鸣";
+            center(g,cx,y+72,fit(message,w-6),MINT);
+        }
+        if(!c.requires().isEmpty())center(g,cx,y+(links.isEmpty()?79:84),fit(c.requires(),w-6),GOLD);
         else for(int n=0;n<c.cap;n++)
-            box(g,cx-6*c.cap+12*n+1,y+82,10,3,n<rank?hue:n<after?WHITE:EDGE);
+            box(g,cx-6*c.cap+12*n+1,y+(links.isEmpty()?82:86),10,3,n<rank?hue:n<after?WHITE:EDGE);
     }
     private static boolean packed(){
         var p=Minecraft.m_91087_().f_91074_;
@@ -383,7 +393,7 @@ final class WaterHud {
         for(int i=0;i<36;i++)if(bag.m_8020_(i).m_41619_())return false;
         return true;
     }
-    private static void draftHeader(GuiGraphics g,Deck deck,Water d,int hot){
+    private static void draftHeader(GuiGraphics g,Deck deck,Water d,int hot,List<List<Resonance>> links){
         int n=Blessings.arcaneRanks(d.ranks());
         String title=d.premium()?"潮汐祝福 · 至多升两级":"选择祝福";
         String next="";
@@ -400,9 +410,21 @@ final class WaterHud {
                 }
             }
         }
+        // Keep the hand and its click targets fixed. At 180px tall the
+        // reserved receipt ends at y=19 and this header starts at y=20.
+        String note="";
+        if(g.m_280206_()>=180&&links.stream().anyMatch(l->!l.isEmpty())){
+            var picked=hot<0?List.<Resonance>of():links.get(hot);
+            if(picked.isEmpty())note="集齐两张祝福，自动激活共鸣";
+            else if(picked.size()==1)note=picked.get(0).title+" · "+picked.get(0).detail;
+            else note="同时激活 "+String.join("、",picked.stream().map(l->l.title).toList());
+            note=fit(note,g.m_280182_()-24);
+        }
         int tw=width(title)+20,pw=next.isEmpty()?0:width(next)+22;
-        int a=deck.center-(tw+pw)/2,y=deck.top-24;
-        frame(g,a,y,tw+pw,19,DEEP,EDGE);
+        int a=deck.center-(tw+pw)/2,y=deck.top-(note.isEmpty()?24:34);
+        int span=max(tw+pw,width(note)+16);
+        frame(g,deck.center-span/2,y,span,note.isEmpty()?19:30,DEEP,EDGE);
+        if(!note.isEmpty())center(g,deck.center,y+18,note,MINT);
         center(g,a+tw/2,y+6,title,d.premium()?GOLD:MINT);
         if(pw>0){
             box(g,a+tw,y+4,1,11,EDGE);
@@ -441,13 +463,14 @@ final class WaterHud {
             mouseX=px;mouseY=py;
             if(hot>=0&&racks.get(hot).multiple())focus=hot;
         }
+        List<List<Resonance>> links=equip?List.of():d.cards().stream().map(c->unlocks(d,c)).toList();
         if(equip){
             frame(g,cx-68,y-24,136,18,DEEP,EDGE);
             center(g,cx,y-19,"武器觉醒",MINT);
-        }else draftHeader(g,deck,d,hot);
+        }else draftHeader(g,deck,d,hot,links);
         for(int i=0;i<deck.size;i++){
             if(equip)equipment(g,deck,i,i==hot,deck.turn(i,px,py));
-            else blessing(g,d.cards().get(i),d,deck.left(i),y,deck.width(),i,i==hot);
+            else blessing(g,d.cards().get(i),d,deck.left(i),y,deck.width(),i,i==hot,links.get(i));
         }
         if(!equip){draftFooter(g,f,deck,d,px,py);return;}
         String note;

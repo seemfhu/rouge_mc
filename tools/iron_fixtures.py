@@ -217,5 +217,21 @@ public interface ISpellContainer{
 api('util.ParticleHelper','''import net.minecraft.core.particles.ParticleOptions;
 public class ParticleHelper {
  public static final ParticleOptions FIERY_SPARKS=new ParticleOptions(){}, SNOWFLAKE=new ParticleOptions(){},
-     ELECTRICITY=new ParticleOptions(){}, WISP=new ParticleOptions(){};
+     ELECTRICITY=new ParticleOptions(){}, WISP=new ParticleOptions(){}, FIERY_SMOKE=new ParticleOptions(){},
+     UNSTABLE_ENDER=new ParticleOptions(){}, SNOW_DUST=new ParticleOptions(){}, SIPHON=new ParticleOptions(){};
+}''')
+api('particle.EnderSlashParticleOptions','''public record EnderSlashParticleOptions(
+ float xf,float yf,float zf,float xu,float yu,float zu,float scale) implements net.minecraft.core.particles.ParticleOptions {}''')
+api('particle.FlameStrikeParticleOptions','''public record FlameStrikeParticleOptions(
+ float xf,float yf,float zf,boolean mirror,boolean vertical,float scale) implements net.minecraft.core.particles.ParticleOptions {}''')
+api('particle.TraceParticleOptions','''public record TraceParticleOptions(
+ float x,float y,float z,float red,float green,float blue) implements net.minecraft.core.particles.ParticleOptions {}''')
+api('particle.ZapParticleOption','''public record ZapParticleOption(
+ net.minecraft.world.phys.Vec3 destination) implements net.minecraft.core.particles.ParticleOptions {}''')
+api('registries.SoundRegistry','''import net.minecraft.sounds.SoundEvent;
+import net.minecraftforge.registries.RegistryObject;
+public class SoundRegistry {
+ private static RegistryObject<SoundEvent> sound(){return new RegistryObject<>(SoundEvent::new);}
+ public static RegistryObject<SoundEvent> SHADOW_SLASH=sound(), EARTHQUAKE_IMPACT=sound(), FIRE_IMPACT=sound(),
+     ICE_IMPACT=sound(), SHOCKWAVE_CAST=sound(), SMALL_LIGHTNING_STRIKE=sound(), FORCE_IMPACT=sound(), ARCANE_IMPACT=sound();
 }''')

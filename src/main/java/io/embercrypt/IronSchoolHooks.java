@@ -28,7 +28,7 @@ import net.minecraftforge.eventbus.api.SubscribeEvent;
 /** Optional projectile listeners. Basic spell discovery and casting can run without these. */
 public final class IronSchoolHooks {
     private record Aim(int id,int room,int origin,int node,long time,String spell,Skill skill){}
-    private enum Trigger { BOOK, ACCENT, LIGHTNING }
+    private enum Trigger { BOOK, ACCENT, LIGHTNING, SUPPORT }
     // Only IDs are retained. A weak flight ledger must never retain the entity through its world.
     private record WaterHit(Trigger kind,Weapon weapon,int target,Set<Integer> contacts,Set<Integer> landed){
         WaterHit(Trigger kind,Weapon weapon,int target){this(kind,weapon,target,new HashSet<>(),new HashSet<>());}
@@ -79,6 +79,9 @@ public final class IronSchoolHooks {
     }
     boolean accent(ServerPlayer p,Journey run,AbstractMagicProjectile q,Skill element,Mob target){
         return supplement(p,run,q,element,Trigger.ACCENT,target.m_19879_());
+    }
+    boolean support(ServerPlayer p,Journey run,AbstractMagicProjectile q,Skill element){
+        return supplement(p,run,q,element,Trigger.SUPPORT,-1);
     }
     boolean lightning(ServerPlayer p,Journey run,AbstractMagicProjectile q,boolean resonance){
         return supplement(p,run,q,resonance?Skill.CHAIN:Skill.LIGHTNING,Trigger.LIGHTNING,-1);
@@ -139,7 +142,7 @@ public final class IronSchoolHooks {
     private static int lifetime(Flight f){
         if(f.water!=null)return switch(f.water.kind){
             case BOOK -> 12;
-            case ACCENT -> 18;
+            case ACCENT,SUPPORT -> 18;
             case LIGHTNING -> 34; // Up to four jumps at six ticks each, plus one cleanup wave.
         };
         if(f.conjured())return f.skill==Skill.LIGHTNING||f.skill==Skill.CHAIN?55:30;
@@ -199,7 +202,7 @@ public final class IronSchoolHooks {
             var style=Raid.of(p).dive.style;
             if(f.water.kind==Trigger.ACCENT)
                 style.accentLanded(p,EmberCrypt.session(p.m_284548_()),mob,f.skill,f.power);
-            else if(f.skill==Skill.CHAIN)style.charged(mob);
+            else if(f.water.kind==Trigger.LIGHTNING&&f.skill==Skill.CHAIN)style.charged(mob);
             return;
         }
         if(!f.primary&&f.hops==0)return;

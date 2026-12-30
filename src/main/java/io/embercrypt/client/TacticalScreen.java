@@ -22,8 +22,9 @@ import static java.lang.Math.*;
 public final class TacticalScreen extends Screen {
     private static final int NIGHT=0xff091626,BASE=0xff102337,EDGE=0xff385871,SEA=0xff194152,
         LIGHT=0xff96d9ff,WARN=0xffff9587,VIOLET=0xffc6b0ff;
-    private static final String[] TABS={"装备","祝福","进化"},SLOTS={"头","胸","腿","靴","副"};
+    private static final String[] TABS={"装备","祝福","进化","共鸣"},SLOTS={"头","胸","腿","靴","副"};
     private static final Card[] CARDS=Card.values();
+    private static final List<Integer> EMPTY_RANKS=java.util.Collections.nCopies(CARDS.length,0);
     private final Sheet data;
     private final Frame won;
     private final boolean book;
@@ -117,7 +118,7 @@ public final class TacticalScreen extends Screen {
         if(key==256){if(leaving)leaving=false;else m_7379_();return true;}
         if(book){
             if(Minecraft.m_91087_().f_91066_.f_92092_.m_90832_(key,scan))close();
-            else if(key>=49&&key<=51)tab(key-49);
+            else if(key>=49&&key<49+TABS.length)tab(key-49);
             else if(key==262||key==263||key==258)tab(tab+(key==263?-1:1));
             else if(key==264||key==265)browse(key==264?1:-1);
             else if(leaving&&key==257)leave();
@@ -306,11 +307,12 @@ public final class TacticalScreen extends Screen {
         }
         trinkets(g,x,y+h+4,w);
     }
-    private int rank(Card c){
+    private List<Integer> ranks(){
         Water water=VaultNet.water();
         return water!=null&&water.origin()==(won!=null?won.origin():data.origin())?
-            water.ranks().get(c.ordinal()):0;
+            water.ranks():EMPTY_RANKS;
     }
+    private int rank(Card c){return ranks().get(c.ordinal());}
     private boolean available(Card c){
         if(c.group().equals("通用"))return true;
         if(groups.isEmpty())return false;
@@ -343,7 +345,7 @@ public final class TacticalScreen extends Screen {
             case MEND->"击杀回复 "+n+" 点生命";
             case HASTE->"攻击间隔缩短 "+8*n+"%";
             case SPARK->"每 "+(rank(Card.STORM)>0?2:3)+" 击落雷 "+3*n+" 点";
-            case RING->"每 "+(rank(Card.TIDE)>0?2:4)+" 击溅射 "+4*n+" 点伤害";
+            case RING->"每 "+(rank(Card.TIDE)>0?2:4)+" 击冲击波，范围伤害 "+4*n+" 点";
             case SWEEP->"近身横扫 "+3*n+" 点，独敌返 "+n+" 点";
             case HEAVY->"剑气或斧劈主目标 +"+5*n;
             case PARRY->"近战预警减伤 +"+6*n+"%";
@@ -371,11 +373,46 @@ public final class TacticalScreen extends Screen {
             default->c.detail;
         };
     }
+    // Both lists page by the same keyboard, wheel and button controls. Only
+    // recipes for the equipped family can be completed in this run.
+    private int progress(Resonance link){
+        if(link.active(ranks()))return 2;
+        return rank(link.first)>0||rank(link.second)>0?1:0;
+    }
+    private List<Resonance> links(){
+        var links=new ArrayList<Resonance>();
+        for(Resonance link:Resonance.values())if(available(link.first)&&available(link.second))links.add(link);
+        links.sort((a,b)->Integer.compare(progress(b),progress(a)));
+        return links;
+    }
+    private void pair(GuiGraphics g,Resonance link,int x,int y,int w,int h){
+        int cx=x+w/2,size=h>=135?26:18,gap=min(w/4,36),top=y+size+11;
+        boolean active=link.active(ranks());
+        int tone=active?MINT:VIOLET;
+        frame(g,x,y,w,h,BASE,EDGE);
+        box(g,x+3,y+1,w-6,1,tone);
+        for(int sign=-1;sign<=1;sign+=2){
+            Card part=sign<0?link.first:link.second;
+            int mid=cx+gap*sign;
+            frame(g,mid-size/2-1,y+6,size+2,size+2,NIGHT,rank(part)>0?MINT:EDGE);
+            icon(g,part.icon,mid-size/2,y+7,size);
+            center(g,mid,top,part.title,rank(part)>0?MINT:DIM);
+        }
+        center(g,cx,y+size/2+3,"＋",tone);
+        center(g,cx,top+15,link.title,tone);
+        detail(g,cx,top+29,w-8,link.detail);
+        if(link==Resonance.STEAM||link==Resonance.OVERLOAD||link==Resonance.WHITEOUT)
+            center(g,cx,y+h-29,fit("0.6 秒内命中 · 冷却 1 秒",w-8),LIGHT);
+        String missing=rank(link.first)>0?link.second.title:link.first.title;
+        String note=active?"已激活 · 自动生效":progress(link)==1?"再选「"+missing+"」激活":"两张各 1 级自动激活";
+        center(g,cx,y+h-17,fit(note,w-8),active?MINT:GOLD);
+    }
     private void cards(GuiGraphics g,int x,int y,int w,int h){
+        boolean evolution=tab==2,resonance=tab==3;
         var list=new ArrayList<Card>();
-        boolean evolution=tab==2;
-        for(Card c:CARDS)if(evolution?c.rare()&&available(c):rank(c)>0)list.add(c);
-        total=list.size();visible=max(1,(h-20)/22);
+        var pairs=resonance?links():List.<Resonance>of();
+        if(!resonance)for(Card c:CARDS)if(evolution?c.rare()&&available(c):rank(c)>0)list.add(c);
+        total=resonance?pairs.size():list.size();visible=max(1,(h-20)/22);
         row=max(0,min(row,total-1));offset=row/visible*visible;
         if(total==0){
             icon(g,4,x+w/2-12,y+h/2-26,24);
@@ -383,14 +420,16 @@ public final class TacticalScreen extends Screen {
         }
         int left=min(176,max(96,w*41/100)),a=x+left+5,right=w-left-5,cx=a+right/2;
         for(int i=offset;i<min(total,offset+visible);i++){
-            Card c=list.get(i);
-            int top=y+22*(i-offset),slot=i,tone=tint(c);
+            Resonance link=resonance?pairs.get(i):null;
+            Card c=resonance?link.first:list.get(i);
+            boolean active=resonance?link.active(ranks()):rank(c)>0;
+            int top=y+22*(i-offset),slot=i,tone=resonance?(active?MINT:VIOLET):tint(c);
             boolean hot=hit(x,top,left,20,()->row=slot);
             frame(g,x,top,left,20,i==row?SEA:BASE,hot?WHITE:i==row?tone:EDGE);
             icon(g,c.icon,x+4,top+2,16);
-            label(g,x+24,top+6,c.title,tone);
-            String s=evolution?state(c):c.rare()?"进化":rank(c)+"/"+c.cap;
-            label(g,x+left-6-width(s),top+6,s,rank(c)>0?WHITE:s.equals("可进化")?MINT:DIM);
+            String s=resonance?(active?"已激活":progress(link)+"/2"):evolution?state(c):c.rare()?"进化":rank(c)+"/"+c.cap;
+            label(g,x+24,top+6,fit(resonance?link.title:c.title,left-33-width(s)),tone);
+            label(g,x+left-6-width(s),top+6,s,active?WHITE:s.equals("可进化")?MINT:DIM);
         }
         int footer=y+h-18;
         if(total>visible){
@@ -398,6 +437,7 @@ public final class TacticalScreen extends Screen {
             button(g,x+left-21,footer,21,18,"→",MINT,false,()->browse(offset+visible>=total?-row:offset+visible-row));
             center(g,x+left/2,footer+5,(1+offset/visible)+"/"+(1+(total-1)/visible),DIM);
         }
+        if(resonance){pair(g,pairs.get(row),a,y,right,h);return;}
         Card current=list.get(row);
         int tone=tint(current);
         frame(g,a,y,right,h,BASE,EDGE);box(g,a+3,y+1,right-6,1,tone);
@@ -483,10 +523,10 @@ public final class TacticalScreen extends Screen {
         String title=book?"本局构筑":data.mode()==Tactics.REPLAY?"再战准备":"出征准备";
         label(g,a+20,cy-4,title,MINT);
         if(book){
-            int pitch=min(62,(span-65)/3);
-            for(int i=0;i<3;i++){
+            int pitch=min(62,(span-65)/TABS.length);
+            for(int i=0;i<TABS.length;i++){
                 int id=i;
-                button(g,a+span-(3-i)*pitch,cy-8,pitch-3,16,TABS[i],i==tab?MINT:WHITE,i==tab,()->tab(id));
+                button(g,a+span-(TABS.length-i)*pitch,cy-8,pitch-3,16,TABS[i],i==tab?MINT:WHITE,i==tab,()->tab(id));
             }
         }else{
             String caption=flag(Tactics.RESUME)?"沉月水城 · 继续挑战":"沉月水城 · 八层";

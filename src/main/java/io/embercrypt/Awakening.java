@@ -1,6 +1,10 @@
 package io.embercrypt;
 
 import java.util.*;
+import io.embercrypt.api.ActionFXBridge.Kind;
+import io.embercrypt.FormationEffects.Missile;
+import io.embercrypt.ResonanceCombat.Zone;
+import static io.embercrypt.Resonance.*;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
@@ -21,7 +25,19 @@ import static java.lang.Math.*;
 final class Awakening {
     private static final Set<Class<?>> WARNED=new HashSet<>();
     private final Blessings b;
-    private int strikes,rounds,blocks;
+    final ResonanceCombat combos;
+    private final EnumMap<Missile,Integer> supports=new EnumMap<>(Missile.class);
+    boolean support(ServerPlayer p,Journey r,Mob target,FormationEffects.Shot shot){
+        var provider=SkillBook.provider();
+        var outcome=provider==null?MagicSchool.Dispatch.FALLBACK:provider.support(p,r,target,shot);
+        if(outcome==MagicSchool.Dispatch.SENT){
+            nativeCasts++;
+            supports.merge(shot.type(),1,Integer::sum);
+        }else track(shot.type().element,outcome);
+        return outcome!=MagicSchool.Dispatch.FALLBACK;
+    }
+
+    private int strikes,rounds,blocks,impactBursts;
     // Count successful world insertions, not damage ticks. Room resets preserve the diagnostic.
     private int nativeCasts,fallbacks,rejected;
     private final EnumMap<Skill,Integer> launches=new EnumMap<>(Skill.class);
@@ -41,6 +57,17 @@ final class Awakening {
             case COMET -> "彗星";
             default -> kind.title;
         }+" "+count));
+        supports.forEach((type,count)->detail.add(switch(type){
+            case BLADE -> "血刃";
+            case LANCE_BOLT -> "闪电长矛";
+            case SEEKER -> "追星箭";
+            case COMET -> "星坠";
+            case FLAME -> "爆炎矢";
+            case THORN -> "血针";
+            case ARROW -> "天矢";
+            case LIGHT -> "辉星";
+            default -> type.path;
+        }+" "+count));
         return "铁魔法发射 "+nativeCasts+(detail.length()==0?"":"（"+detail+"）")+" · 地牢替代 "+fallbacks+" · 拦截 "+rejected;
     }
     private Mob marked;
@@ -53,14 +80,14 @@ final class Awakening {
         int broken,shock,ice,heat,burn;
         boolean active(){return broken+shock+ice+heat>0;}
     }
-    Awakening(Blessings build){b=build;}
+    Awakening(Blessings build){b=build;combos=new ResonanceCombat(b,this);}
     void reset(){
-        strikes=rounds=blocks=0;marked=null;hits.clear();bolts.clear();rain.clear();effects.clear();
+        strikes=rounds=blocks=impactBursts=0;marked=null;hits.clear();bolts.clear();rain.clear();effects.clear();combos.reset();
     }
     private boolean blade(){
         return switch(b.weapon()){case FIST,SWORD,AXE -> true;default -> false;};
     }
-    private static boolean valid(ServerPlayer p,Journey r,Mob m){
+    static boolean valid(ServerPlayer p,Journey r,Mob m){
         return r.phase()==Journey.Phase.COMBAT&&Raid.valid(p)&&m.m_6084_()
             &&m.m_9236_()==p.m_284548_()&&p.m_20280_(m)<=18*18&&Encounter.tagged(m,r)
             &&Encounter.inCourt(r,p)&&p.m_142582_(m);
@@ -104,7 +131,13 @@ final class Awakening {
         return raw*(.88f-.06f*b.rank(PARRY));
     }
     void retaliate(ServerPlayer p,Journey r,Mob m){
-        if(blade()&&b.rank(RIPOSTE)>0)accent(p,r,m,Skill.HOLY,4*b.rank(RIPOSTE));
+        if(!blade()||b.rank(RIPOSTE)==0||!valid(p,r,m))return;
+        accent(p,r,m,Skill.HOLY,4*b.rank(RIPOSTE));
+        if(combos.trigger(RETORT,10)){
+            combos.paint(p,Kind.SWEEP,Zone.aim(p,m,4,0));
+            for(var other:Raid.guards(p,r.id(),4))
+                if(hit(p,r,other,Skill.HOLY,2+b.rank(SWEEP)))r.encounter.chill(other,20,false);
+        }
     }
     void echo(Mob m,Weapon weapon){
         if(weapon==b.weapon()&&hits.size()<24)hits.addLast(new Impact(m,weapon,false));
@@ -114,11 +147,14 @@ final class Awakening {
     }
     void tick(ServerPlayer p,Journey r){
         if(r.phase()!=Journey.Phase.COMBAT||!Raid.valid(p)){reset();return;}
+        if(combos.stale(r))reset();
+        impactBursts=0;
+        combos.tick(p,r);
         decay(p,r);
         fly(p,r);
         while(!hits.isEmpty()){
             Impact x=hits.removeFirst();
-            if(x.weapon==b.weapon()&&Encounter.tagged(x.target,r)&&x.target.m_9236_()==p.m_284548_()){
+            if(Encounter.inCourt(r,p)&&x.weapon==b.weapon()&&Encounter.tagged(x.target,r)&&x.target.m_9236_()==p.m_284548_()){
                 if(x.fragment)blast(p,r,x.target);
                 else proc(p,r,x.target);
             }
@@ -134,49 +170,68 @@ final class Awakening {
                 if(storm)area(p,r,target,4,Skill.LIGHTNING,power);
             }
         }
-        if(b.rank(RING)>0&&n%(b.rank(TIDE)>0?2:4)==0)
-            area(p,r,target,4,Skill.HOLY,4*b.rank(RING));
+        if(b.rank(RING)>0&&n%(b.rank(TIDE)>0?2:4)==0){
+            var zone=Zone.at(target,4);
+            int power=4*b.rank(RING);
+            boolean electric=combos.trigger(THUNDER_TIDE,0);
+            combos.paint(p,electric?Kind.OVERLOAD:Kind.PULSE,zone);
+            // One shared damage budget, even when the optional mod vetoes the discharge.
+            if(!electric||!lightning(p,r,target,power,0,true)){
+                var element=electric?Skill.LIGHTNING:Skill.HOLY;
+                hit(p,r,target,element,power);
+                area(p,r,target,4,element,power);
+            }
+            if(combos.trigger(UNDERTOW,0))combos.later(4,Kind.ECHO,zone,Skill.HOLY,power*.5f);
+        }
         if(blade())slash(p,r,target,n);
-        else if(b.weapon()==Weapon.BOW){marked=target;blast(p,r,target);}
-        else if(b.weapon()==Weapon.SPELL)resonate(p,r,target,n);
+        else if(b.weapon()==Weapon.BOW){
+            if(marked==target&&valid(p,r,target)&&combos.trigger(HUNTER,6))
+                combos.shoot(p,r,target,Missile.SEEKER,3+b.rank(MARK),0);
+            marked=target;
+            blast(p,r,target);
+            if(n%3==0&&valid(p,r,target)&&combos.trigger(FIREWORK,0))
+                combos.shoot(p,r,target,Missile.FLAME,5,2.75f);
+        }else if(b.weapon()==Weapon.SPELL)resonate(p,r,target,n);
     }
     private void slash(ServerPlayer p,Journey r,Mob m,int n){
-        if(n%3==0&&b.rank(LEECH)>0)p.m_5634_(b.rank(LEECH));
-        if(b.rank(FRENZY)>0&&p.m_21223_()<p.m_21233_()*.5)p.m_5634_(1);
+        int heal=n%3==0?b.rank(LEECH):0;
+        if(b.rank(FRENZY)>0&&p.m_21223_()<p.m_21233_()*.5)heal++;
+        if(heal>0){
+            p.m_5634_(heal);
+            combos.paint(p,Kind.SIPHON,Zone.at(m,1));
+        }
+        if((p.m_21223_()<p.m_21233_()*.5f||m.m_21223_()<m.m_21233_()*.3f)
+                &&valid(p,r,m)&&combos.trigger(BLOOD_HUNT,20))
+            combos.shoot(p,r,m,Missile.THORN,3+b.rank(REAP),0);
+        var old=effects.get(m);
+        if(old!=null&&old.broken>0&&valid(p,r,m)&&combos.trigger(BREAKER,20)
+                &&!lightning(p,r,m,5,1,false)){
+            hit(p,r,m,Skill.LIGHTNING,5);
+            chain(p,r,m,Skill.LIGHTNING,1,5);
+        }
         boolean axe=b.weapon()==Weapon.AXE;
         boolean heavy=n%((axe?2:3)-b.rank(TEMPEST))==0;
         int sweep=b.rank(SWEEP);
         if(!heavy&&sweep==0)return;
         double reach=(axe?3.5:6)+b.rank(EDGE);
-        double dx=m.m_20185_()-p.m_20185_(),dz=m.m_20189_()-p.m_20189_();
-        double len=max(.001,hypot(dx,dz)),ux=dx/len,uz=dz/len;
+        var zone=axe?Zone.at(m,reach):Zone.aim(p,m,reach,1.6+.4*b.rank(EDGE));
         if(heavy){
-            if(b.rank(SUNDER)>0)status(m).broken=60;
-            hit(p,r,m,Skill.HOLY,(axe?7:5)+5*b.rank(HEAVY));
-            if(b.rank(BLADESTORM)>0)hit(p,r,m,Skill.HOLY,6);
-            var provider=SkillBook.provider();
-            for(int i=1;i<=10;i++){
-                double t=i*.1,angle=t*2*PI;
-                double x=axe?m.m_20185_()+cos(angle)*reach:p.m_20185_()+ux*t*reach;
-                double z=axe?m.m_20189_()+sin(angle)*reach:p.m_20189_()+uz*t*reach;
-                if(provider!=null&&provider.impactParticles(p,Skill.HOLY,x,p.m_20186_()+.72,z,2))continue;
-                p.m_284548_().m_8767_(axe?ParticleTypes.f_123744_:ParticleTypes.f_123810_,
-                    x,p.m_20186_()+.72,z,2,.11,.16,.11,.012);
+            combos.paint(p,axe?Kind.CLEAVE:Kind.SLASH,zone);
+            if(b.rank(BLADESTORM)>0)combos.later(3,axe?Kind.CLEAVE:Kind.RETURN,zone,Skill.HOLY,6);
+            if(valid(p,r,m)&&combos.trigger(BLOOD_EDGE,0))
+                combos.shoot(p,r,m,Missile.BLADE,3+b.rank(LEECH),0);
+            if(hit(p,r,m,Skill.HOLY,(axe?7:5)+5*b.rank(HEAVY))&&b.rank(SUNDER)>0){
+                status(m).broken=60;
+                combos.paint(p,Kind.SUNDER,Zone.at(m,1));
             }
         }
+        if(sweep>0)combos.paint(p,Kind.SWEEP,Zone.aim(p,m,4,0));
         boolean swept=false;
         for(Mob other:Raid.guards(p,r.id(),12)){
             if(other==m)continue;
-            if(sweep>0&&p.m_20280_(other)<=16){hit(p,r,other,Skill.HOLY,3*sweep);swept=true;}
-            if(!heavy)continue;
-            double x=other.m_20185_()-p.m_20185_(),z=other.m_20189_()-p.m_20189_();
-            double forward=x*ux+z*uz;
-            boolean close=axe?other.m_20280_(m)<=reach*reach:
-                forward>=0&&forward<=reach&&abs(x*uz-z*ux)<1.6+.4*b.rank(EDGE);
-            if(!close)continue;
-            if(b.rank(SUNDER)>0)status(other).broken=60;
-            hit(p,r,other,Skill.HOLY,axe?8:6);
-            if(b.rank(BLADESTORM)>0)hit(p,r,other,Skill.HOLY,6);
+            if(sweep>0&&p.m_20280_(other)<=16)swept|=hit(p,r,other,Skill.HOLY,3*sweep);
+            if(!heavy||!zone.contains(other))continue;
+            if(hit(p,r,other,Skill.HOLY,axe?8:6)&&b.rank(SUNDER)>0)status(other).broken=60;
         }
         if(!swept&&sweep>0)hit(p,r,m,Skill.HOLY,sweep);
     }
@@ -188,10 +243,23 @@ final class Awakening {
         double base=CombatStats.arrowDamage(b,power);
         double damage=base*(1+.06*b.rank(PIERCE));
         if(p.m_20280_(target)>=49)damage*=1.2+.15*b.rank(SIGHT);
-        if((rounds+1)%(3-b.rank(SNIPER))==0)damage*=1+.4*b.rank(CHARGE);
+        boolean charged=b.rank(CHARGE)>0&&(rounds+1)%(3-b.rank(SNIPER))==0;
+        if(charged)damage*=1+.4*b.rank(CHARGE);
         if(!arrow(p,target,bow,event,damage,punch,flame,true))return false;
         rounds++;
-        int count=b.rank(SPLIT)+(rounds%(2-b.rank(SALVO))==0?b.rank(VOLLEY):0);
+        boolean salvo=b.rank(VOLLEY)>0&&rounds%(2-b.rank(SALVO))==0;
+        if(charged||salvo){
+            combos.paint(p,Kind.VOLLEY,Zone.aim(p,target,3,0));
+            var run=EmberCrypt.current(p.m_284548_());
+            if(run!=null&&run.id()==event.room()&&run.origin==event.origin()&&run.node()==event.node()
+                    &&valid(p,run,target)){
+                if(charged&&combos.trigger(LANCE,0))
+                    combos.shoot(p,run,target,Missile.LANCE_BOLT,5+b.rank(CHARGE),0);
+                if(salvo&&p.m_20280_(target)>=49&&combos.trigger(HIGH_ARC,0))
+                    combos.shoot(p,run,target,Missile.ARROW,4+b.rank(SIGHT),0);
+            }
+        }
+        int count=b.rank(SPLIT)+(salvo?b.rank(VOLLEY):0);
         int cursor=0;
         for(int i=0;i<count;i++){
             while(cursor<guards.size()&&guards.get(cursor)==target)cursor++;
@@ -233,6 +301,7 @@ final class Awakening {
     private void blast(ServerPlayer p,Journey r,Mob m){
         if(b.rank(BLAST)==0)return;
         int force=3*b.rank(BLAST)+2*b.rank(FRAG);
+        combos.paint(p,Kind.BLAST,Zone.at(m,3+b.rank(FRAG)));
         hit(p,r,m,Skill.FIRE,force);
         area(p,r,m,3+b.rank(FRAG),Skill.FIRE,force);
     }
@@ -332,20 +401,27 @@ final class Awakening {
         var previous=effects.get(m);
         if(previous!=null&&previous.ice>0&&b.rank(SHATTER)>0){
             previous.ice=0;
+            combos.paint(p,Kind.SHATTER,Zone.at(m,3));
             hit(p,r,m,Skill.ICE,8);area(p,r,m,3,Skill.ICE,8);
         }
         if(b.rank(BOUNCE)>0)
             chain(p,r,m,Skill.ARCANE,b.rank(BOUNCE),b.arcane()*.42f*(1+b.rank(NOVA)));
+        if(n%4==0&&valid(p,r,m)&&combos.trigger(GLINT,0))
+            combos.shoot(p,r,m,Missile.LIGHT,3+b.rank(STAR),0);
         if(n%(3-b.rank(CHORUS))!=0)return;
         int stars=b.rank(ORBIT)+(b.affinity()==Skill.ARCANE?1:0);
         Mob next=stars>0?retarget(p,r,m):null;
         if(next!=null)for(int i=0;i<stars;i++)
             release(p,r,next,Form.MISSILE,b.arcane()*.45f,false,(i%2==0?1:-1)*(.48+.28*i));
+        if(METEOR.active(b)){
+            Mob star=retarget(p,r,m);
+            for(var other:Raid.guards(p,r.id(),14))if(other!=m&&valid(p,r,other)){star=other;break;}
+            if(star!=null&&combos.trigger(METEOR,0))combos.shoot(p,r,star,Missile.COMET,b.arcane()*.6f,2.75f);
+        }
         int thunder=b.rank(CHAIN)+(b.affinity()==Skill.LIGHTNING?1:0);
         if(thunder>0&&!lightning(p,r,m,4,thunder,false)){
-            hit(p,r,m,Skill.LIGHTNING,4);
+            if(hit(p,r,m,Skill.LIGHTNING,4))charged(m);
             chain(p,r,m,Skill.LIGHTNING,thunder,5);
-            charged(m);
         }
         int fire=b.rank(EMBER)+(b.affinity()==Skill.FIRE?1:0);
         int frost=b.rank(RIME)+(b.affinity()==Skill.ICE?1:0);
@@ -363,6 +439,7 @@ final class Awakening {
     }
     // Native impacts arrive via LivingDamageEvent. Neither a miss nor a veto arms a debuff.
     void accentLanded(ServerPlayer p,Journey r,Mob m,Skill kind,float damage){
+        combos.landed(m,kind);
         if(kind==Skill.FIRE){
             Debuff effect=status(m);effect.burn=(int)damage;effect.heat=12;
         }else if(kind==Skill.ICE){
@@ -370,6 +447,7 @@ final class Awakening {
         }
     }
     void charged(Mob target){
+        combos.landed(target,Skill.LIGHTNING);
         if(b.rank(ARC)>0)status(target).shock=60;
     }
     private boolean lightning(ServerPlayer p,Journey r,Mob target,float power,int jumps,boolean storm){
@@ -412,8 +490,9 @@ final class Awakening {
                 // Never lose every bounce on a single enemy. Return unused energy once.
                 if(valid(p,r,start)){
                     float refund=strength*.4f*(hops-i);
-                    if(element!=Skill.ARCANE||!dispatched(p,r,start,element,refund,from==start?null:from))
-                        hit(p,r,start,element,refund);
+                    if(element!=Skill.ARCANE||!dispatched(p,r,start,element,refund,from==start?null:from)){
+                        if(hit(p,r,start,element,refund)&&element==Skill.ARCANE)combos.landed(start,element);
+                    }
                 }
                 break;
             }
@@ -425,8 +504,10 @@ final class Awakening {
                     from.m_20185_()*(1-t)+next.m_20185_()*t,from.m_20186_()+1,
                     from.m_20189_()*(1-t)+next.m_20189_()*t,2,.06,.08,.06,.02);
             }
-            hit(p,r,next,element,strength);
-            if(element==Skill.LIGHTNING)charged(next);
+            if(hit(p,r,next,element,strength)){
+                if(element==Skill.LIGHTNING)charged(next);
+                else if(element==Skill.ARCANE)combos.landed(next,element);
+            }
             from=next;
         }
     }
@@ -438,10 +519,11 @@ final class Awakening {
             if(effect.shock>0)effect.shock--;
             if(effect.ice>0)effect.ice--;
             if(effect.heat>0&&--effect.heat%6==0){
-                hit(p,r,m,Skill.FIRE,effect.burn);
                 if(b.rank(PYRE)>0){
-                    hit(p,r,m,Skill.FIRE,3);area(p,r,m,3.5,Skill.FIRE,effect.burn+3);
-                }
+                    combos.paint(p,Kind.PYRE,Zone.at(m,3.5));
+                    hit(p,r,m,Skill.FIRE,effect.burn+3);
+                    area(p,r,m,3.5,Skill.FIRE,effect.burn+3);
+                }else hit(p,r,m,Skill.FIRE,effect.burn);
             }
             if(!effect.active())it.remove();
         }
@@ -451,8 +533,11 @@ final class Awakening {
             if(other!=center&&other.m_20280_(center)<=radius*radius&&center.m_142582_(other))
                 hit(p,r,other,element,amount);
     }
-    private boolean hit(ServerPlayer p,Journey r,Mob m,Skill element,float amount){
-        if(!(amount>0)||!valid(p,r,m))return false;
+    boolean hit(ServerPlayer p,Journey r,Mob m,Skill element,float amount){
+        if(!(amount>0)||!valid(p,r,m)||!m.m_6469_(Elements.source(p,element),amount))return false;
+        // A pack struck by several overlapping areas needs at most eight small
+        // impact bursts per tick. The damage above is never gated by this cap.
+        if(impactBursts++>=8)return true;
         var provider=SkillBook.provider();
         if(provider==null||!provider.impactParticles(p,element,m.m_20185_(),m.m_20186_()+1,m.m_20189_(),5)){
             var particle=switch(element){
@@ -462,6 +547,6 @@ final class Awakening {
             };
             p.m_284548_().m_8767_(particle,m.m_20185_(),m.m_20186_()+1,m.m_20189_(),5,.2,.18,.2,.04);
         }
-        return m.m_6469_(Elements.source(p,element),amount);
+        return true;
     }
 }

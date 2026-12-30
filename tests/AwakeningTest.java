@@ -56,7 +56,10 @@ public class AwakeningTest {
         var axe=unit(Weapon.AXE,SWEEP,HEAVY,BLADESTORM,EDGE,SUNDER);
         approx(axe.scale(p,a,true,false),1.35f);
         proc(axe,a,Weapon.AXE);approx(other.damage,9);
-        proc(axe,a,Weapon.AXE);approx(a.damage,23);approx(other.damage,26);
+        proc(axe,a,Weapon.AXE);approx(a.damage,17);approx(other.damage,20);
+        for(int i=0;i<2;i++)axe.tick(p,run);
+        approx(a.damage,17);approx(other.damage,20);
+        axe.tick(p,run);approx(a.damage,23);approx(other.damage,26);
         approx(axe.scale(p,a,false,false),1.08f);
         for(int i=0;i<60;i++)axe.tick(p,run);
         approx(axe.scale(p,a,false,false),1);
@@ -65,9 +68,9 @@ public class AwakeningTest {
         block.retaliate(p,run,a);approx(a.damage,27);
         p.hp=6;a.hp=5;
         approx(block.scale(p,a,true,false),1.34f);
-        proc(block,a,Weapon.SWORD);approx(p.hp,7);
+        proc(block,a,Weapon.SWORD);approx(p.hp,7);approx(a.damage,31); // low-health blood needle
         // An out-of-sight guard may not receive a deferred pulse.
-        a.visible=false;block.retaliate(p,run,a);approx(a.damage,27);a.visible=true;
+        a.visible=false;block.retaliate(p,run,a);approx(a.damage,31);a.visible=true;
         var far=new Guard(3,8.5);var far2=new Guard(4,9);var far3=new Guard(5,10);
         check(Awakening.target(p,List.of(a,far,far2,far3),3,Weapon.AXE)==a,"do not miss an in-range hit");
         check(Awakening.target(p,List.of(other,far,far2,far3),3,Weapon.AXE)==far,"axe pursues packs");

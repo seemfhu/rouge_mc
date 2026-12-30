@@ -14,6 +14,7 @@ interface MagicSchool {
     default Dispatch lightning(ServerPlayer p,Journey r,Mob target,float power,int jumps,Bolt cause){return Dispatch.FALLBACK;}
     default Dispatch accent(ServerPlayer p,Journey r,Mob target,Skill element,float damage,Mob origin){return Dispatch.FALLBACK;}
     default boolean impactParticles(ServerPlayer p,Skill element,double x,double y,double z,int count){return false;}
+    default Dispatch support(ServerPlayer p,Journey r,Mob target,FormationEffects.Shot shot){return Dispatch.FALLBACK;}
     default Dispatch fire(ServerPlayer p,Journey r,Mob target,Awakening.Shot shot){return Dispatch.FALLBACK;}
     default Dispatch conjure(ServerPlayer p,Journey run,Mob target,FormationEffects.Shot shot){return Dispatch.FALLBACK;}
     default boolean tremor(ServerPlayer p,double radius){return false;}
