@@ -6,13 +6,12 @@ import io.embercrypt.client.VaultView;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraftforge.client.event.InputEvent;
 import net.minecraftforge.event.TickEvent;
 import static io.embercrypt.Journey.Phase.*;
 import static io.embercrypt.TierTest.*;
 import static java.lang.Math.*;
 
-/** One real keyboard selection, client navigation and inertial movement, then
+/** One real route click per fork, automatic single exits and inertial movement, then
  * the server's own entry predicate. Never tell the client which doorway it hit. */
 public final class AtlasWalkTest {
     private static final int[] KEYS={78,77,44};
@@ -39,13 +38,13 @@ public final class AtlasWalkTest {
     private static void sync(Journey run,Kit kit)throws Exception{
         var slot=new Skill.Panel(kit.skill,kit.learned,1,-1,0,0,false,false,Skill.Status.OFF,kit.reserve).loadout(kit);
         var f=new VaultNet.Frame(run.id(),run.phase().ordinal(),30,2,0,kit.offer,0,0,0,0,0,0,run.origin,
-                0,0,0,0,0,CombatStats.EMPTY,slot);
+                0,0,0,0,0,CombatStats.EMPTY,slot,0,0,0);
         state.set(null,f.route(run.seed(),run.node(),run.visited()));
     }
     private static void locked(Journey run,Kit kit,int choice)throws Exception{
         sync(run,kit);
         VaultView.tick(tick);
-        PickerTest.press(KEYS[choice]);
+        for(int i=0;i<8;i++)VaultView.tick(tick);
         var trip=VaultView.class.getDeclaredField("trip");trip.setAccessible(true);
         check(trip.get(null)==null,"crossed before claiming reward");
     }
@@ -56,7 +55,7 @@ public final class AtlasWalkTest {
         check(kit.offerPath(),"no opening path");
         locked(run,kit,choice);
         check(kit.pickPath(run.atlas().tier()%4)!=Discipline.NONE,"could not choose path");
-        check(kit.offerStyle()&&kit.chooseStyle(0),"style");
+        if(kit.offerStyle())check(kit.chooseStyle(0),"style");
         if(run.role()==Branch.HALL){
             boolean growth=run.id()%6==0;
             check(growth?kit.offerStudy(run.id(),Skill.ALL,rng):kit.offerRune(run.id(),run.role(),rng),"no reward");
@@ -82,15 +81,19 @@ public final class AtlasWalkTest {
         var gates=new Gates(level,plan);
         Node target=plan.node(from.exits().get(choice));
         var waypoint=Causeways.via(plan,from,target);
-        String desc="seed "+plan.seed()+" tier "+plan.tier()+" "+from.index()+"->"+target.index()+" key "+KEYS[choice]+" fast "+fast;
+        String desc="seed "+plan.seed()+" tier "+plan.tier()+" "+from.index()+"->"+target.index()+" choice "+choice+" fast "+fast;
         check(!run.arrive(gates,player.x-.5,player.z-origin-.5),"instant arrival");
         Kit kit=ready(run,choice);
         sync(run,kit);
         VaultView.tick(tick);
-        VaultView.key(new InputEvent.Key(){
-            public int getKey(){return KEYS[choice];}
-            public int getAction(){return 1;}
-        });
+        for(int key:KEYS)PickerTest.press(key);
+        var field=VaultView.class.getDeclaredField("trip");field.setAccessible(true);
+        check(field.get(null)==null,"removed route keys still active");
+        if(from.exits().size()>1){
+            for(int i=0;i<10;i++)VaultView.tick(tick);
+            check(field.get(null)==null,"automatic travel chose a fork");
+            route(choice,from.exits().size());
+        }
         keys|=1<<choice;
         boolean crossed=false,via=false;
         for(int i=0;i<640;i++){
@@ -135,7 +138,7 @@ public final class AtlasWalkTest {
                 walk(plan,n,i,terrain,true);
             }
         }
-        check(keys==7,"not all three branch keys exercised");
-        System.out.println("Pass (client doubles): "+trips+" automatic atlas trips, "+moves+" motion ticks, 4 schools, growth and rune gates, N/M/comma, all eight tiers, shifted replay origin and +18% acceleration.");
+        check(keys==7,"not all three branch slots exercised");
+        System.out.println("Pass (client doubles): "+trips+" automatic atlas trips, "+moves+" motion ticks, 4 schools, growth and rune gates, auto exits, compact route clicks, disabled old keys, all eight tiers, shifted replay origin and +18% acceleration.");
     }
 }

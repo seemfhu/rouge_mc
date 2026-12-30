@@ -2,6 +2,7 @@ package io.embercrypt.client;
 
 import io.embercrypt.*;
 import io.embercrypt.Navigation.*;
+import java.util.List;
 import static java.lang.Math.*;
 
 /** Walk over loaded blocks. A choice only steers the player, never changes server state. */
@@ -39,6 +40,22 @@ public final class Crossing {
         if(Moon.city(f.atlas()))return Moon.exits(f.atlas(),f.node(),f.visited()).size()>1;
         return (f.atlas()!=null?f.atlas().node(f.node()).exits().size()>1:next(f)%3==1&&f.side()==0);
     }
+    /** Only forward decisions appear on the right rail. Returning along a
+     * cleared shore is still available from the city chart. */
+    static List<Integer> options(VaultNet.Frame f){
+        if(next(f)<0)return List.of();
+        if(f.atlas()==null)return fork(f)?List.of(0,1):List.of(0);
+        if(Moon.city(f.atlas()))return MoonTravel.options(f,VaultView.localNode(f));
+        var exits=f.atlas().node(f.node()).exits();
+        return exits.isEmpty()?List.of(0):exits;
+    }
+    static int automatic(VaultNet.Frame f){
+        if(f==null||f.offer()!=0||f.hunt()<0||f.phase()!=Journey.Phase.OPEN.ordinal())return -1;
+        if(Moon.city(f.atlas())&&VaultView.localNode(f)!=f.node())return -1;
+        var exits=options(f);
+        return exits.size()==1?exits.get(0):-1;
+    }
+
     public Crossing(VaultNet.Frame f,Point start,int choice){
         int next=next(f);
         if(next<0)throw new IllegalArgumentException("Not cleared");
@@ -88,6 +105,10 @@ public final class Crossing {
         return remaining!=null&&leg<approach.length?at.distance(approach[leg])+remaining[leg]:at.distance(landing);
     }
     public double progress(Point at){return min(1,max(0,1-distance(at)/initial));}
+    boolean pendingAtSource(VaultNet.Frame f){
+        return f!=null&&f.offer()!=0&&f.phase()==Journey.Phase.OPEN.ordinal()
+                &&f.origin()==origin&&f.seed()==seed&&f.node()==source&&f.room()==sourceRoom;
+    }
     MoonTravel.Resume resume(VaultNet.Frame f,Point at){
         if(via<0||via==choice||f==null||f.seed()!=seed||f.origin()!=origin
                 ||!Moon.city(f.atlas())||at.distance(landing)>12)return null;

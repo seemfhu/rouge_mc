@@ -440,7 +440,7 @@ final class FormationEffects {
         dx=to.x-x;dz=to.z-z;
         double dy=to.y-y,length=sqrt(dx*dx+dy*dy+dz*dz);
         if(length<.01){y+=.5;dy=to.y-y;length=sqrt(dx*dx+dy*dy+dz*dz);}
-        int bonus=min(6,k.rankBonus());
+        int rank=max(0,k.rankBonus()),bonus=min(6,rank);
         double v=o.type.speed*(o.cast==null?1:1+.04*bonus)/length;
         float base=o.cast==null?o.type.power:switch(o.cast){
             case BRAND -> 7;
@@ -454,7 +454,9 @@ final class FormationEffects {
             default -> o.type.power;
         };
         boolean root=o.kind==Kind.ROOT;
-        float power=root?base*(1+.075f*(run.id()/3)+.08f*bonus):o.power;
+        // Beyond six ranks, keep a smaller damage gain without inflating speed or area.
+        float gain=.08f*bonus+.04f*(min(14,rank)-bonus);
+        float power=root?base*(1+.075f*(run.id()/3)+gain):o.power;
         int links=Rune.CHAIN.rank(k.runes);
         int hops=root?links+(k.has(Sigil.ARC)?1:0):0;
         boolean chain=o.type==Missile.CHAIN&&k.path!=Discipline.NONE;

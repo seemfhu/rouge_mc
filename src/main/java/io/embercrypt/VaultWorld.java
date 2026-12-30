@@ -93,20 +93,14 @@ final class VaultWorld implements Journey.Port {
             var map=session.atlas();
             if(Moon.city(map)){
                 cells(MoonCity.build(map));
-                for(int id:new int[]{Moon.SOUTH,Moon.BOSS}){
-                    var n=map.node(id);stock(n.x()-3,n.z()+5,contents(n.room()));
-                }
                 cells(MoonCity.seal(map,Moon.SOUTH,true));
                 cells(MoonCity.shutters(map,true));
                 return;
             }
             for(var node:map.nodes()){
                 for(Column c:Arena.chamber(node))settle(c);
-                stock(node.x()-3,node.z()+5,contents(node.room()));
             }
             for(Column c:Causeways.build(map))settle(c);
-            for(var b:session.bonuses())if(!b.spring())
-                stock(b.x(),b.z(),new String[]{prize(first+map.node(b.source()).row()%2)+" 1","gold_ingot 3","cooked_beef 3"});
             return;
         }
         room(first);completeFloor(first);
@@ -139,7 +133,7 @@ final class VaultWorld implements Journey.Port {
         if(session.plank==end){session.lifting=-1;chime(n.room());}
     }
     // A load during the sub-second lift finishes it idempotently. Restoring a
-    // district must never re-run the basin generator or the chest stock commands.
+    // district must never re-run the basin generator or reset personal rewards.
     private void restoreCity(){
         Atlas a=session.atlas();
         for(int g:new int[]{Moon.WEST,Moon.EAST})if(Moon.cleared(session.visited(),g))
@@ -158,31 +152,8 @@ final class VaultWorld implements Journey.Port {
         for(Column c:Arena.room(id,origin))settle(c);
         finish(id);
     }
-    private static String[] contents(int id){
-        return id==0?
-            new String[]{"iron_sword 1","iron_axe 1","bow 1","arrow 48","shield 1","iron_chestplate 1","bread 12"}:
-            new String[]{"bread 4","gold_ingot 2","arrow 12",id%3==2?"golden_apple 1":"cooked_beef 2"};
-    }
-    private static String prize(int index){
-            String[] prizes={"iron_boots","experience_bottle","iron_leggings","golden_carrot","iron_helmet","diamond_sword",
-                "experience_bottle","golden_apple","diamond_boots","emerald","diamond_helmet","diamond_leggings","diamond_chestplate","enchanted_golden_apple",
-                "amethyst_shard","diamond_axe","golden_apple","prismarine_crystals","diamond","golden_carrot",
-                "emerald","diamond_sword","enchanted_golden_apple"};
-        return prizes[index];
-    }
-    public void finish(int id){
-        var contents=contents(id);
-        if(id%3==1){
-            for(int i:new int[]{-1,1})stock(i*ISLE-3,center(id)+5,contents);
-        }else stock(-3,center(id)+5,contents);
-        if(id%3!=0){
-            stock(ISLE,center(id-1)-16,new String[]{prize(id-1)+" 1","gold_ingot 3","cooked_beef 3"});
-        }
-    }
-    private void stock(int x,int z,String[] contents){
-        for(int i=0;i<contents.length;i++)
-            run("item replace block "+x+" "+(height(mapped()?session.id():atZ(z))+1)+" "+(z+origin)+" container."+i+" with minecraft:"+contents[i]);
-    }
+    // Containers are visual landmarks only. Rewards come from the personal run ledger.
+    public void finish(int id){}
     private void archway(Atlas.Node n,int offset,boolean open){
         for(int i=-1;i<=1;i++)for(int y=1;y<=3;y++)
             block(n.x()+i,Y+y,n.z()+offset,open?"air":"purple_stained_glass");

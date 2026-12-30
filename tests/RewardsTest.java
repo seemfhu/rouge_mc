@@ -75,18 +75,17 @@ public final class RewardsTest {
         for(int i=0;i<36;i++)p.bag.m_6836_(i,new ItemStack(2,i==0?61:64,64));
         t.visit(p,run,k);
         var first=take(p);
-        check(first.gold()==7&&first.potions()==1&&first.items().size()==1&&first.items().get(0).m_41613_()==3,
-            "one chest receipt with only the partial transfer");
+        check(first.gold()==7&&first.potions()==1&&first.items().isEmpty(),
+            "currency only, no physical transfer");
+        check(p.bag.items[0].count==61&&!w.chest.m_7983_(),"a legacy chest cannot merge into brought gear");
         check(first.origin()==-2048&&first.seed()==1187&&first.tier()==2&&first.x()==p.x&&first.z()==p.z&&first.y()==p.y,
             "atlas chest base");
         w.time+=20;t.visit(p,run,k);silent();
         p.bag.m_6836_(0,new ItemStack());p.bag.m_6836_(1,new ItemStack());
         k=new Kit(data);k.bind(run);
         new Treasure().visit(p,run,k);
-        var rest=take(p);
-        check(rest.gold()==0&&rest.potions()==0&&rest.items().size()==2&&rest.items().get(0).m_41613_()==1&&
-            rest.items().get(1).m_41613_()==9&&w.chest.m_7983_(),"retry after restore shows only the remainder");
-        new Treasure().visit(p,run,k);silent();
+        silent();
+        check(!w.chest.m_7983_()&&p.bag.items[0].count==0,"no delayed transfer after restore");
         var other=player(w,run);other.x=p.x;other.z=p.z;
         var partner=new Kit(null);partner.bind(run);
         new Treasure().visit(other,run,partner);
@@ -177,6 +176,6 @@ public final class RewardsTest {
             service(19,-1,Branch.WELL,0,0,0,1);
             silent();
         }finally{channel.set(null,saved);PacketDistributor.PLAYER=distributor;}
-        System.out.println("Pass (server doubles): scoped reward packets, 3 same-tick kills, atlas chests and springs, partial transfer, full bag, restore, 6 services, purchases, relics and invalid input.");
+        System.out.println("Pass (server doubles): scoped reward packets, 3 same-tick kills, atlas chests and springs, no legacy item transfer, full bag, restore, 6 services, purchases, relics and invalid input.");
     }
 }

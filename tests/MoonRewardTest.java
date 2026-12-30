@@ -54,7 +54,7 @@ public class MoonRewardTest {
     }
     static void route(int first,boolean both){
         var s=new City();var k=s.k;
-        check(!s.update(true)&&Study.draft(k.offer),"ordinary quay growth");
+        check(!s.update(true)&&Rune.draft(k.offer),"ordinary quay growth");
         s.choose(1);check(k.talent==2&&s.update(true),"only one growth");
         for(int walk:new int[]{WALK_W,WALK_E,WALK_W}){
             s.enter(walk,OPEN);s.p.x-=3;s.p.z+=5;

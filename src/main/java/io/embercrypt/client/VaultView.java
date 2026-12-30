@@ -41,23 +41,25 @@ public final class VaultView {
     private static Point rejected,lastGoal;
     private static boolean held;
     private static int holdTicks;
-    static boolean sheet,spellMenu,book,guide,secondSlot;
-    static int spellPage;
-    private static boolean pursuing,manual;
+    static boolean sheet,spellMenu,book,guide;
+    private static boolean pursuing,manual,starting;
     private static int chaseTicks,lastPrey=-1,evadeTicks;
     private static void manualControl(){
         onward=null;
         var f=VaultNet.frame();
-        if(!manual&&f!=null&&f.hunt()>=0){
-            manual=true;VaultNet.act(VaultNet.HUNT,0);
+        if(!manual&&f!=null&&(f.hunt()>=0||starting)){
+            starting=false;manual=true;VaultNet.act(VaultNet.HUNT,0);
         }
         pursuing=false;
     }
     private static void toggleHunt(){
         var f=VaultNet.frame();
         if(f==null||f.offer()!=0)return;
-        onward=null;stop();manual=f.hunt()>=0;
-        VaultNet.act(VaultNet.HUNT,manual?0:1);
+        if(starting||f.hunt()>=0&&!manual){manualControl();stop();return;}
+        onward=null;stop();enableHunt();
+    }
+    private static void enableHunt(){
+        manual=false;starting=true;VaultNet.act(VaultNet.HUNT,1);
     }
     private static void pursue(VaultNet.Frame f){
         if(f==null||f.hunt()<0||manual||f.phase()>1){
@@ -97,11 +99,9 @@ public final class VaultView {
         stalled=0;best=Double.MAX_VALUE;
     }
     private static void showBook(int id){
-        stop();sheet=spellMenu=false;book=true;
+        suspend();sheet=spellMenu=false;book=true;
         CollectionBook.open(id,VaultNet.frame());
     }
-    private static boolean introduced;
-    private static int introOrigin=Integer.MAX_VALUE;
     private static int lastFocus,focusAge;
     // Hover is only a preference. The server rechecks room ownership, sight and range.
     private static int hoverTarget(){
@@ -133,7 +133,7 @@ public final class VaultView {
     private static double pressU,pressV,sampledU,sampledV;
     private static Crossing trip;
     private static MoonTravel.Resume onward;
-    private static int routeTick;
+    private static int routeTick,advanceTicks;
     private static Point planned;
     private static Point playerPos(){
         var p=Minecraft.m_91087_().f_91074_;
@@ -145,18 +145,37 @@ public final class VaultView {
     static int destination(){return trip!=null?trip.choice:onward!=null?onward.target():-1;}
     static boolean walking(){return trip!=null||onward!=null;}
     private static void park(VaultNet.Frame f){
+        // A late card at the departure room suspends (but does not consume)
+        // the player's chosen fork. Arrival cards are handled by the new room.
+        if(trip!=null&&trip.pendingAtSource(f)){suspend();return;}
         if(trip!=null&&Minecraft.m_91087_().f_91074_!=null)onward=trip.resume(f,playerPos());
         stop();
     }
     static double progress(){return trip==null?0:trip.progress(playerPos());}
-    private static void toggleCrossing(int direction){
+    private static void chooseRoute(int direction){
         var f=VaultNet.frame();
-        boolean cancel=walking();
+        if(walking()){manualControl();stop();return;}
+        if(Crossing.next(f)<0||!ready())return;
+        // A revisit on the chart is deliberate exploration. Pause the tour so
+        // it won't undo the player's return by walking straight back out.
+        if(Moon.city(f.atlas())&&Moon.cleared(f.visited(),direction))manualControl();
+        else if(manual||f.hunt()<0&&!starting)enableHunt();
+        beginRoute(f,direction);
+    }
+    private static void beginRoute(VaultNet.Frame f,int direction){
         onward=null;stop();
-        if(cancel||Crossing.next(f)<0||!ready())return;
+        if(direction<0||Crossing.next(f)<0||!ready())return;
+        if(f.atlas()==null)direction=direction==0?-1:1;
         if(Moon.city(f.atlas())&&direction!=MoonTravel.LIFT&&MoonTravel.path(f,localNode(f),direction).size()<2)return;
         trip=new Crossing(f,playerPos(),direction);routeTick=0;
         followBridge(f);
+    }
+    private static void advance(VaultNet.Frame f){
+        int target=manual||onward!=null||sheet?-1:Crossing.automatic(f);
+        if(target<0){advanceTicks=0;pursue(f);return;}
+        if(pursuing)stop();
+        // Give the server time to publish queued rewards; no optimistic room changes.
+        if(++advanceTicks>=5)beginRoute(f,target);
     }
     private static void followBridge(VaultNet.Frame f){
         if(awaitingMap(f))return;
@@ -174,7 +193,7 @@ public final class VaultView {
     static void beginPassage(){
         onward=null;stop();sheet=book=spellMenu=guide=false;arrivedRoom=-1;
     }
-    // Only discard coordinates from the old floor. Keep the N/M/comma itinerary
+    // Discard coordinates from the old floor. Keep the selected route
     // and mouse hold so they can continue once the new map arrives.
     static void floorArrived(VaultNet.PassageCue cue){
         onward=null;arrivedRoom=cue.room();arrivedOrigin=cue.origin();guide=false;
@@ -184,7 +203,11 @@ public final class VaultView {
         if(held)holdTicks=3;
     }
     private static void stop(){
-        trip=null;planned=null;pursuing=false;
+        trip=null;suspend();
+    }
+    // Opening a book or a vanilla menu pauses locomotion without forgetting a fork.
+    private static void suspend(){
+        advanceTicks=routeTick=0;planned=null;pursuing=false;
         held=false;holdTicks=0;lastGoal=null;path.clear();miss=0;
     }
     private static int width,height;
@@ -219,35 +242,27 @@ public final class VaultView {
         var mc=Minecraft.m_91087_();
         if(previous!=mc.f_91073_){
             arrivedRoom=-1;
-            previous=mc.f_91073_;onward=null;stop();camera=null;lastFocus=focusAge=0;sheet=spellMenu=book=guide=manual=introduced=false;u=.18;v=.14;
+            previous=mc.f_91073_;onward=null;stop();camera=null;lastFocus=focusAge=0;sheet=spellMenu=book=guide=manual=starting=false;u=.18;v=.14;
             if(!inside())VaultNet.clear();
         }
         var state=VaultNet.frame();
         if(!awaitingMap(state))arrivedRoom=-1;
         if(state==null||state.hunt()<0)manual=false;
+        if(state==null||state.hunt()>=0||state.offer()!=0)starting=false;
         if(onward!=null&&(!active()||!onward.valid(state)))onward=null;
         if(state==null||state.hunt()<0||state.phase()!=Journey.Phase.COMBAT.ordinal())evadeTicks=0;
         else if(evadeTicks>0)evadeTicks--;
         if(!active()||!FieldGuide.allowed(state))guide=false;
         if(state==null||!active()||state.offer()!=0)spellMenu=book=false;
-        else{
-            if(introOrigin!=state.origin()){introOrigin=state.origin();introduced=false;}
-            // Never take over movement in a fight or during a crossing.
-            if(!book&&!guide&&!introduced&&ready()&&state.skills().expanded()&&!walking()
-                    &&(state.phase()==0||state.phase()==2)){
-                introduced=true;
-                if(state.skills().path()==Discipline.NONE&&!state.skills().automatic()&&state.hunt()<0)openSpells();
-            }
-        }
         boolean can=ready()&&!choosing();
         focus(can);
         if(!can){
-            if(reward())park(state);else stop();
+            if(reward())park(state);else if(active()&&state!=null)suspend();else stop();
             sheet=false;
         }
         else if(onward!=null&&onward.ready(state)&&!awaitingMap(state)){
             int target=onward.target();
-            onward=null;toggleCrossing(target);
+            beginRoute(state,target);
         }
         else if(trip!=null)followBridge(state);
         else if(held){
@@ -258,7 +273,7 @@ public final class VaultView {
                 if(holdTicks%2==0||hypot(u-sampledU,v-sampledV)>.016)steer(true);
             }
         }
-        else if(!awaitingMap(state))pursue(state);
+        else if(!awaitingMap(state))advance(state);
         Spoils.tick(inside());
         VaultAir.tick(state);
         if(miss>0)miss--;
@@ -318,26 +333,8 @@ public final class VaultView {
         return VaultNet.frame()!=null&&VaultNet.frame().offer()!=0;
     }
     static void openSpells(){
-        stop();sheet=book=secondSlot=false;introduced=true;spellMenu=true;
-        spellPage=0;
-    }
-    static Skill pageSkill(int n,Skill.Panel slot){
-        if(n<0||n>=8)return null;
-        if(spellPage==0)return Skill.at(n,slot.mask());
-        // Page two deliberately leaves keys 7 and 8 empty. Exclusives start on page three.
-        if(spellPage==1&&n>=6)return null;
-        return Skill.at((spellPage==1?8:14)+n,slot.mask());
-    }
-    private static void turnPage(int direction){
-        spellPage=Math.floorMod(spellPage+direction,3);
-    }
-    private static void selectSpell(int id){
-        var frame=VaultNet.frame();
-        if(frame==null||frame.offer()!=0||id<0||id>=Skill.values().length){spellMenu=false;return;}
-        if(!frame.skills().allows(Skill.values()[id]))return;
-        if(secondSlot&&id==Skill.HEAL.ordinal())return;
-        VaultNet.act(secondSlot?VaultNet.RESERVE:VaultNet.SELECT,(frame.skills().skill().ordinal()<<8)|id);
-        spellMenu=false;
+        suspend();sheet=book=false;spellMenu=true;
+        ForgePanel.open(VaultNet.frame());
     }
     private static void skill(int action){
         var f=VaultNet.frame();
@@ -370,13 +367,7 @@ public final class VaultView {
         }else if(book){
             book=e.getButton()==0?CollectionBook.click(width,height):CollectionBook.back();
         }else if(spellMenu){
-            if(e.getButton()==1)spellMenu=false;
-            else if(VaultHud.secondHit(width,height))secondSlot=!secondSlot;
-            else{
-                int direction=VaultHud.spellPageHit(width,height);
-                if(direction!=0)turnPage(direction);
-                else selectSpell(VaultHud.spellHit(width,height));
-            }
+            spellMenu=e.getButton()==0&&ForgePanel.click(width,height,VaultNet.frame());
         }else if(e.getButton()==0&&!sheet&&FieldGuide.hit(width,height,VaultNet.frame())){
             showGuide();
         }else if(e.getButton()==0&&VaultNet.frame()!=null&&CollectionBook.huntHit(width,height)){
@@ -387,8 +378,7 @@ public final class VaultView {
         }else if(e.getButton()==0&&VaultNet.frame()!=null&&VaultHud.skillHit(width,height)){
             openSpells();
         }else if(e.getButton()==0&&VaultHud.nextHit(width,height,VaultNet.frame())){
-            var frame=VaultNet.frame();
-            toggleCrossing(frame.atlas()==null?(u<0?-1:1):VaultHud.nextChoice(width,height,frame));
+            chooseRoute(VaultHud.nextChoice(width,height,VaultNet.frame()));
         }else if(e.getButton()==0&&MoonHud.contains(width,height,VaultNet.frame())){
             return; // A locked island or deep water isn't a ground click.
         }else if(e.getButton()==0){
@@ -478,31 +468,13 @@ public final class VaultView {
         }
         if(key==66&&!spellMenu){toggleHunt();return;}
         if(spellMenu){
-            if(key==263||key==262)turnPage(key==263?-1:1);
-            if(key>=49&&key<=56&&VaultNet.frame()!=null){
-                Skill item=pageSkill(key-49,VaultNet.frame().skills());
-                if(item!=null)selectSpell(item.ordinal());
-            }
-            if(key==90){spellMenu=false;skill(VaultNet.CYCLE);}
+            if(key==256)spellMenu=false;
             return;
         }
-        var frame=VaultNet.frame();
-        if((key==78||key==77||key==44)&&frame!=null&&frame.atlas()!=null){
-            if(walking()){onward=null;stop();return;}
-            if(Crossing.next(frame)<0)return;
-            var options=Moon.city(frame.atlas())?MoonHud.buttons(frame):frame.atlas().node(frame.node()).exits();
-            int i=key==78?0:key==77?1:2;
-            if(i<options.size())toggleCrossing(options.get(i));
-            else if(i==0&&options.isEmpty())toggleCrossing(0);
-            return;
-        }
-        if((key==78||key==77&&Crossing.fork(VaultNet.frame()))&&Crossing.next(VaultNet.frame())>=0){toggleCrossing(key==78?-1:1);return;}
         if(key==91)span=min(30f,span+1.5f);
         if(key==93)span=max(9f,span-1.5f);
         if(key==72)VaultNet.act(VaultNet.POTION,0);
         if(key==75)skill(VaultNet.SHOCK);
-        if(key==90)skill(VaultNet.CYCLE);
-        if(key==71)skill(VaultNet.AUTO);
         if(key==VaultKeys.DASH&&camera!=null){
             Point aim=hit();
             int yaw=(int)round(toDegrees(atan2(camera.x()-aim.x(),aim.z()-camera.z())));
@@ -544,7 +516,7 @@ public final class VaultView {
         Input keys=event.getInput();
         float f=keys.f_108567_,l=keys.f_108566_;
         if(mc.f_91080_!=null||choosing()){
-            if(reward())park(VaultNet.frame());else stop();
+            if(reward())park(VaultNet.frame());else suspend();
             keys.f_108567_=keys.f_108566_=0;return;
         }
         Point move;

@@ -45,14 +45,14 @@ public class SkillTest {
             public FriendlyByteBuf m_130130_(int v){q.add(v);return this;}
             public int m_130242_(){return q.remove();}
         };
-        frame.encode(b);check(frame.equals(VaultNet.Frame.read(b))&&b.q.isEmpty(),"protocol 23 roundtrip");
+        frame.encode(b);check(frame.equals(VaultNet.Frame.read(b))&&b.q.isEmpty(),"protocol 24 roundtrip");
         var state=VaultNet.class.getDeclaredField("latest");state.setAccessible(true);
         var client=net.minecraft.client.Minecraft.m_91087_();
         client.f_91073_=new AimTest.Ground();client.f_91074_=new ClientTest.Hero();
         state.set(null,frame);
         var hud=new AimTest.Hud();hud.draw();
-        check(hud.has("火焰箭")&&hud.has("自动开"),"HUD");check(hud.has("共鸣")&&hud.has("8s"),"resonance HUD");
-        AimTest.tab(1);hud.draw();check(hud.has("法力 101")&&hud.has("魔法飞弹")&&hud.has("治疗"),"spell list");check(hud.has("元素共鸣")&&hud.has("1/3"),"upgrade sheet");
-        System.out.println("Pass (no Iron classes): standalone startup, manual fallback, auto shock, save, stale inputs, HUD, protocol 23.");
+        check(hud.has("火焰箭")&&hud.has("O 重铸"),"HUD");check(hud.has("共鸣")&&hud.has("8s"),"resonance HUD");
+        AimTest.tab(1);hud.draw();check(hud.has("法力 101")&&hud.has("主槽")&&!hud.has("治疗"),"spell list");check(hud.has("元素共鸣")&&hud.has("1/3"),"upgrade sheet");
+        System.out.println("Pass (no Iron classes): standalone startup, manual fallback, auto shock, save, stale inputs, HUD, protocol 24.");
     }
 }

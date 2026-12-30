@@ -43,8 +43,9 @@ public class BookTest {
             }
         }
         check(Integer.bitCount(bits)==15,"whole collection");
-        approx(CombatStats.boost(10,0,EDGE.bit()|EMBER.bit(),Doctrine.NONE),16.1f);
-        approx(CombatStats.boost(10,0,bits,Doctrine.NONE),18.2f);
+        approx(CombatStats.boost(10,0,EDGE.bit()|EMBER.bit(),Doctrine.NONE),15.5f);
+        approx(CombatStats.boost(10,0,bits,Doctrine.NONE),17f);
+        approx(CombatStats.boost(10,0,bits,Doctrine.MIGHT),19f);
         var b=new FriendlyByteBuf(){
             final java.util.ArrayDeque<Integer> q=new java.util.ArrayDeque<>();
             public FriendlyByteBuf m_130130_(int n){q.add(n);return this;}

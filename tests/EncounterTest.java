@@ -147,10 +147,11 @@ public final class EncounterTest {
             DamageRules.punish(hurt);return hurt.getAmount();
         }
     }
-    static void hills(){
+    static void court(boolean legacy){
         var fight=new Fight(14,Bestiary.CORE,0);
         var w=fight.w;
         w.build(14,fight.r.origin);
+        if(legacy)w.terrain.columns.replaceAll((tile,c)->Terraces.raise(c,max(0,4-abs(tile.x())),14/3));
         var p=fight.player;
         double x=p.x,z=p.z;
         p.x=x+10;p.z=z+4;
@@ -160,12 +161,12 @@ public final class EncounterTest {
         p.x=x;p.z=z;p.y=w.height+2;
         double start=FoeMotion.spawnY(w,14,0,(int)floor(fight.boss.z),true);
         fight.port.spawn(14);
-        check(w.commands.get(0).startsWith("summon minecraft:ravager ")&&start>w.height+1&&Double.parseDouble(w.commands.get(0).split(" ")[3])==start,
-            "ravager summoned on upper step");
+        check(w.commands.get(0).startsWith("summon minecraft:ravager ")&&start==w.height+(legacy?3:1)&&Double.parseDouble(w.commands.get(0).split(" ")[3])==start,
+            "ravager summoned at deck height");
         fight.boss.y=start;
         var cast=fight.windup();
         fight.advance(cast.left());
-        check(w.particles>0&&w.raised>0,"telegraphs on terraces");
+        check(w.particles>0&&(w.raised>0)==legacy,"warning follows saved terrain");
     }
     static void duel(){
         var f=new Fight(2,Bestiary.GARDEN);
@@ -291,7 +292,7 @@ public final class EncounterTest {
     }
     public static void main(String[] args)throws Exception{
         RuntimeTest.main(args);new EmberCrypt();
-        rosters();duel();cancel();practice();profiles();hills();
+        rosters();duel();cancel();practice();profiles();court(false);court(true);
         System.out.println("Pass (test doubles): 40 routes with four distinct hunts each, sixteen boss scripts, overlapping hits, pause, reload, cover, co-op, locked telegraphs, stagger and punish windows.");
     }
 }

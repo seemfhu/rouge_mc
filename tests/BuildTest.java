@@ -60,11 +60,10 @@ public class BuildTest {
         check(k.path==Discipline.ICE&&k.skill==Skill.ICE&&run.phase()==Journey.Phase.COMBAT,
                 "fourth choice starts combat");
         for(int i=0;i<15&&run.phase()==Journey.Phase.COMBAT;i++)world.tick();
-        check(run.phase()==Journey.Phase.OPEN&&!raid.update(p,run,true)&&k.offer==VaultNet.STYLE,
-                "first victory grants doctrine first");
+        check(run.phase()==Journey.Phase.OPEN&&!raid.update(p,run,true)&&Study.draft(k.offer)&&k.hunt,
+                "opening path starts automatic combat and only one first-victory hand");
         world.click(p,0,VaultNet.PATH);
-        check(k.style==Doctrine.NONE&&k.offer==VaultNet.STYLE,"replayed path cannot claim doctrine");
-        world.click(p,0,VaultNet.STYLE);world.tick();
+        check(k.style==Doctrine.MIGHT&&Study.draft(k.offer),"path supplies doctrine without second prompt");
         int first=k.offer;
         check(Study.draft(first)&&Study.room(first)==0&&Study.card(first,0)==Study.GLACIER,"first study");
         world.click(p,0,VaultNet.STYLE);world.click(p,VaultNet.REROLL,first);
@@ -73,11 +72,8 @@ public class BuildTest {
         check(k.reserve==Skill.GLACIER&&raid.update(p,run,true)&&k.runeRooms==0&&k.studyRooms==1,
                 "first study replaces the hall rune");
         world.advance(p,3);world.tick();
-        check(Rune.draft(k.offer)&&Rune.room(k.offer)==3,"second hall rune");
-        world.click(p,1,first);check(Rune.draft(k.offer)&&k.runes==0,"stale study cannot claim rune");
-        world.click(p,0,k.offer);
-        int learnedRune=k.runes;
-        check(learnedRune!=0&&k.runeRooms==1&&!raid.update(p,run,true)&&k.studyRooms==1&&Spec.draft(k.offer),"second hall spec after rune");
+        check(Spec.draft(k.offer)&&Spec.room(k.offer)==3,"second hall is dedicated to specialization");
+        world.click(p,1,first);check(Spec.draft(k.offer)&&k.runes==0,"stale study cannot claim specialization");
         int choice=k.offer;
         world.click(p,1,first);world.click(p,2,choice);world.click(p,3,choice);
         check(k.offer==choice&&k.major==Spec.NONE,"empty, reroll and stale requests rejected");
@@ -87,22 +83,19 @@ public class BuildTest {
         var other=world.join(6);var teammate=Raid.of(other).kit;
         world.tick();
         int third=k.offer;
-        check(Study.draft(third)&&Study.room(third)==6&&teammate.offer==VaultNet.PATH,"third hall and late join");
-        world.click(p,1,first);check(k.offer==third&&k.talent==1,"previous study cannot upgrade talent");
+        check(Rune.draft(third)&&Rune.room(third)==6&&teammate.offer==VaultNet.PATH,"full slots get an upgrade");
+        world.click(p,1,first);check(k.offer==third&&k.talent==2,"third floor grants exactly one automatic rank");
         world.click(other,1,VaultNet.PATH);world.tick();
-        world.click(other,0,VaultNet.STYLE);world.tick();
         int unclaimed=teammate.offer;
-        check(Study.draft(unclaimed)&&Study.room(unclaimed)==6,"second player's pending hand");
+        check(Spec.draft(unclaimed)&&Spec.room(unclaimed)==6,"late joiner gets their specialization");
         world.click(p,1,third);
-        check(k.talent==2&&raid.update(p,run,true)&&k.runeRooms==0&&k.runes==learnedRune&&k.studyRooms==(1|(1<<6)),
-                "third hall grants exactly one upgrade");
+        check(k.talent==2&&raid.update(p,run,true)&&k.runes!=0&&k.studyRooms==1,"one upgrade, no second hand");
         check(Moon.city(run.atlas())&&Moon.cleared(run.visited(),Moon.SOUTH),"new third floor opens the quay");
         var exit=run.atlas().node(Moon.WALK_W);
         p.x=exit.x()+.5;p.z=run.origin+exit.z()+6.5;world.tick();
         check(run.node()==Moon.SOUTH&&teammate.offer==unclaimed,"quay waits for teammate's growth");
-        world.click(other,1,unclaimed);world.tick();
-        check(run.node()==Moon.SOUTH&&teammate.talent==2&&Spec.draft(teammate.offer),"also wait for catch-up spec");
-        world.click(other,0,teammate.offer);
+        world.click(other,0,unclaimed);
+        check(teammate.talent==2&&teammate.offer==0,"one catch-up hand");
         world.center(p,6);world.tick();
         p.x=exit.x()+.5;p.z=run.origin+exit.z()+7.5;world.tick();
         check(run.node()==Moon.SOUTH,"outside the 6.8-block site threshold");
@@ -130,16 +123,18 @@ public class BuildTest {
         old.tick();
         old.click(leader,0,VaultNet.STYLE);old.click(late,1,VaultNet.STYLE);old.tick();
         int pending=otherKit.offer;
-        check(Study.draft(pending),"legacy hand");
+        check(Spec.draft(pending),"legacy catch-up hand");
         old.click(leader,0,Raid.of(leader).kit.offer);old.tick();
         old.click(leader,0,Raid.of(leader).kit.offer);old.tick();
         var next=oldRun.atlas().node(oldRun.current().exits().get(0));
         leader.x=next.x()+.5;leader.z=next.z()+6.5;old.tick();
-        check(oldRun.id()==7&&otherKit.offer==pending,"legacy route still advances on first arrival");
+        check(oldRun.id()==6&&otherKit.offer==pending,"ordinary floor also waits for the other player's pick");
         old.click(late,1,pending);
-        check(otherKit.talent==1&&otherKit.studyRooms==0,"late claim rejected before next update");
+        check(otherKit.major==Spec.PYRE&&otherKit.offer==0,"teammate keeps the reward");
         old.tick();
-        check(otherKit.offer==0&&Raid.of(late).update(late,oldRun,false),"expired hand cannot block next room");
+        check(oldRun.id()==7,"advance only when all ready");
+        old.click(late,0,pending);
+        check(otherKit.major==Spec.PYRE,"stale packet cannot replace a chosen specialization");
     }
     static ArenaSpy start(Discipline path,int rank){
         var s=new ArenaSpy();

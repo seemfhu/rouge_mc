@@ -11,12 +11,14 @@ import net.minecraft.resources.ResourceLocation;
 /** Offline render of the real collection overlay using example run data. */
 public class BookPlate extends GuiGraphics {
     static final int S=3,W=316,H=204;
-    final BufferedImage surface=new BufferedImage(W*S,H*S,BufferedImage.TYPE_INT_RGB);
+    final BufferedImage surface;
     final BufferedImage atlas;
-    final Graphics2D g=surface.createGraphics();
-    BookPlate()throws Exception{
+    final Graphics2D g;
+    BookPlate()throws Exception{this(W,H);}
+    BookPlate(int width,int height)throws Exception{
+        surface=new BufferedImage(width*S,height*S,BufferedImage.TYPE_INT_RGB);g=surface.createGraphics();
         atlas=ImageIO.read(new File("src/main/resources/assets/embercrypt/textures/gui/relics.png"));
-        g.setColor(new Color(0x1a2737));g.fillRect(0,0,W*S,H*S);
+        g.setColor(new Color(0x1a2737));g.fillRect(0,0,width*S,height*S);
         g.setFont(new Font("Noto Sans CJK SC",Font.BOLD,8*S));
         g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING,RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
     }
@@ -62,7 +64,11 @@ public class BookPlate extends GuiGraphics {
         var f=new VaultNet.Frame(9,2,51,3,mask,0,0,0,0,0,0,30,0,0,0,0,2,1,stats,slot,0x159,0,-1,0x51);
         VaultView.u=VaultView.v=-1;
         var screen=new BookPlate();
-        VaultHud.spellPicker(screen,W,H,new Skill.Panel(Skill.FIRE,Skill.ALL,4,76,18,0,true,false,Skill.Status.READY,Skill.ICE));
+        var pair=new Skill.Panel(Skill.FIRE,Skill.ALL,4,76,18,0,false,false,Skill.Status.READY,Skill.FLARE,Discipline.FIRE,2,
+                Skill.FIRE.bit()|Skill.FLARE.bit(),Spec.PYRE,Spec.NONE,false,0,Skill.PYRE.bit()|Skill.GLACIER.bit()|Skill.COMET.bit());
+        var preview=new VaultNet.Frame(4,2,32,2,mask,0,0,0,0,0,0,12,0,0,0,0,0,0,stats,pair);
+        ForgePanel.open(preview);
+        ForgePanel.draw(screen,W,H,preview);
         ImageIO.write(screen.surface,"png",new File(args[0]+4+".png"));
         CollectionBook.open(-1,f);
         save(args[0]+0,f);
@@ -111,9 +117,10 @@ public class BookPlate extends GuiGraphics {
                 stats,fire,0x159,0,1,0x51,0x126);
         latest.set(null,build);
         VaultView.u=VaultView.v=-1;
-        VaultView.spellPage=1;
+        VaultView.u=.4;VaultView.v=-.5;ForgePanel.click(W,H,preview);
+        VaultView.u=-.55;VaultView.v=-.1;ForgePanel.click(W,H,preview);
         var second=new BookPlate();
-        VaultHud.spellPicker(second,W,H,fire);
+        ForgePanel.draw(second,W,H,preview);
         ImageIO.write(second.surface,"png",new File(args[0]+11+".png"));
         CollectionBook.open(-1,build);
         CollectionBook.page(1);
@@ -133,8 +140,7 @@ public class BookPlate extends GuiGraphics {
         point(165,-44);CollectionBook.click(W,H);VaultView.u=VaultView.v=-1;
         save(args[0]+15,dual);
         var exclusive=new BookPlate();
-        VaultView.spellPage=2;
-        VaultHud.spellPicker(exclusive,W,H,dual.skills());
+        ForgePanel.draw(exclusive,W,H,dual);
         ImageIO.write(exclusive.surface,"png",new File(args[0]+16+".png"));
     }
 }

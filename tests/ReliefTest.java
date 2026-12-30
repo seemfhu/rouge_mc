@@ -69,21 +69,48 @@ public final class ReliefTest {
             columns++;
         }
     }
+    static void rails(int first){
+        Stage w=floor(first);
+        for(int r=first;r<first+3;r++){
+            room(r).forEach(w::build);
+            bridge(r).forEach(w::build);
+        }
+        for(var e:w.columns.entrySet()){
+            var t=e.getKey();
+            var c=e.getValue();
+            int highest=-1;
+            boolean exposed=false;
+            for(int d:new int[]{-1,1})for(var k:new Tile[]{t.step(d,0),t.step(0,d)}){
+                var next=w.columns.get(k);
+                if(next==null)exposed=true;
+                else if(next.walkable())highest=max(highest,next.halfSteps());
+            }
+            if(!exposed)continue;
+            check(!c.walkable(),"open cliff at "+t);
+            if(highest<0)continue;
+            // A railing needs 1.5 blocks above its highest neighbour to stop a jump.
+            int height=0;
+            for(Cell b:c.blocks())if(b.y()>Y&&b.y()<=Y+3){
+                int cap=b.block().endsWith("_wall")?3:b.block().endsWith("_slab")?1:2;
+                height=max(height,(b.y()-Y-1)*2+cap);
+            }
+            check(height>=highest+3,"low rail at "+t);
+        }
+    }
     public static void main(String[] args)throws Exception{
         RuntimeTest.main(args);tick.phase=TickEvent.Phase.END;
         state=VaultNet.class.getDeclaredField("latest");state.setAccessible(true);
         var profiles=new HashSet<Set<Tile>>();
-        int grades=0;
         for(int id=0;id<COUNT;id++){
             var level=floor(id);room(id).forEach(level::build);verify(level);
             if(id%3==0){
+                rails(id);
                 Set<Tile> profile=new HashSet<>();
                 for(Tile t:level.columns.keySet())profile.add(t.step(0,-center(id)));
                 check(profiles.add(profile),"duplicated entrance silhouette at "+id);
-                grades=0;
             }
-            for(Tile t:level.columns.keySet())if(level.surface(t).walkable())grades|=1<<level.surface(t).steps;
-            if(id%3==2)check(grades==31,"missing elevation in "+id+" "+grades);
+            for(Tile t:level.columns.keySet())if(level.surface(t).walkable())
+                check(level.surface(t)==Surface.FLOOR,"raised room tile "+id+" "+t);
             if(id%3!=1)travel(level,id,new Point(.5,center(id)+5.5),new Point(.5,center(id)-4.5),true);
             if(id%3==2)continue;
             var span=floor(id);bridge(id).forEach(span::build);verify(span);
@@ -93,7 +120,9 @@ public final class ReliefTest {
                     var t=new Tile(side*i,z+j);
                     check(!span.columns.containsKey(t)&&span.surface(t)==Surface.VOID,"hidden floor "+t);
                 }
-                Point near=new Tile(side*4,z).center(),far=new Tile(side*8,z).center();
+                for(int x:new int[]{4,8})for(int dz=-1;dz<=1;dz++)
+                    check(span.surface(new Tile(side*x,z+dz))==Surface.BLOCKED,"unfenced broken pier");
+                Point near=new Tile(side*3,z).center(),far=new Tile(side*9,z).center();
                 var path=Navigation.route(near,far,span::surface);
                 check(path.stream().anyMatch(t->abs(t.tile().z()-z)>=3),"no detour "+id+" "+side+" "+path);
                 check(Navigation.route(near,new Tile(side*6,z).center(),span::surface).isEmpty(),"target in void");
@@ -105,6 +134,6 @@ public final class ReliefTest {
         }
         check(!Navigation.permitted(new Tile(0,0),new Tile(1,0),q->q.x()==0?Surface.FLOOR:Surface.HIGH),"full block climb");
         check(!Navigation.permitted(new Tile(0,0),new Tile(1,1),q->q.x()==q.z()?Surface.HALF:Surface.RAMP),"corner clipping");
-        System.out.println("Pass (test doubles): "+columns+" physical column probes, five elevations per tier, 32 open 3x3 gaps, "+clicks+" orthographic click detours and "+chases+" guard chases.");
+        System.out.println("Pass (test doubles): "+columns+" physical column probes, flat courts on all tiers, 32 guarded 3x3 gaps, "+clicks+" orthographic click detours and "+chases+" guard chases.");
     }
 }

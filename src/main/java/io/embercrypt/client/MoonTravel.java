@@ -25,6 +25,19 @@ final class MoonTravel {
     static int viaGate(int from){
         return from==WALK_W?WEST:from==WALK_E?EAST:-1;
     }
+    static List<Integer> options(VaultNet.Frame f,int from){
+        if(f.node()==BOSS)return List.of(LIFT);
+        int seen=f.visited(),count=gates(seen);
+        if(count==0){
+            int next=viaGate(from);
+            return next<0?List.of(WEST,EAST):List.of(next);
+        }
+        // Only the second sluice and market are optional. Never walk back to a
+        // cleared gate just because it is first in a junction's adjacency list.
+        if(count==2)return cleared(seen,MARKET)?List.of(BOSS):List.of(BOSS,MARKET);
+        int other=first(seen)==WEST?EAST:WEST;
+        return cleared(seen,MARKET)?List.of(BOSS,other):List.of(BOSS,other,MARKET);
+    }
     static List<Integer> path(VaultNet.Frame f,int from,int target){
         var a=f.atlas();
         // Only an explicit market click from a chosen promenade can queue a

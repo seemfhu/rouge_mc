@@ -67,7 +67,7 @@ public class FieldGuideTest {
         VaultView.opening(menu);hud.draw();
         check(!menu.isCanceled()&&hud.has("J 敌情"),"do not intercept vanilla menus");
         press(73);press(74);hud.draw();check(hud.has("遗物")&&!hud.has("本局首领"),"keep collection");
-        press(73);press(79);press(74);hud.draw();check(hud.has("选择法术"),"keep picker");
+        press(73);press(79);press(74);hud.draw();check(hud.has("双槽重铸"),"keep picker");
         press(79);press(74);
         state.set(null,frame(7,2,VaultNet.STYLE,origin));VaultView.tick(tick);press(74);hud.draw();
         check(hud.has("本局战法")&&!pause(),"rewards first");

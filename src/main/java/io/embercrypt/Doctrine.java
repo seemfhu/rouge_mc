@@ -1,6 +1,6 @@
 package io.embercrypt;
 
-/** The first hall gives a permanent choice for this run only. */
+/** A default fighting style for the path. It may be changed between fights. */
 public enum Doctrine {
     NONE("未选择","","",0xffa9bbcd),
     MIGHT("破军","普攻伤害 +20%","稳定强化每一击",0xffffad64),

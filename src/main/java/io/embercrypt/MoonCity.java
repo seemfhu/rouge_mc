@@ -24,9 +24,11 @@ public final class MoonCity {
         if(!city(a))throw new IllegalArgumentException("Expected water district");
         map=a;cz=a.node(BOSS).z();r=new Random(a.seed()*0x5deece66dL);
     }
+    private static int key(int x,int h,int z){
+        return ((h+16)<<16)|((x+128)<<8)|(z+128);
+    }
     private void put(int x,int h,int z,String name){
-        int key=((h+16)<<16)|((x+128)<<8)|(z+128);
-        blocks.put(key,new Cell(x,Y+h,cz+z,name));
+        blocks.put(key(x,h,z),new Cell(x,Y+h,cz+z,name));
     }
     private void pole(int x,int z,int base,int end,String material){
         for(int h=base;h<=end;h++)put(x,h,z,material);
@@ -310,9 +312,29 @@ public final class MoonCity {
             }
         }
     }
+    private boolean deck(int x,int z){
+        Cell c=blocks.get(key(x,0,z));
+        return c!=null&&!c.block().equals("lily_pad")&&!c.block().equals("water");
+    }
+    private static int landing(Atlas a,int gate){
+        return a.node(gate).x()+(gate==WEST?11:-11);
+    }
+    /** Follow the actual quay, including projecting piers and markets. Keep
+     * each bridge fenced at both ends until its final segment is in place. */
+    private void railings(){
+        for(int gate:new int[]{WEST,EAST})for(int j=-2;j<=2;j++){
+            int x=landing(map,gate);
+            put(x,0,j,JADE);put(x,1,j,"prismarine_wall");
+        }
+        for(int x=-X;x<=X;x++)for(int z=-Z;z<=Z;z++){
+            if(!deck(x,z)||blocks.containsKey(key(x,1,z)))continue;
+            int neighbours=(deck(x-1,z)?1:0)+(deck(x+1,z)?1:0)+(deck(x,z-1)?1:0)+(deck(x,z+1)?1:0);
+            if(neighbours>0&&neighbours<4)put(x,1,z,"prismarine_wall");
+        }
+    }
     public static List<Cell> build(Atlas map){
         var w=new MoonCity(map);
-        w.streets();w.water();w.populate();
+        w.streets();w.water();w.populate();w.railings();
         // Place the seabed and quay before source water and surface fittings.
         var result=new ArrayList<>(w.blocks.values());
         result.sort(Comparator.comparingInt(Cell::y));
@@ -347,8 +369,8 @@ public final class MoonCity {
     public static List<Cell> segment(Atlas a,int gate,int index){
         if(!gate(gate)||index<0||index>=span(a,gate))throw new IllegalArgumentException("bridge");
         var n=a.node(gate);
-        int x=n.x()+(gate==WEST?1:-1)*(11+index),z=n.z();
-        int d=min(index,span(a,gate)-1-index),h=min(2,d);
+        int x=landing(a,gate)+(gate==WEST?1:-1)*index,z=n.z();
+        int last=span(a,gate)-1,d=min(index,last-index),h=min(2,d);
         var edit=new ArrayList<Cell>(14);
         for(int lane=-2;lane<=2;lane++){
             int v=z+lane;
@@ -359,8 +381,11 @@ public final class MoonCity {
             edit.add(new Cell(x,Y+h/2,v,stone));
             if(h==1)edit.add(new Cell(x,Y+1,v,Terraces.SLABS[TIER]));
             if(rail){
-                edit.add(new Cell(x,Y+1+(h+1)/2,v,index%4==1?LIGHT:BRONZE));
+                edit.add(new Cell(x,Y+1+(h+1)/2,v,index%4==1?LIGHT:"prismarine_wall"));
                 if(index%4==1)edit.add(new Cell(x,Y+2+(h+1)/2,v,JADE));
+            }else if(index==last){
+                edit.add(new Cell(x,Y+1,v,"air"));
+                edit.add(new Cell(landing(a,gate),Y+1,v,"air"));
             }
         }
         return edit;

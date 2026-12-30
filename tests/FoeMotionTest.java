@@ -19,10 +19,12 @@ public final class FoeMotionTest {
         final Map<Navigation.Tile,Double> feet=new HashMap<>();
         final int deck;
         int reads;
-        World(Journey run){
+        World(Journey run){this(run,false);}
+        World(Journey run,boolean legacy){
             var names=new TierTest.Floor();
             deck=height(run.id());
             for (var c:room(run.id(),run.origin)){
+                if(legacy)c=Terraces.raise(c,max(0,4-abs(c.x())),run.id()/3);
                 for (var b:c.blocks())
                     blocks.put(new BlockPos(b.x(),b.y()-Y+deck,b.z()+run.origin),names.state(b.block()));
                 if(c.walkable())feet.put(new Navigation.Tile(c.x(),c.z()+run.origin),deck+1+c.halfSteps()*.5);
@@ -128,7 +130,7 @@ public final class FoeMotionTest {
         Journey run=new Journey(0,Journey.Phase.COMBAT);
         World w=new World(run);
         Hero p=new Hero(w,Y+1);
-        Guard m=new Guard(w,.5,Y+2,.5);
+        Guard m=new Guard(w,.5,Y+1,.5);
         FoeMotion ai=new FoeMotion();
         p.x=7.5;p.z=.5;p.y=w.support(p.x,p.z,.3);
         ai.tick(w,run,m,p,.15,1,false);
@@ -191,14 +193,14 @@ public final class FoeMotionTest {
         Journey run=new Journey(0,Journey.Phase.COMBAT);
         World w=new World(run);
         Hero p=new Hero(w,Y+1);
-        Guard m=new Guard(w,.5,Y+2,-1.5);
+        Guard m=new Guard(w,.5,Y+1,-1.5);
         p.x=.5;p.z=1.5;p.y=w.support(p.x,p.z,.3);
         // Close enough to attack through a wall but no line of sight.
         w.blocks.put(new BlockPos(0,Y+2,0),SOLID);
         w.blocks.put(new BlockPos(0,Y+3,0),SOLID);
         chase(w,run,m,p,false,4);
         FoeMotion ai=new FoeMotion();
-        m.m_6034_(.5,Y+2,-1.5);
+        m.m_6034_(.5,Y+1,-1.5);
         ai.tick(w,run,m,p,0,1,false);
         ai.tick(w,run,m,null,.2,1,false);
         p.z=10.5;
@@ -206,11 +208,15 @@ public final class FoeMotionTest {
         check(m.x==.5&&m.z==-1.5,"wind-up, absent or outside player");
         m.m_6034_(14.5,Y-3,2);
         ai.tick(w,run,m,null,0,1,false);
-        check(m.x==.5&&m.z==-1.5&&m.y==Y+2,"return to safe waypoint");
+        check(m.x==.5&&m.z==-1.5&&m.y==Y+1,"return to safe waypoint");
         w.blocks.remove(new BlockPos(0,Y,-2));
         ai.tick(w,run,m,null,0,1,false);
         check(w.supports(m.x,m.y,m.z,.35),"unsafe last waypoint rejected");
-        check(stairs>100,"exercise the terraces");
-        System.out.println("Pass (test doubles): "+simulations+" guard chases across 32 arenas, "+stairs+" half-block steps, "+balconies+" ranged balcony approaches, broad footprints, cover, braking, boundary and void recovery.");
+        check(stairs==0,"ordinary combat must stay level");
+        var old=new World(run,true);
+        var target=new Hero(old,Y+1);target.x=6.5;target.z=.5;
+        chase(old,run,new Guard(old,-5.5,Y+1,.5),target,false,1.7);
+        check(stairs==8,"legacy terrace ascent and descent");
+        System.out.println("Pass (test doubles): "+simulations+" guard chases across 32 arenas, "+stairs+" legacy half-block steps, "+balconies+" ranged balcony approaches, broad footprints, cover, braking, boundary and void recovery.");
     }
 }

@@ -46,19 +46,17 @@ final class Spans {
             default -> b<=5&&(u<3||b<=3)&&!(u<2&&b==3);  // double orbit
         };
     }
-    // Rails follow only the outside of the detour. The missing strip remains
-    // open to the void all the way down; the lit cut stones warn of the edge.
+    // Keep the gap visible through the guard rails at both ends.
     private static boolean rim(int from,int x,int d){
         if(abs(abs(x)-6)<2&&abs(d-16)<=1)return false;
+        // Close the outside shoulder where an asymmetrical landing meets the old walkway.
+        if(abs(x)==10&&abs(d-16)<=3)return true;
         return deck(from,x-1,d)||deck(from,x+1,d)||deck(from,x,d-1)||deck(from,x,d+1);
     }
     static int halfSteps(int from,int x,int z){
         int a=abs(x),d=distance(from,z);
         if(!work(a,d)||from%3==2)return 0;
-        int h=min(4,min(a-1,11-a));
-        if(from/3==0||from/3==2||abs(d-16)<=1)h=min(h,2);
-        if(!deck(from,x,d))return d==10?0:h+(h&1);
-        return h;
+        return min(2,min(a-1,11-a));
     }
     static List<Column> reshape(int from,List<Column> original,Palette p){
         int tier=from/3;
@@ -79,6 +77,7 @@ final class Spans {
             cells.add(new Cell(x,Y-1,z,p.base()));
             cells.add(new Cell(x,Y,z,tile));
             if(broken){
+                cells.add(new Cell(x,Y+1,z,"polished_blackstone_brick_wall"));
                 int depth=2+floorMod(x*3+z*5,4);
                 for(int j=2;j<=depth;j++)
                     cells.add(new Cell(x,Y-j,z,j==depth?p.tarnish():p.base()));

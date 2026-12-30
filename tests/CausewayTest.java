@@ -85,14 +85,34 @@ public final class CausewayTest {
             }
         }
         check(physical.size()==blocks.values().stream().filter(Surface::walkable).count(),"stranded floor");
+        // Reconstruct the entire floor with every valid gate open. No legal
+        // step has a missing neighbour, even around the two ends of each gap.
+        for(Node n:plan.nodes()){
+            for(var c:Arena.chamber(n)){
+                Tile t=new Tile(c.x(),c.z());
+                check(blocks.put(t,c.walkable()?Surface.FLOOR:Surface.BLOCKED)==null,"room/bridge overlap");
+                check(!c.walkable()||c.halfSteps()==0,"raised encounter tile");
+            }
+            for(int i=-1;i<=1;i++){
+                if(n.row()>0)blocks.put(new Tile(n.x()+i,n.z()+9),Surface.FLOOR);
+                if(!n.exits().isEmpty())blocks.put(new Tile(n.x()+i,n.z()-9),Surface.FLOOR);
+            }
+        }
+        for(var e:blocks.entrySet())if(e.getValue().walkable()){
+            var t=e.getKey();
+            check(e.getValue().steps<=2,"oversized stair");
+            for(int d:new int[]{-1,1})
+                check(blocks.containsKey(t.step(0,d))&&blocks.containsKey(t.step(d,0)),"exposed edge "+t);
+        }
     }
     public static void main(String[] args){
         int runs=args.length==0?4:Integer.parseInt(args[0]);
         for(int seed=1;seed<=runs;seed++)for(int tier=0;tier<Arena.TIERS;tier++){
-            try{verify(Atlas.generate(149297119*seed,tier));}
-            catch(Throwable e){throw new AssertionError("map seed "+(149297119*seed)+" tier "+tier,e);}
+            int key=(149297119*seed)&Integer.MAX_VALUE;
+            try{verify(Atlas.generate(key,tier));}
+            catch(Throwable e){throw new AssertionError("map seed "+key+" tier "+tier,e);}
         }
         check(bonuses==2*gaps,"missing rewards");
-        System.out.println("Pass: "+runs*Arena.TIERS+" random floors, "+edges+" links, "+gaps+" open 3x3 gaps, "+bonuses+" rewards, isolated lanes and shoulder clearance.");
+        System.out.println("Pass: "+runs*Arena.TIERS+" random floors, "+edges+" links, "+gaps+" guarded 3x3 gaps, "+bonuses+" rewards, level rooms, enclosed edges, isolated lanes and shoulder clearance.");
     }
 }

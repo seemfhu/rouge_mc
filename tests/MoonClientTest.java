@@ -131,7 +131,7 @@ public class MoonClientTest {
             sync(OPEN,0);
             if(interrupt){
                 for(int i=0;i<90;i++)move();
-                check(distance(gate)<10&&chart().labels.containsKey("N"),"manual takeover must cancel the route");
+                check(distance(gate)<10&&chart().labels.containsKey("进王庭"),"manual takeover must cancel the route");
             }
         }
     }
@@ -142,8 +142,8 @@ public class MoonClientTest {
         check(ui.find("北市").z()<ui.find("王庭").z()&&ui.find("王庭").z()<ui.find("码头").z(),"north/south");
         SimpleChannel.last=null;
         ui.click("王庭");ui.click("北市");
-        check(SimpleChannel.last==null&&chart().labels.containsKey("N"),"locked island is not a ground click");
-        PickerTest.press(west?78:77);
+        check(SimpleChannel.last==null&&chart().labels.containsKey("西水闸"),"locked island is not a ground click");
+        chart().click(west?"西廊":"东廊");
         c.walk(west?WALK_W:WALK_E);
         chart().click("北市");
         c.walk(west?WEST:EAST);
@@ -166,17 +166,77 @@ public class MoonClientTest {
         for(int i=0;i<12;i++)c.move();
         for(int[] d:new int[][]{{320,180},{320,240},{400,240},{640,360}}){
             var v=new Chart(d[0],d[1]).draw();
-            for(String s:List.of("N","M",",","西闸","西廊","北市","王庭","东闸","东廊","码头"))v.find(s);
+            for(String s:List.of("进王庭","东水闸","逛北市","西闸","西廊","北市","王庭","东闸","东廊","码头"))v.find(s);
+            for(String s:List.of("N","M",","))check(!v.labels.containsKey(s),"outdated shortcuts");
+            for(String s:List.of("进王庭","东水闸","逛北市"))check(v.find(s).x()>d[0]*.68,"side buttons");
         }
-        PickerTest.press(44);c.walk(WALK_W);
+        chart().click("西廊");c.walk(WALK_W);
         for(int i=0;i<10;i++)c.move();
         chart().click("北市");c.walk(MARKET);
         for(int i=0;i<10;i++)c.move();
         chart().click("东闸");c.walk(EAST);
         c.fight(false);
         for(int i=0;i<12;i++)c.move();
-        check(gates(c.seen)==2&&chart().labels.keySet().stream().anyMatch(s->s.contains("潮")),"double gate");
-        PickerTest.press(77);c.walk(BOSS);
+        check(gates(c.seen)==2&&chart().labels.containsKey("停止"),"double gate automatic travel");
+        c.walk(BOSS);
+    }
+    private static void tour(boolean west)throws Exception{
+        City c=new City(west?923:199);
+        int gate=west?WEST:EAST;
+        for(int i=0;i<20;i++)c.move();
+        check(c.distance(SOUTH)<.1,"wait for a route");
+        chart().click(west?"西水闸":"东水闸");
+        c.walk(gate);c.fight(false);
+        for(int i=0;i<50;i++)c.move();
+        check(c.distance(gate)<10&&chart().labels.containsKey("逛北市"),"never choose a second encounter");
+        chart().click("进王庭");c.walk(BOSS);
+        check(gates(c.seen)==1,"single sluice preserved");
+        c.seen=mark(c.seen,BOSS);c.sync(OPEN,VaultNet.STYLE);
+        for(int i=0;i<15;i++)c.move();
+        c.sync(OPEN,0);
+        for(int i=0;i<130;i++){
+            c.move();
+            if(c.player.z-ORIGIN-c.a.node(BOSS).z()-.5<=-4.5)return;
+        }
+        throw new AssertionError("automatic lift after boss reward");
+    }
+    private static void interruptions()throws Exception{
+        City c=new City(790);
+        c.hunt=-1;c.sync(OPEN,0);
+        // Stop even before the enable packet has been acknowledged.
+        chart().click("西水闸");
+        check(new VaultNet.Action(VaultNet.HUNT,1).equals(SimpleChannel.last),"click restarts automation");
+        chart().click("停止");
+        check(new VaultNet.Action(VaultNet.HUNT,0).equals(SimpleChannel.last),"cancel before server acknowledgement");
+        for(int i=0;i<18;i++)c.move();
+        check(c.distance(SOUTH)<.1,"stop must not restart");
+        chart().click("西水闸");
+        c.hunt=0;c.sync(OPEN,0);
+        for(int i=0;i<6;i++)c.move();
+        // Force an extra offer to arrive just after the client chose a fork.
+        c.sync(OPEN,VaultNet.STYLE);
+        for(int i=0;i<10;i++)c.move();
+        double d=c.distance(SOUTH);
+        SimpleChannel.last=null;
+        PickerTest.click(317,158);
+        for(int i=0;i<35;i++)c.move();
+        check(abs(c.distance(SOUTH)-d)<.1&&SimpleChannel.last==null,"late reward blocks route input");
+        c.sync(OPEN,0);
+        for(int i=0;i<16;i++)c.move();
+        check(c.distance(SOUTH)>d+1,"same route resumes after late reward");
+        PickerTest.press(79);
+        for(int i=0;i<10;i++)c.move();
+        d=c.distance(SOUTH);
+        for(int i=0;i<20;i++)c.move();
+        check(abs(c.distance(SOUTH)-d)<.1,"forge modal halts travel");
+        PickerTest.press(79);
+        c.walk(WEST);
+        c.sync(COMBAT,0);
+        for(int i=0;i<25;i++)c.move();
+        check(c.distance(WEST)<10&&!chart().labels.containsKey("停止"),"combat takes control");
+        c.fight(false);
+        for(int i=0;i<14;i++)c.move();
+        check(chart().labels.containsKey("进王庭"),"fight and reward handoff");
     }
     private static void hints()throws Exception{
         City c=new City(751);
@@ -214,7 +274,7 @@ public class MoonClientTest {
         RuntimeTest.main(new String[0]);new EmberCrypt();
         tick.phase=TickEvent.Phase.END;
         state=VaultNet.class.getDeclaredField("latest");state.setAccessible(true);
-        path(77,true,false);path(208,false,false);path(991,true,true);remote();hints();lifts();
-        System.out.println("Pass (water city client doubles): "+trips+" trips, "+moves+" movement ticks, market queue, manual cancel, shifted origin, local party position, chart, shortcuts and lifts.");
+        path(77,true,false);path(208,false,false);path(991,true,true);remote();tour(true);tour(false);interruptions();hints();lifts();
+        System.out.println("Pass (water city client doubles): "+trips+" trips, "+moves+" movement ticks, market queue, manual cancel, shifted origin, local party position, late rewards, forge suspend, automatic lifts and compact route buttons.");
     }
 }

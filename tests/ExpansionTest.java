@@ -11,7 +11,6 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraftforge.client.event.InputEvent;
 import net.minecraftforge.event.TickEvent;
@@ -45,17 +44,6 @@ public class ExpansionTest {
         System.out.println("Pass: all "+n+" unsealed walkable tiles connected, across "+TIERS+" independent tiers.");
     }
     static void transfer(){
-        var bag=new Inventory();
-        for(int i=0;i<36;i++)bag.items[i]=new ItemStack(7,64,64);
-        var box=new RaidTest.Chest();
-        check(Treasure.transfer(box,bag).isEmpty()&&!box.m_7983_(),"No void on full inventory");
-        check(bag.items[36].count==0&&bag.items[40].count==0,"No armor or offhand overwrite");
-        bag.items[2]=new ItemStack(2,58,64);
-        var partial=Treasure.transfer(box,bag);
-        check(partial.size()==1&&partial.get(0).count==6&&box.stacks[1].count==6&&bag.items[2].count==64,"Partial merge");
-        bag.items[3]=new ItemStack();bag.items[4]=new ItemStack();
-        check(Treasure.transfer(box,bag).size()==2&&box.m_7983_(),"Retry after clearing space");
-        check(Treasure.transfer(box,bag).isEmpty()&&bag.items[4].count==6,"No double collect");
         var d=new RaidTest.Data();
         Kit k=new Kit(d);
         for(int i=0;i<COUNT;i++){
@@ -82,9 +70,9 @@ public class ExpansionTest {
             public FriendlyByteBuf m_130055_(ItemStack s){items.add(s);return this;}
             public ItemStack m_130267_(){return items.remove();}
         };
-        var burst=new VaultNet.Burst(-3,97,-523,partial);
+        var burst=new VaultNet.Burst(-3,97,-523,java.util.List.of());
         burst.encode(buf);check(VaultNet.Burst.read(buf).equals(burst),"Burst data");
-        System.out.println("Pass (test doubles): full bag, partial transfer, retry, "+(bridges*2)+" stored side rewards and "+COUNT+" main chests, burst payload.");
+        System.out.println("Pass (test doubles): currency-only chests, "+(bridges*2)+" stored side rewards and "+COUNT+" main chests, burst payload.");
     }
     static class Walkway extends ClientTest.Terrain {
         int limit=7,spawned;

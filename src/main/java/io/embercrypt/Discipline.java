@@ -28,6 +28,14 @@ public enum Discipline {
             default -> "";
         };
     }
+    public Doctrine doctrine(){
+        return switch(this){
+            case FIRE,ICE -> Doctrine.MIGHT;
+            case ENDER -> Doctrine.HAWK;
+            case NATURE -> Doctrine.BLOOD;
+            default -> Doctrine.NONE;
+        };
+    }
     static Discipline school(Skill s){
         if(s==null)return NONE;
         return switch(s){

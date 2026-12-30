@@ -56,7 +56,7 @@ public class SpecHudTest {
             var s=Spec.card(second,i);
             click(99+98*i,104);sent(i,second);hud.draw();
             check(hud.has(s.bonus)&&hud.has(s.set.title)&&hud.has(s.partner.title),"inspect branch "+s);
-            if(i>0)check(hud.has(s.spell.title)&&hud.has("赠术存入法术库"),"minor spell "+s);
+            if(i>0)check(!hud.has(s.spell.title)&&hud.has("专精被动")&&hud.has("可在 O 页重铸"),"minor spell "+s);
             press(49+i);sent(i,second);
         }
         tiny.draw();small.draw();
@@ -80,23 +80,10 @@ public class SpecHudTest {
         click(233,39);hud.draw();check(hud.has("已觉醒")&&hud.has(Spec.ORBIT.upgrade),"awakened effect");
         check(hud.has("联动触发")&&!hud.has("充能 0/1"),"orbit trigger instead of an empty gauge");
         click(252,95);press(79);press(263);press(74);hud.draw();
-        check(hud.has("独立冷却 5.4s"),"learned exclusive cooldown");
-        check(hud.has("3/3")&&hud.has("专属法术")&&hud.has("未学")&&hud.has("2 秒"),"wrap picker, keep J out, link reduction");
-        for(int i=0;i<8;i++){
-            var s=Spec.read(i+1);
-            check(hud.has(s.spell.title)&&hud.has(s.spell.summary()),"catalog "+s);
-        }
-        press(49);click(108,69);hud.draw();
-        check(SimpleChannel.last==null&&hud.has(Spec.BRAND.title)&&hud.has("独立冷却 3.2s"),"locked exclusive name and cooldown");
-        press(262);hud.draw();check(hud.has("1/3"),"third page wraps");
-        press(262);press(55);press(56);hud.draw();
-        check(SimpleChannel.last==null&&hud.has("2/3")&&!hud.has(Skill.BRAND.title),"no spill into second page");
-        click(272,37);small.draw();hud.draw();
-        press(52);sent(VaultNet.SELECT,(Skill.ARCANE.ordinal()<<8)|Skill.ORBIT.ordinal());
-        latest.set(null,run(0,Spec.BRAND,Spec.HAIL,false));
-        press(79);click(291,200);click(220,37);hud.draw();
-        check(hud.has("3/3")&&hud.has("选副法术"),"reserve and left arrow");
-        click(256,152);sent(VaultNet.RESERVE,(Skill.FIRE.ordinal()<<8)|Skill.HAIL.ordinal());
-        System.out.println("Pass (HUD doubles): specializations, 2/3-way choices, charge, sets, passive bonuses, awakening, J isolation, 8 exclusive skills and compact layouts.");
+        check(hud.has("双槽重铸")&&hud.has("2 秒")&&hud.has(Spec.ORBIT.spell.title),"awakened link is reflected in the loadout");
+        press(49);press(262);press(90);small.draw();hud.draw();
+        check(SimpleChannel.last==null&&!hud.has("未学")&&!hud.has(Skill.BRAND.title),"no unrelated spell catalog or hidden swaps");
+        right();hud.draw();check(!hud.has("双槽重铸"),"exit reforge panel");
+        System.out.println("Pass (HUD doubles): specializations, 2/3-way choices, charge, sets, passive bonuses, awakening, J isolation, two equipped slots and compact layouts.");
     }
 }

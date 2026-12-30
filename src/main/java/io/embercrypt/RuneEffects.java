@@ -21,12 +21,15 @@ final class RuneEffects {
     private record Effect(Kind kind,long tick,Skill skill,int target,float power,Point source,double radius){}
     private final List<Effect> queue=new ArrayList<>();
     private int room=-1,origin,node;
-    private int count,strikes;
+    private int count,strikes,core;
     private Skill element;
-    private long expiry;
+    private long expiry,nextSiphon;
+    private void reset(){
+        queue.clear();strikes=core=count=0;element=null;nextSiphon=0;
+    }
     private void enter(Journey run){
         if(run.id()!=room||run.origin!=origin||run.node()!=node||run.phase()!=Journey.Phase.COMBAT){
-            queue.clear();strikes=count=0;element=null;
+            reset();
             room=run.id();origin=run.origin;node=run.node();
         }
     }
@@ -44,10 +47,21 @@ final class RuneEffects {
         enter(run);
         add(new Effect(Kind.PULSE,p.m_284548_().m_46467_()+1,element,-1,power,Point.at(target),4));
     }
-    void strike(ServerPlayer p,Journey run,Mob target,float power){
-        if(!valid(p,run))return;
+    // Shared by both equipped spells (including Iron projectiles) and landed weapon hits.
+    // A pulse has no primary marker. Its splash, echoes and chained hits cannot trigger it again.
+    private void thunder(long now,Kit k,Mob target){
+        int power=4+2*RelicSet.STORM.level(k.relics);
+        add(new Effect(Kind.PULSE,now+1,Skill.LIGHTNING,-1,power,Point.at(target),3));
+    }
+    void weaponHit(ServerPlayer p,Journey run,Kit k,Mob target){
+        if(!k.has(Sigil.HUNTER)&&!k.has(Relics.CORE)||k.offer!=0||!valid(p,run))return;
         enter(run);
-        if(++strikes>=3){strikes=0;burst(p,run,target,power,Skill.SHOCK);}
+        if(k.has(Relics.CORE)&&++core>=2){
+            core=0;thunder(p.m_284548_().m_46467_(),k,target);
+        }
+        if(k.has(Sigil.HUNTER)&&++strikes>=3){
+            strikes=0;burst(p,run,target,Sigil.HUNTER.power(k),Skill.LIGHTNING);
+        }
     }
     void step(ServerPlayer p,Journey run,float power){
         if(!valid(p,run))return;
@@ -81,14 +95,17 @@ final class RuneEffects {
         enter(run);
         long now=p.m_284548_().m_46467_();
         int life=SIPHON.rank(ranks);
-        if(life>0&&p.m_21223_()<p.m_21233_())p.m_5634_(life);
+        if(life>0&&now>=nextSiphon&&p.m_21223_()<p.m_21233_()){
+            p.m_5634_(life);nextSiphon=now+20;
+        }
         Kit k=Raid.of(p).kit;
+        if(k.has(Relics.THUNDER))thunder(now,k,hit);
         stars.impact(p,run,k,hit);
         stars.spellHit(p,run,k,skill,hit);
         // Chain lightning already spends its extra jumps in the projectile's own victim list.
         if(skill!=Skill.CHAIN)chain(p,run,skill,hit,power,CHAIN.rank(ranks)+(k.has(Sigil.ARC)?1:0));
         boolean star=k.has(Sigil.STAR);
-        int rank=max(star?1:0,RESONANCE.rank(ranks));
+        int rank=RESONANCE.rank(ranks)+(star?1:0);
         if(rank==0)return;
         if(now>=expiry){element=null;count=0;}
         boolean trigger=element!=null&&(star||element!=skill||count>=2);
@@ -130,7 +147,7 @@ final class RuneEffects {
     void tick(ServerPlayer p,Journey run,Kit kit,MagicSchool school){
         enter(run);
         stars.tick(p,run,kit,school);
-        if(!valid(p,run)||kit.offer!=0){queue.clear();strikes=count=0;element=null;return;}
+        if(!valid(p,run)||kit.offer!=0){reset();return;}
         if(queue.isEmpty())return;
         long now=p.m_284548_().m_46467_();
         List<Effect> due=new ArrayList<>();

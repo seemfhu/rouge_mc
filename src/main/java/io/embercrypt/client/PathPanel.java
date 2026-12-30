@@ -25,7 +25,7 @@ final class PathPanel {
         box(g,x+6,y+1,290,1,0xffffdc9a);
         icon(g,27,x+9,y+6,17);
         label(g,x+31,y+11,opening?"选择流派":"本局成长",GOLD);
-        label(g,x+113,y+11,opening?"起始法术与天赋  ·  按 1–4 或点击":"学习法术或强化天赋  ·  按 1–3 或点击",DIM);
+        label(g,x+113,y+11,opening?"起始法术与天赋  ·  按 1–4 或点击":"补副槽或升级天赋  ·  按 1–3 或点击",DIM);
         box(g,x+9,y+25,284,1,EDGE);
         if(opening)paths(g,x,y,hot);
         else study(g,x,y,hot,f);
@@ -49,11 +49,12 @@ final class PathPanel {
             label(g,a+8,b+39,"天赋   "+path.talent,path.color);
             label(g,a+8,b+51,path.detail,WHITE);
         }
-        if(hot<0)label(g,x+11,y+175,"本局流派固定  ·  成长时可学习其他流派的主动法术",DIM);
+        if(hot<0)label(g,x+11,y+175,"选流派后自动出战  ·  首战选副槽或强化天赋",DIM);
         else{
             var path=Discipline.at(hot);
             label(g,x+11,y+175,path.talent+"  1 级",path.color);
             label(g,x+100,y+175,path.rankText(1),WHITE);
+            label(g,x+221,y+175,"战法  "+path.doctrine().title,GOLD);
         }
     }
     private static void study(GuiGraphics g,int x,int y,int hot,VaultNet.Frame f){
@@ -86,7 +87,7 @@ final class PathPanel {
         }else{
             label(g,x+12,y+150,"主    "+slot.skill().title,slot.skill().color);
             label(g,x+108,y+150,"副    "+(slot.reserve()==null?"空":slot.reserve().title),GOLD);
-            label(g,x+210,y+150,"O  管理法术",DIM);
+            label(g,x+210,y+150,"O  双槽重铸",DIM);
             Skill partner=slot.skill();
             String link=card==null?"":Discipline.link(partner,card.skill);
             if(card!=null&&link.isEmpty()&&slot.reserve()!=null){
@@ -94,7 +95,7 @@ final class PathPanel {
                 link=Discipline.link(partner,card.skill);
             }
             if(!link.isEmpty())label(g,x+12,y+168,"搭配"+partner.title+"   ·   "+link+"   / "+slot.linkSeconds()+" 秒",MINT);
-            else label(g,x+12,y+168,equip&&(card==null||card.skill!=Skill.HEAL)?"攻击法术可装入空副槽，开启自动施法后轮换":"已装备的法术保持不变，按 O 可替换",DIM);
+            else label(g,x+12,y+168,equip&&(card==null||card.skill!=Skill.HEAL)?"选主动立即装入副槽，选天赋可等专精补槽":"已有双槽保持不变",DIM);
         }
     }
 
@@ -113,7 +114,7 @@ final class PathPanel {
         label(g,x+74,y+73,"副 "+(slot.reserve()==null?"空":slot.reserve().title),GOLD);
         String link=Discipline.link(slot.skill(),slot.reserve());
         label(g,x,y+88,link.isEmpty()?"双槽联动":"双槽联动   ·   每 "+slot.linkSeconds()+" 秒",DIM);
-        String empty=slot.skill()==Skill.HEAL?"治疗仅限主槽":slot.reserve()==null?"按 O 配置副法术":"当前组合无联动";
+        String empty=slot.skill()==Skill.HEAL?"治疗仅限主槽":slot.reserve()==null?"等待首战或专精":"当前组合无联动";
         label(g,x,y+101,link.isEmpty()?empty:link,link.isEmpty()?DIM:MINT);
     }
 }

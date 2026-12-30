@@ -61,6 +61,8 @@ final class Combat {
     private static CombatStats stats(ServerPlayer p,Weapon w,Kit kit,Ammo ammo,boolean focus){
         return Criticals.totals(p,CombatStats.of(kit,w,p.m_21133_(Attributes.f_22281_),p.m_21133_(Attributes.f_22283_),ammo.count,focus));
     }
+    private long swingAt=Long.MIN_VALUE;
+    void manualSwing(long now){swingAt=now;}
     State tick(ServerPlayer p,Journey run,Kit kit){
         var stack=p.m_21205_();
         Weapon w=Weapon.resolve(Weapon.key(stack));
@@ -68,6 +70,7 @@ final class Combat {
         CombatStats stats=stats(p,w,kit,arrows,false);
         long now=p.m_284548_().m_46467_();
         boolean armed=w.enabled()&&!stats.emptyBow();
+        kit.canStrike=armed; // Hint for upcoming drafts. Never used to authorize an attack.
         boolean missile=kit.skill.missile()||kit.reserve!=null&&kit.reserve.missile();
         if(run.phase()!=Journey.Phase.COMBAT||kit.offer!=0||!armed&&!missile
            ||p.m_6117_()||p.f_36096_!=p.f_36095_){
@@ -85,7 +88,9 @@ final class Combat {
         face(p,target);
         // A distant spell preference must not suppress a melee hit on a nearby guard.
         Mob primary=p.m_20280_(target)<=stats.radius()*stats.radius()?target:list.get(0);
-        if(armed&&kit.attack<=0&&p.m_20280_(primary)<=stats.radius()*stats.radius()){
+        boolean attacking=kit.hunt||kit.path==Discipline.NONE||swingAt!=Long.MIN_VALUE&&now>=swingAt&&now-swingAt<=1;
+        swingAt=Long.MIN_VALUE;
+        if(attacking&&armed&&kit.attack<=0&&p.m_20280_(primary)<=stats.radius()*stats.radius()){
             if(primary!=target)face(p,primary);
             var hit=DamageRules.Hit.roll(stats,kit,run,stats.apothic()?0:ThreadLocalRandom.current().nextInt(100));
             var adapter=ADAPTERS.get(w);

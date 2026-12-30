@@ -152,15 +152,16 @@ final class PickupHud {
                     flash>3?2:1,tint(0xffdd6b,flash*35));
             }
         }
-        // Use the same choice-row bounds as the click handler, including short screens.
-        int topEdge=43,buttonTop=h,buttonBottom=h;
+        // Keep floating receipts over the hero, left of the right-hand route
+        // panel. Only the final completion banner still spans the centre.
+        int topEdge=43,buttonTop=h,buttonBottom=h,right=w-1;
         var f=VaultNet.frame();
         if(f!=null){
-            if(f.phase()==Journey.Phase.COMPLETE.ordinal()||f.seed()==0&&Crossing.next(f)>=0){
+            if(f.phase()==Journey.Phase.COMPLETE.ordinal()){
                 buttonTop=VaultHud.buttonY(h)-9;buttonBottom=buttonTop+37;
-            }else if(f.seed()!=0&&f.phase()==Journey.Phase.OPEN.ordinal()){
+            }else if(Crossing.next(f)>=0){
                 var band=AtlasHud.row(w,h,f);
-                if(band!=null){buttonTop=band.y();buttonBottom=band.y()+band.height();}
+                if(band!=null)right=min(band.x()-3,w-(Moon.city(f.atlas())?133:123));
             }
             if(f.phase()==Journey.Phase.COMBAT.ordinal()&&w<394)topEdge=59;
         }
@@ -175,7 +176,7 @@ final class PickupHud {
             int yy=base-row*14;
             String text=l.text();
             int width=Minecraft.m_91087_().f_91062_.m_92895_(text)+19;
-            int left=max(1,min(w-width-1,cx-width/2));
+            int left=max(1,min(right-width,cx-width/2));
             box(g,left+2,yy,width-4,12,tint(0x0a101b,alpha*3/4));
             box(g,left,yy+2,width,8,tint(0x101726,alpha*3/4));
             icon(g,l.kind,l.relic,left+7,yy+6,0,alpha);
@@ -188,7 +189,7 @@ final class PickupHud {
             if(y0+18>buttonTop&&y0<buttonBottom+2)y0=buttonBottom+2;
             if(!lines.isEmpty()&&y0<base+14)y0=base+14;
             if(y0+16>h)return;
-            int x0=max(2,min(w-36*n-2,cx-18*n));
+            int x0=max(2,min(right-36*n,cx-18*n));
             for(int i=0;i<n;i++){
                 var s=stacks.get(start+i);
                 int x0i=x0+36*i;

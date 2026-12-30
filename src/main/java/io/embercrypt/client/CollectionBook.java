@@ -147,7 +147,7 @@ final class CollectionBook {
             icon(g,spell(slot.skill()),a+26,b+2,16);
             if(slot.reserve()!=null)icon(g,spell(slot.reserve()),a+44,b+2,16);
         }
-        label(g,a+65,b+6,"O  换法术",GOLD);
+        label(g,a+65,b+6,"O  重铸",GOLD);
         label(g,a,b+24,"技能强化",DIM);
         for(var rune:RUNES){
             int i=rune.ordinal(),x=a+20*i,y=b+35,n=rune.rank(f.runes());

@@ -130,7 +130,7 @@ public final class EmberCrypt {
         home.m_128347_(KEY+"x",x);home.m_128347_(KEY+"y",y);
         home.m_128347_(KEY+"z",z);home.m_128347_(KEY+"yaw",yaw);
         home.m_128347_(KEY+"pitch",pitch);
-        tip(p,"§6"+run.title()+"  §f左键移动  ·  I 图鉴  ·  B 自动战斗  ·  O 选术");
+        tip(p,"§6"+run.title()+"  §f自带装备  ·  B 自动战斗  ·  O 重铸  ·  I 图鉴");
         return run;
     }
     private static int again(CommandContext<CommandSourceStack> context)throws CommandSyntaxException{
@@ -195,12 +195,14 @@ public final class EmberCrypt {
         int id=run.id(),floor=height(id);boolean inside=false,near=false;
         VaultWorld port=new VaultWorld(level,run);
         if(Moon.city(run.atlas())){run.travel.tick(level,run,port);return;}
-        for(ServerPlayer p:List.copyOf(level.m_6907_())){
+        var team=List.copyOf(level.m_6907_());
+        boolean allChosen=true;
+        for(ServerPlayer p:team){
             if(!Raid.valid(p))continue;
             double px=p.m_20185_()-.5,z=p.m_20189_()-(run.origin+run.z()+.5);
-            if(p.m_20186_()<floor-6||abs(z)>500){
+            if(p.m_20186_()<floor+.55||abs(z)>500){
                 Passage.cancel(p);
-                land(p,level,run.checkpoint());continue;
+                land(p,level,run.checkpoint());allChosen=false;continue;
             }
             if(run.pending()&&abs(abs(px)-ISLE)<7.9&&z<=7.7&&z>=-8.8)run.select(port,px<0?-1:1);
             double x=abs(px-run.x());
@@ -210,11 +212,15 @@ public final class EmberCrypt {
             if(run.phase()==Journey.Phase.READY||run.phase()==Journey.Phase.OPEN)raid.kit.offerPath();
             boolean chosen=raid.update(p,run,x<=10&&abs(z)<12||inCourt(id,px-run.x(),z));
             if(here&&chosen)inside=true;
-            if(chosen&&run.arrive(port,px,z+run.z()))return;
+            allChosen&=chosen;
             if(chosen&&(id%3==0?atExit(x,z):x<=2.9&&z<=-4.5&&z>=-10.5))near=true;
         }
+        // A leading player must not move the shared node while a later player
+        // still has a hand to resolve. In particular, don't skip a queued second choice.
+        if(allChosen&&run.phase()==Journey.Phase.OPEN&&run.atlas()!=null)
+            for(ServerPlayer p:team)if(Raid.valid(p)&&run.arrive(port,p.m_20185_()-.5,p.m_20189_()-run.origin-.5))return;
         run.encounter.tick(level,run,port);
-        run.tick(port,inside,Passage.gate(level,run,near));
+        run.tick(port,inside&&(allChosen||run.phase()==Journey.Phase.COMBAT),Passage.gate(level,run,near&&allChosen));
         if(id!=run.id()&&id%3==2)Passage.landGroup(level,run);
     }
 }

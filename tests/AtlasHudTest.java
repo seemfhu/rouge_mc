@@ -12,7 +12,7 @@ public class AtlasHudTest {
     private record Text(int x,int y,String label) {}
     private static final class Panel extends GuiGraphics {
         final int w,h;
-        final List<Text> keys=new ArrayList<>();
+        final List<Text> captions=new ArrayList<>();
         int strokes;
         String left,right;
         Panel(int w,int h){this.w=w;this.h=h;}
@@ -24,7 +24,8 @@ public class AtlasHudTest {
             check(x>=0&&y>=42&&x<w&&y<h-45,"caption bounds");
             if(text.startsWith("←"))left=text;
             if(text.endsWith("→"))right=text;
-            if(text.equals("N")||text.equals("M")||text.equals(","))keys.add(new Text(x,y,text));
+            check(!text.equals("N")&&!text.equals("M")&&!text.equals(","),"removed shortcuts");
+            captions.add(new Text(x,y,text));
             return 0;
         }
         int at(VaultNet.Frame f,int x,int y){
@@ -47,8 +48,9 @@ public class AtlasHudTest {
         try{
             var p=new Panel(320,240);
             AtlasHud.render(p,p.w,p.h,f);
-            check(VaultView.destination()==choice&&p.keys.isEmpty(),"travel replaces choices");
-            check(p.at(f,160,146)==0&&p.at(f,60,146)==-1,"stop replaces destination hitboxes");
+            check(VaultView.destination()==choice,"travel replaces choices");
+            var stop=p.captions.stream().filter(c->c.label.equals("停止")).findFirst().orElseThrow();
+            check(stop.x>220&&p.at(f,stop.x,stop.y)==0&&p.at(f,160,146)==-1,"stop replaces destination hitboxes");
         }finally{trip.set(null,null);mc.f_91074_=null;}
     }
     public static void main(String[] args)throws Exception{
@@ -61,7 +63,12 @@ public class AtlasHudTest {
                 var f=frame(plan,a,last?COMPLETE:OPEN,0);
                 var buttons=last?List.<Integer>of():a.exits().isEmpty()?List.of(0):a.exits();
                 AtlasHud.render(p,p.w,p.h,f);
-                check(p.strokes>20&&p.keys.size()==buttons.size(),"map and available choices");
+                var row=AtlasHud.row(p.w,p.h,f);
+                check(p.strokes>20&&(last?row==null:row!=null&&row.count()==buttons.size()),"map and available choices");
+                if(row!=null){
+                    check(row.width()<=104&&row.height()<=18&&row.x()>p.w*.68,"compact right rail");
+                    check(p.at(f,p.w/2,p.h-90)<0,"no central route interception");
+                }
                 if(!a.exits().isEmpty()&&p.h>=240){
                     for(var bonus:Causeways.bonuses(plan))if(bonus.source()==a.index()){
                         String marker=bonus.x()<a.x()?p.left:p.right;
@@ -70,12 +77,12 @@ public class AtlasHudTest {
                 }
                 masks|=1<<buttons.size();
                 for(int j=0;j<buttons.size();j++){
-                    var key=p.keys.get(j);
+                    var key=p.captions.get(p.captions.size()-2*buttons.size()+j*2);
+                    var info=p.captions.get(p.captions.size()-2*buttons.size()+j*2+1);
                     int x=key.x+2,y=key.y+2;
-                    check(key.label.equals(new String[]{"N","M",","}[j]),"shortcut order");
-                    check(p.at(f,x,y)==buttons.get(j),"key hits correct destination");
-                    check(p.at(f,x+12,y+12)==buttons.get(j),"reward hits same destination");
-                    check(p.at(f,x-12,y)==-1,"gutter");
+                    check(p.at(f,x,y)==buttons.get(j),"caption hits correct destination");
+                    check(p.at(f,info.x+1,info.y+2)==buttons.get(j),"reward hits same destination");
+                    check(p.at(f,row.x()-1,y)==-1&&p.at(f,x,row.top(j)-1)==-1,"gutter");
                     check(p.at(frame(plan,a,COMBAT,0),x,y)==-1&&p.at(frame(plan,a,READY,0),x,y)==-1,
                             "no combat or entrance input");
                     check(p.at(frame(plan,a,OPEN,42),x,y)==-1,"draft blocks route");
@@ -87,6 +94,6 @@ public class AtlasHudTest {
         }
         walking();
         check(masks==15,"zero, one, two and three destinations");
-        System.out.println("Pass (HUD doubles): "+total+" keyed and clickable graph destinations, 4 sizes, all branch counts, reward and panel guards.");
+        System.out.println("Pass (HUD doubles): "+total+" compact graph buttons, 4 sizes, all branch counts, reward and panel guards.");
     }
 }

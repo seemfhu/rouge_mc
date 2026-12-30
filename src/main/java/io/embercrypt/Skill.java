@@ -108,7 +108,15 @@ public enum Skill {
         Status(String title){this.title=title;}
     }
     public record Panel(Skill skill,int mask,int rank,int mana,int cost,int cooldown,boolean automatic,boolean busy,Status status,Skill reserve,
-                        Discipline path,int talent,int learned,Spec major,Spec minor,boolean awakened,int charges){
+                        Discipline path,int talent,int learned,Spec major,Spec minor,boolean awakened,int charges,int forge){
+        public Panel(Skill s,int mask,int rank,int mana,int cost,int cooldown,boolean automatic,boolean busy,Status status,Skill reserve,
+                     Discipline path,int talent,int learned,Spec major,Spec minor,boolean awakened,int charges){
+            this(s,mask,rank,mana,cost,cooldown,automatic,busy,status,reserve,path,talent,learned,major,minor,awakened,charges,0);
+        }
+        Panel options(int ids){
+            return ids==forge?this:new Panel(skill,mask,rank,mana,cost,cooldown,automatic,busy,status,reserve,path,talent,
+                    learned,major,minor,awakened,charges,ids);
+        }
         public Panel(Skill s,int mask,int rank,int mana,int cost,int cooldown,boolean automatic,boolean busy,Status status,Skill reserve,
                      Discipline path,int talent,int learned){
             this(s,mask,rank,mana,cost,cooldown,automatic,busy,status,reserve,path,talent,learned,Spec.NONE,Spec.NONE,false,0);
@@ -136,7 +144,7 @@ public enum Skill {
         public boolean low(){return mana>=0&&mana<cost;}
         void encode(FriendlyByteBuf b){
             for(int i:new int[]{skill.ordinal(),mask,rank,mana,cost,cooldown,(automatic?1:0)|(busy?2:0)|(status.ordinal()<<2)|(reserve==null?0:(reserve.ordinal()+1)<<6),path.ordinal(),talent,learned,
-                    major.ordinal()|(minor.ordinal()<<4)|(awakened?256:0),charges})b.m_130130_(i);
+                    major.ordinal()|(minor.ordinal()<<4)|(awakened?256:0),charges,forge})b.m_130130_(i);
         }
         static Panel read(FriendlyByteBuf b){
             Skill s=Skill.read(b.m_130242_());
@@ -144,7 +152,7 @@ public enum Skill {
             var path=Discipline.at(b.m_130242_()-1);
             int talent=b.m_130242_(),learned=b.m_130242_(),specs=b.m_130242_();
             return new Panel(s,mask,level,mana,cost,delay,(bits&1)!=0,(bits&2)!=0,Status.values()[(bits>>>2)&15],bits>>>6==0?null:Skill.read((bits>>>6)-1),path,talent,learned,
-                    Spec.read(specs&15),Spec.read((specs>>>4)&15),(specs&256)!=0,b.m_130242_());
+                    Spec.read(specs&15),Spec.read((specs>>>4)&15),(specs&256)!=0,b.m_130242_(),b.m_130242_());
         }
     }
 }

@@ -243,13 +243,12 @@ enum Bestiary {
         String gear=weapon.isEmpty()?"":",HandItems:[{id:\"minecraft:"+weapon+"\",Count:1b},{}],HandDropChances:[0f,0f]";
         String extra=switch(body){
             case "hoglin","piglin","piglin_brute" -> ",IsImmuneToZombification:1b";
-            case "evoker" -> ",DeathLootTable:\"minecraft:empty\"";
             case "iron_golem" -> ",PlayerCreated:0b";
             default -> "";
         };
         // Live vanilla mobs supply the models. All voluntary attacks are telegraphed.
         return "summon minecraft:"+body+" "+(x+.5)+" "+FoeMotion.spawnY(level,room,x,z,wide())+" "+(z+.5)+
-            " {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,CanPickUpLoot:0b,"+
+            " {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,CanPickUpLoot:0b,DeathLootTable:\"minecraft:empty\","+
             "Tags:[\"ec_guard_"+room+"\",\"ec_duel_"+ordinal()+"\",\"ec_run_"+origin+"\"],"+
             "CustomName:'{\"text\":\""+title()+"\",\"color\":\""+color+"\"}',CustomNameVisible:"+(leader()?0:1)+"b,"+
             "Attributes:[{Name:\"minecraft:generic.max_health\",Base:"+hp+"d},"+

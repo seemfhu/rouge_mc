@@ -126,7 +126,7 @@ public final class DamageRules {
         var raid=Raid.of(p);
         raid.skills.effects.stars.strike(p,EmberCrypt.session(p.m_284548_()),raid.kit,(Mob)m);
         raid.skills.effects.stars.weaponHit(p,EmberCrypt.session(p.m_284548_()),raid.kit,(Mob)m,hit.stats().weapon());
-        if(raid.kit.has(Sigil.HUNTER))raid.skills.effects.strike(p,EmberCrypt.session(p.m_284548_()),(Mob)m,raid.kit.shockPower()*.6f);
+        raid.skills.effects.weaponHit(p,EmberCrypt.session(p.m_284548_()),raid.kit,(Mob)m);
         if(hit.critical)p.m_284548_().m_8767_(ParticleTypes.f_123797_,m.m_20185_(),m.m_20188_(),m.m_20189_(),13,.28,.26,.28,.09);
         if(s.m_7640_() instanceof Arrow arrow)FLIGHTS.remove(arrow);
     }

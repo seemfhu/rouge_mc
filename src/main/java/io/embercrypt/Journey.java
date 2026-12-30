@@ -146,7 +146,7 @@ public final class Journey {
                         switchTo(Phase.COMPLETE,world);
                     }else{
                         world.message(plan!=null&&room%3==0?"§6前厅已清空  §f领取奖励后选择路线，进入下一间时锁定":room%3==0?"§6前厅已清空  §f选择第二间，踏入门厅后锁定路线":
-                            room%3==2?"§6本层已清空  §f选择秘宝，踏上升降台":"§6精英已败  §f领取额外秘宝");
+                            room%3==2?"§6本层已清空  §f领完奖励后前往升降台":"§6精英已败  §f领取额外秘宝");
                         switchTo(Phase.OPEN,world);
                     }
                 }

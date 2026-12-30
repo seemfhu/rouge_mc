@@ -8,10 +8,9 @@ import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Container;
-import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Blocks;
 
-/** Real stacks move once on the server thread. Client-side flights carry no pickup rights. */
+/** Chests grant personal run currency only. Never touch old chest contents or the player's bag. */
 final class Treasure {
     private static final Map<ServerLevel,Map<BlockPos,Long>> LIDS=new WeakHashMap<>();
     private BlockPos last;
@@ -24,36 +23,6 @@ final class Treasure {
             return true;
         });
     }
-    /** Merge compatible stacks first. The remaining contents stay in the original chest
-     * even in creative mode, where Inventory.add may consume excess items. */
-    static List<ItemStack> transfer(Container box,Container bag){
-        var moved=new ArrayList<ItemStack>();
-        int slots=min(36,bag.m_6643_());
-        for(int s=0;s<min(27,box.m_6643_());s++){
-            ItemStack src=box.m_8020_(s);
-            if(src.m_41619_())continue;
-            ItemStack icon=src.m_41777_();
-            int before=src.m_41613_();
-            if(src.m_41753_()){
-                for(int i=0;i<slots&&!src.m_41619_();i++){
-                    ItemStack dst=bag.m_8020_(i);
-                    if(dst.m_41619_()||!dst.m_41753_()||!ItemStack.m_150942_(dst,src))continue;
-                    int count=min(src.m_41613_(),min(64,dst.m_41741_())-dst.m_41613_());
-                    if(count>0){dst.m_41769_(count);src.m_41774_(count);}
-                }
-            }
-            for(int i=0;i<slots&&!src.m_41619_();i++){
-                if(bag.m_8020_(i).m_41619_())
-                    bag.m_6836_(i,src.m_41620_(min(64,src.m_41741_())));
-            }
-            if(before!=src.m_41613_()){
-                icon.m_41774_(src.m_41613_());
-                moved.add(icon);
-            }
-        }
-        if(!moved.isEmpty()){box.m_6596_();bag.m_6596_();}
-        return List.copyOf(moved);
-    }
     static void lightCrossing(ServerLevel level,Journey run){
         long now=level.m_46467_();
         if(now%4!=0)return;
@@ -64,7 +33,7 @@ final class Treasure {
                 int y=height(run.id());
                 for(var p:level.m_6907_())if(hypot(p.m_20185_()-x,p.m_20189_()-z)<22){
                     if(b.spring())level.m_8767_(ParticleTypes.f_123804_,x,y+4.35,z,4,.25,.12,.25,.02);
-                    else if(level.m_7702_(new BlockPos(b.x(),y+1,run.origin+b.z())) instanceof Container box&&!box.m_7983_())
+                    else if(level.m_7702_(new BlockPos(b.x(),y+1,run.origin+b.z())) instanceof Container)
                         level.m_8767_(ParticleTypes.f_123810_,x,y+2.35,z,2,.35,.18,.35,.018);
                     break;
                 }
@@ -85,7 +54,7 @@ final class Treasure {
                 level.m_8767_(ParticleTypes.f_123804_,x,deck+4.45,b,4,.08,.18,.08,0);
                 level.m_8767_(ParticleTypes.f_123769_,x,deck+1.13,b,3,.18,.04,.18,.04);
             }
-            if(level.m_7702_(new BlockPos(ISLE,deck+1,(int)floor(z))) instanceof Container box&&!box.m_7983_())
+            if(level.m_7702_(new BlockPos(ISLE,deck+1,(int)floor(z))) instanceof Container)
                 level.m_8767_(ParticleTypes.f_123810_,ISLE+.5,deck+2.35,z,2,.35,.18,.35,.018);
             return;
         }
@@ -144,18 +113,15 @@ final class Treasure {
         var level=p.m_284548_();
         boolean approach=!pos.equals(last);
         if(!approach&&level.m_46467_()<nextCheck)return;
-        if(!level.m_8055_(pos).m_60713_(Blocks.f_50087_)||!(level.m_7702_(pos) instanceof Container box))return;
+        if(!level.m_8055_(pos).m_60713_(Blocks.f_50087_)||!(level.m_7702_(pos) instanceof Container))return;
         last=pos;nextCheck=level.m_46467_()+15;
         var before=Rewards.before(kit);
         boolean reward=treasury?kit.vault(key):kit.chest(key);
-        List<ItemStack> stacks=transfer(box,p.m_150109_());
-        if(!stacks.isEmpty()&&p.f_36096_!=null)p.f_36096_.m_38946_();
-        if(reward||!stacks.isEmpty()){
-            before.send(p,run,kit,pos.m_123341_()+.5,deck+1,pos.m_123343_()+.5,stacks);
+        if(reward){
+            before.send(p,run,kit,pos.m_123341_()+.5,deck+1,pos.m_123343_()+.5,List.of());
             level.m_7696_(pos,Blocks.f_50087_,1,1);
             LIDS.computeIfAbsent(level,w->new HashMap<>()).put(pos,level.m_46467_()+16);
             level.m_8767_(ParticleTypes.f_175830_,pos.m_123341_()+.5,deck+2.25,pos.m_123343_()+.5,24,.45,.55,.45,.035);
         }
-        if(approach&&!box.m_7983_())EmberCrypt.tip(p,"背包已满，剩余物品留在箱中。腾出空位后靠近即可领取。");
     }
 }

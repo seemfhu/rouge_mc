@@ -52,7 +52,7 @@ public class RaidTest {
         kit.relics=255;
         check(kit.kill(rand)==false&&!kit.kill(rand)&&kit.kill(rand));
         var stats=CombatStats.of(kit,Weapon.SWORD,5,2,0,false);
-        check(stats.normal()==805&&stats.interval()==11&&kit.radius()==6&&kit.shockTime()==60&&kit.dashTime()==18);
+        check(stats.normal()==775&&stats.interval()==11&&kit.radius()==4&&kit.shockTime()==100&&kit.dashTime()==18);
         kit.shock=70;for(int i=0;i<80;i++)kit.step();
         check(new Kit(data).shock==0);
     }
@@ -129,9 +129,9 @@ public class RaidTest {
         raid.kit.relics=EMBER.bit();raid.update(p,run,true);check(far.damage==5);
         p.x=-2;p.z=5.5;
         for(int i=0;i<15;i++)raid.update(p,run,true);
-        check(p.opens==0&&room.chest.m_7983_()&&p.bag.items[0].count==1&&p.bag.items[1].count==12&&raid.kit.gold==7&&raid.kit.potions==3);
+        check(p.opens==0&&!room.chest.m_7983_()&&p.bag.items[0].count==0&&p.bag.items[1].count==0&&raid.kit.gold==7&&raid.kit.potions==3);
         p.x=.5;raid.update(p,run,true);p.x=-2;raid.update(p,run,true);
-        check(p.opens==0&&p.bag.items[1].count==12&&raid.kit.gold==7&&raid.kit.potions==3);
+        check(p.opens==0&&p.bag.items[1].count==0&&raid.kit.gold==7&&raid.kit.potions==3);
         Raid.action(p,new VaultNet.Action(VaultNet.POTION,0));check(p.hp==18&&raid.kit.potions==2);
         Raid.action(p,new VaultNet.Action(VaultNet.POTION,0));check(p.hp==18);
         room.time++;

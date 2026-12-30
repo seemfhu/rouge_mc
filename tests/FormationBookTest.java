@@ -119,8 +119,8 @@ public class FormationBookTest {
         deliver(0,Formation.MASK);hud.draw();
         check(hud.has("已达上限")&&hud.has("7 / 7")&&hud.has("查看组合"),"right click returns to max rank passive");
         press(54);hud.draw();check(hud.has("查看组合"),"old sixth tab retired");
-        click(96,91);hud.draw();check(hud.has("选择法术"),"link to active spell selection");
-        press(79);hud.draw();check(!hud.has("烬石图鉴")&&!hud.has("选择法术"),"close spell menu");
+        click(96,91);hud.draw();check(hud.has("双槽重铸"),"link to active spell selection");
+        press(79);hud.draw();check(!hud.has("烬石图鉴")&&!hud.has("双槽重铸"),"close spell menu");
     }
     public static void main(String[] args)throws Exception{
         RuntimeTest.main(args);new EmberCrypt();

@@ -147,7 +147,8 @@ public final class PickupTest {
             for(int i=0;i<23;i++){
                 g.labels.clear();hud.draw(g,cam,.5,97,.5,.5f);
                 g.find("+7 金币");g.find("+1 药水");g.find("+48");
-                for(var c:g.labels)check(c.y()+9<=band.y()||c.y()>=band.y()+band.height(),"route and pickup overlap "+height+" "+c);
+                for(var c:g.labels)check(c.x()+c.text().length()*9<=band.x()||c.y()+9<=band.y()||c.y()>=band.bottom(),
+                        "route and pickup overlap "+height+" "+c);
                 hud.tick();
             }
         }

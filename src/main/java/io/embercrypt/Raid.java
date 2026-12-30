@@ -46,6 +46,9 @@ public final class Raid {
         keep.m_128365_("embercrypt",data);
         root.m_128365_(PERSIST,keep);
         kit=new Kit(data);
+        // A single session switch now controls travel, casts and pursuit together.
+        kit.hunt=kit.path!=Discipline.NONE;
+        kit.automatic=false;
     }
     static Raid of(ServerPlayer p){return PLAYERS.computeIfAbsent(p,Raid::new);}
     static void reset(ServerPlayer p){
@@ -139,7 +142,7 @@ public final class Raid {
                 (Spec.draft(kit.offer)&&Spec.room(kit.offer)!=run.id())){
             kit.offer=0;kit.save();
         }
-        kit.step();apply(p,true);
+        kit.defaultStyle();kit.step();apply(p,true);
         // Let old saves collect pending services, shops and boss offers first.
         boolean city=Moon.city(run.atlas());
         // Everyone in the party earns a cleared sluice or boss reward. Only customers
@@ -148,7 +151,12 @@ public final class Raid {
         if((nearby||party)&&run.phase()==Journey.Phase.OPEN){
             if(run.id()%3==2&&kit.offer==0){
                 var before=Rewards.before(kit);
-                if(kit.award(run.id(),ThreadLocalRandom.current()))before.send(p,run,kit,p);
+                int room=run.id();
+                if((kit.awards&(1<<room))==0){
+                    if(kit.offerSigil(room,Branch.BOSS,ThreadLocalRandom.current())){
+                        kit.awards|=1<<room;kit.save();
+                    }else if(kit.award(room,ThreadLocalRandom.current()))before.send(p,run,kit,p);
+                }
             }
             if(run.id()%3==1&&kit.offer==0){
                 var before=Rewards.before(kit);
@@ -158,20 +166,25 @@ public final class Raid {
                     EmberCrypt.tip(p,"§6"+run.role().title+"  §f"+run.role().info);
                 }
             }
-            if(!city||run.node()==Moon.SOUTH)kit.offerStyle();
-            // Alternate first-room rewards so growth doesn't add another dialog to each hall.
-            boolean study=kit.path!=Discipline.NONE&&run.role()==Branch.HALL&&run.id()%6==0;
-            if(study&&kit.offer==0&&(kit.studyRooms&(1<<run.id()))==0)
-                kit.offerStudy(run.id(),skills.pool(p),ThreadLocalRandom.current());
-            if(!study||(kit.studyRooms&(1<<run.id()))==0)
-                kit.offerRune(run.id(),run.role(),ThreadLocalRandom.current());
-            if(run.role()==Branch.HALL)kit.offerSpec(run.id(),ThreadLocalRandom.current());
-            kit.offerSigil(run.id(),run.role(),ThreadLocalRandom.current());
-            kit.offerFormation(run.id(),ThreadLocalRandom.current());
+            var rng=ThreadLocalRandom.current();
+            if(kit.path==Discipline.NONE){
+                kit.offerStyle(); // legacy, before choosing an origin
+                if(run.role()==Branch.HALL)kit.offerRune(run.id(),run.role(),rng);
+            }
+            if(run.role()==Branch.HALL)kit.hall(run.id(),skills.pool(p),rng);
+            if(run.id()%3==1){
+                kit.offerRune(run.id(),run.role(),rng);
+                kit.offerSigil(run.id(),run.role(),rng);
+                // Offer the floor passive in a quiet room when possible. Never lose
+                // it on routes composed entirely of shops, elites and altars.
+                boolean last=run.atlas()==null||run.current().row()==run.atlas().rows()-2;
+                if(city||last||run.role()==Branch.CAMP||run.role()==Branch.WELL||run.role()==Branch.FORGE)
+                    kit.offerFormation(run.id(),rng);
+            }
         }
         treasure.visit(p,run,kit);
         var state=combat.tick(p,run,kit);
-        var panel=skills.tick(p,run,kit,combat);
+        var panel=skills.tick(p,run,kit,combat).options(skills.hand(p,kit,origin));
         Mob target=state.target();
         var frame=new VaultNet.Frame(run.id(),run.phase().ordinal(),kit.gold,kit.potions,kit.relics,kit.offer,
             target==null?0:target.m_19879_(),target==null?0:(int)ceil(target.m_21223_()),
@@ -188,7 +201,9 @@ public final class Raid {
         Raid r=of(p);Kit k=r.kit;
         long now=level.m_46467_();
         if(msg.key()==VaultNet.HUNT){
-            if(msg.argument()==0||msg.argument()==1&&k.offer==0)k.hunt=msg.argument()==1;
+            if(msg.argument()==0||msg.argument()==1&&k.offer==0){
+                k.hunt=msg.argument()==1;k.automatic=false;
+            }
             return;
         }
         if(msg.key()==VaultNet.FOCUS){
@@ -202,7 +217,10 @@ public final class Raid {
             if(msg.argument()!=k.offer)return;
             if(k.offer==VaultNet.PATH){
                 var path=k.pickPath(msg.key());
-                if(path!=Discipline.NONE)EmberCrypt.tip(p,"§6"+path.title+"  ·  "+path.talent+"   §f"+path.detail);
+                if(path!=Discipline.NONE){
+                    k.hunt=true;k.automatic=false;k.defaultStyle();k.save();
+                    EmberCrypt.tip(p,"§6"+path.title+"  ·  "+path.talent+"   §f"+path.detail);
+                }
                 return;
             }
             if(Spec.draft(k.offer)){
@@ -211,8 +229,8 @@ public final class Raid {
                 Spec choice=k.pickSpec(msg.key());
                 if(choice==Spec.NONE)return;
                 if(k.awakened)EmberCrypt.tip(p,"§6觉醒 · "+choice.title+"  §f"+choice.upgrade);
-                else EmberCrypt.tip(p,(choice==k.major?"§6专精":"§b兼修")+" · "+choice.title+"  §f"+choice.spell.title+
-                        (choice.spell==k.reserve?" 已装入副槽":" 已学会，按 O 装备"));
+                else EmberCrypt.tip(p,(choice==k.major?"§6专精":"§b兼修")+" · "+choice.title+
+                        "  §f"+(choice.spell==k.reserve?choice.spell.title+" 已装入副槽":choice.effect));
                 return;
             }
             if(Study.draft(k.offer)){
@@ -221,7 +239,7 @@ public final class Raid {
                 Study card=k.pickStudy(msg.key());
                 if(card==Study.TALENT)EmberCrypt.tip(p,"§6"+k.path.talent+" "+k.talent+" 级  §f"+k.path.rankText(k.talent));
                 else if(card!=null)EmberCrypt.tip(p,"§b习得 "+card.skill.title+"  §f"+(card.skill==k.reserve?
-                        "已装入副槽  "+Discipline.link(k.skill,k.reserve):"按 O 装备"));
+                        "已装入副槽  "+Discipline.link(k.skill,k.reserve):"按 O 查看双槽"));
                 return;
             }
             if(Formation.draft(k.offer)){
@@ -294,12 +312,28 @@ public final class Raid {
                 k.potions--;p.m_5634_(k.has(BREW)?12:8);
             }
             case VaultNet.SHOCK -> {
-                r.skills.manual(p,EmberCrypt.session(level),k,r.combat,msg.argument());return;
+                var current=EmberCrypt.session(level);
+                if(!k.hunt&&k.path!=Discipline.NONE&&current.phase()==Journey.Phase.COMBAT&&msg.argument()==k.skill.ordinal())
+                    r.combat.manualSwing(now);
+                r.skills.manual(p,current,k,r.combat,msg.argument());return;
             }
-            case VaultNet.RESERVE -> {r.skills.reserve(p,k,msg.argument());return;}
-            case VaultNet.SELECT -> {r.skills.select(p,k,msg.argument());return;}
+            case VaultNet.REFORGE,VaultNet.STANCE -> {
+                var run=EmberCrypt.session(level);
+                if(k.path==Discipline.NONE||run.phase()!=Journey.Phase.OPEN&&run.phase()!=Journey.Phase.READY)return;
+                if(msg.key()==VaultNet.STANCE){
+                    Doctrine style=Doctrine.from(msg.argument());
+                    if(style==Doctrine.NONE||style==k.style)return;
+                    k.style=style;k.save();r.apply(p,true);
+                    EmberCrypt.tip(p,"§6战法 · "+style.title+"  §f"+style.detail);
+                }else if(Reforge.apply(k,r.skills.pool(p),r.origin,msg.argument())){
+                    EmberCrypt.tip(p,"§6重铸完成  §f"+k.skill.title+(k.reserve==null?"":" · "+k.reserve.title));
+                }
+                return;
+            }
+            case VaultNet.RESERVE -> {if(k.path==Discipline.NONE)r.skills.reserve(p,k,msg.argument());return;}
+            case VaultNet.SELECT -> {if(k.path==Discipline.NONE)r.skills.select(p,k,msg.argument());return;}
             case VaultNet.CYCLE,VaultNet.AUTO -> {
-                if(msg.argument()==k.skill.ordinal())r.skills.change(p,k,msg.key()==VaultNet.AUTO);
+                if(k.path==Discipline.NONE&&msg.argument()==k.skill.ordinal())r.skills.change(p,k,msg.key()==VaultNet.AUTO);
                 return;
             }
             case VaultNet.DASH -> {
@@ -316,7 +350,7 @@ public final class Raid {
                     start=next;
                 }
                 k.dash=k.dashTime();
-                if(k.has(Sigil.GALE))r.skills.effects.step(p,EmberCrypt.session(level),k.shockPower()*.7f);
+                if(k.has(Sigil.GALE))r.skills.effects.step(p,EmberCrypt.session(level),Sigil.GALE.power(k));
                 p.m_20334_(x*1.18,.04,z*1.18);p.f_19864_=true;
                 level.m_8767_(ParticleTypes.f_123745_,p.m_20185_(),p.m_20186_()+.3,p.m_20189_(),16,.32,.18,.32,.05);
             }

@@ -71,24 +71,15 @@ public class PathHudTest {
         var paired=frame(1,0,build(Skill.FLARE));
         String link=Discipline.link(Skill.FIRE,Skill.FLARE);
         state.set(null,paired);press(79);hud.draw();
-        check(hud.has("1/3")&&hud.has("主动 2 槽"),"old picker page first");
-        click(272,37);hud.draw();
-        check(hud.has("2/3")&&hud.has("未学")&&hud.has(link)&&hud.has("3 秒"),"click page and current link");
-        for(int i=8;i<14;i++)check(hud.has(Skill.ORDER.get(i).title),"page two skill "+i);
-        SimpleChannel.last=null;press(49);press(55);press(56);click(104,71);
-        check(SimpleChannel.last==null,"unlearned and blank hotkeys are inert");
-        press(263);hud.draw();check(hud.has("1/3"),"left arrow");
-        press(262);hud.draw();check(hud.has("2/3"),"right arrow");
-        press(52);sent(VaultNet.SELECT,(Skill.FIRE.ordinal()<<8)|Skill.GLACIER.ordinal());
-        press(79);click(291,200);click(272,37);hud.draw();
-        check(hud.has("2/3")&&hud.has("选副法术"),"reserve mode across pages");
-        click(258,112);sent(VaultNet.RESERVE,(Skill.FIRE.ordinal()<<8)|Skill.GLACIER.ordinal());
+        check(hud.has("双槽重铸")&&hud.has("战斗中仅供查看")&&hud.has(link),"read-only loadout while fighting");
+        SimpleChannel.last=null;press(49);press(90);click(104,71);
+        check(SimpleChannel.last==null,"old picker shortcuts removed");
         press(73);press(50);hud.draw();
         check(hud.has("火焰斩击")&&hud.has(Discipline.FIRE.rankText(2))&&hud.has(link),"skills tab and next rank");
         click(71,124);hud.draw();check(hud.has("法术分裂"),"runes remain selectable");
         click(80,90);hud.draw();check(hud.has("火焰斩击"),"back to talent");
         var tiny=new Small();tiny.draw();press(79);tiny.draw();press(262);tiny.draw();
         state.set(null,open);tiny.draw();state.set(null,growth);tiny.draw();
-        System.out.println("Pass (HUD doubles): four paths, growth previews, no reroll, first two spell pages, learned gates, reserve links, talent tab and 320x240 bounds.");
+        System.out.println("Pass (HUD doubles): four paths, growth previews, no reroll, combat lock, loadout, reserve links, talent tab and 320x240 bounds.");
     }
 }

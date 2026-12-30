@@ -19,6 +19,8 @@ forge('event.level.ExplosionEvent','public Level getLevel(){return null;} public
 forge('event.entity.EntityEvent','public Entity getEntity(){return null;}','class',' extends Event')
 forge('event.entity.EntityMobGriefingEvent','','class',' extends EntityEvent')
 forge('event.entity.living.LivingEvent','public LivingEntity getEntity(){return null;}','class',' extends EntityEvent')
+forge('event.entity.living.LivingDropsEvent','','class',' extends LivingEvent')
+forge('event.entity.living.LivingExperienceDropEvent','','class',' extends LivingEvent')
 forge('event.entity.living.LivingHealEvent','','class',' extends LivingEvent')
 forge('event.entity.living.LivingDestroyBlockEvent','','class',' extends LivingEvent')
 forge('event.entity.living.LivingDeathEvent','public DamageSource getSource(){return null;}','class',' extends LivingEvent')

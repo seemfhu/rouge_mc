@@ -9,8 +9,8 @@ public enum Branch {
     HUNT("猎场","精英战 · 额外秘宝","red_stained_glass",0xffff8865),
     FORGE("铁砧坊","本局基础伤害 +2","orange_stained_glass",0xffffb363),
     SHOP("行商","用金币选购补给","yellow_stained_glass",0xffffda83),
-    STORM("雷殿","雷印 +1 · 技能三选一","blue_stained_glass",0xff81ccff),
-    ARCHIVE("藏书阁","技能三选一 · 金币 +8","cyan_stained_glass",0xff58e1db),
+    STORM("雷殿","法术 +1 · 强化三选一","blue_stained_glass",0xff81ccff),
+    ARCHIVE("藏书阁","强化三选一 · 金币 +8","cyan_stained_glass",0xff58e1db),
     WELL("星泉","回满生命 · 法术 +1","light_blue_stained_glass",0xff97d8ff),
     BARGAIN("血祭坛","契印 · 上限减 1 心","magenta_stained_glass",0xffff7695),
     BOSS("首领厅","击败本层首领","purple_stained_glass",0xffdc9dff);

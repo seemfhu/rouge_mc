@@ -24,7 +24,7 @@ public final class MoonPlate {
         return switch(b){
             case "dark_prismarine" -> 0x195b65;
             case "prismarine_bricks" -> 0x589f99;
-            case "prismarine" -> 0x3d8e85;
+            case "prismarine","prismarine_wall" -> 0x3d8e85;
             case "waxed_oxidized_cut_copper" -> 0x31afa4;
             case "waxed_weathered_cut_copper" -> 0x59ad96;
             case "waxed_cut_copper" -> 0xcb7951;
@@ -52,7 +52,7 @@ public final class MoonPlate {
         };
     }
     private void load(java.util.List<Arena.Cell> cells,int z0){
-        for(var b:cells)terrain[62+b.x()][62+b.z()-z0][b.y()-Arena.Y+5]=b.block();
+        for(var b:cells)terrain[62+b.x()][62+b.z()-z0][b.y()-Arena.Y+5]=b.block().equals("air")?null:b.block();
     }
     private boolean occupied(int x,int z,int h){
         return h>=-5&&h<23&&abs(x)<62&&abs(z)<62&&terrain[62+x][62+z][5+h]!=null;
@@ -101,7 +101,10 @@ public final class MoonPlate {
         }
         if(light&&(top||!occupied(i,j+1,k)))lights.add(new Point((a+d)/2,(aa+dd)/2));
     }
-    private void render(){
+    public static BufferedImage survey(){
+        var plate=new MoonPlate();plate.render(false);return plate.image;
+    }
+    private void render(boolean legend){
         var map=Atlas.generate(Moon.seed(291),2);int z0=map.node(Moon.BOSS).z();
         load(MoonCity.build(map),z0);
         for(int n:new int[]{2,4})for(int k=0;k<MoonCity.span(map,n);k++)load(MoonCity.segment(map,n,k),z0);
@@ -120,9 +123,10 @@ public final class MoonPlate {
             g.setPaint(new RadialGradientPaint(p.x,p.y,46,new float[]{0,1},new Color[]{t,new Color(255,221,176,0)}));
             g.fillRect(p.x-46,p.y-46,92,92);
         }
+        if(!legend){g.dispose();return;}
         g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING,RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
         g.setColor(new Color(0x88e6d5));g.setFont(new Font("DejaVu Sans Mono",Font.BOLD,24));
-        g.drawString("EMBERCRYPT   /   0.20.0",66,74);
+        g.drawString("EMBERCRYPT   /   0.21.0",66,74);
         g.setColor(new Color(0xf7ebd1));g.setFont(new Font("Noto Serif CJK SC",Font.BOLD,74));g.drawString("沉月水城",63,167);
         g.setFont(new Font("Noto Sans CJK SC",Font.PLAIN,26));g.setColor(new Color(0xafc7da));
         g.drawString("第三层    ·    两闸开启后",69,222);
@@ -130,6 +134,6 @@ public final class MoonPlate {
         g.dispose();
     }
     public static void main(String[] args)throws Exception{
-        var plate=new MoonPlate();plate.render();ImageIO.write(plate.image,"jpg",new File(args[0]));
+        var plate=new MoonPlate();plate.render(true);ImageIO.write(plate.image,"jpg",new File(args[0]));
     }
 }

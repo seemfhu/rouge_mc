@@ -84,6 +84,31 @@ public class RuneTest {
         distant.visible=false;world.time++;fx.tick(p,run,k,null);
         approx(distant.damage,28.5f);
     }
+    private static void balance(){
+        var s=new FusionTest.ArenaSpy();
+        var k=s.kit;
+        k.sigils=1<<Sigil.STAR.ordinal();
+        k.runes=RESONANCE.raise(SIPHON.raise(0));
+        s.effects.impact(s.player,s.run,k.runes,Skill.FIRE,s.a,10);
+        s.field.time=8;s.effects.impact(s.player,s.run,k.runes,Skill.ICE,s.a,10);
+        approx(s.player.hp,11); // Alternating spells cannot bypass the drain interval.
+        s.tick(20);
+        approx(s.a.damage,9); // 60% from the seal plus the first 30% upgrade.
+        s.effects.impact(s.player,s.run,k.runes,Skill.ICE,s.a,10);
+        approx(s.player.hp,12);
+        for(int rank:new int[]{6,7,14}){
+            s=new FusionTest.ArenaSpy();
+            k=s.kit;k.path=Discipline.FIRE;k.skill=Skill.FIRE;k.learned=Skill.FIRE.bit();
+            k.relics=Relics.THUNDER.bit();k.magic=rank;
+            check(s.effects.stars.cast(s.player,s.run,k,Skill.FIRE,s.a),"cast upgraded fire");
+            s.field.time=1;s.effects.tick(s.player,s.run,k,null);
+            float power=8*(1.48f+(rank-6)*.04f);
+            approx(s.a.damage,power);
+            s.field.time=2;s.effects.tick(s.player,s.run,k,null);
+            approx(s.a.damage,power+4);
+            check(s.effects.pending()==0,"one thunder hit for a fallback primary");
+        }
+    }
     private static void hud()throws Exception{
         var state=VaultNet.class.getDeclaredField("latest");state.setAccessible(true);
         var mc=net.minecraft.client.Minecraft.m_91087_();
@@ -99,7 +124,7 @@ public class RuneTest {
         }
     }
     public static void main(String[] args)throws Exception{
-        RuntimeTest.main(args);new EmberCrypt();offers();combat();hud();
+        RuntimeTest.main(args);new EmberCrypt();offers();combat();balance();hud();
         System.out.println("Pass (no Iron classes): 500 runs, 3000 drafts, persistence, capped ranks, reroll, upgrade HUD, split, chain, echoes, siphon, resonance and room cleanup.");
     }
 }

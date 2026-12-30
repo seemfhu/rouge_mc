@@ -67,8 +67,9 @@ public class ThreatHudTest {
         var columns=Arena.room(ROOM);
         for(int x=-3;x<=2;x++){
             int step=x+2;
-            var column=columns.stream().filter(c->step<0?!c.walkable():c.walkable()&&c.halfSteps()==step)
-                .findFirst().orElseThrow();
+            var column=columns.stream().filter(c->step<0?!c.walkable():c.walkable()).findFirst().orElseThrow();
+            // Old runs may still have elevated rooms until the next floor.
+            if(step>0)column=Terraces.raise(column,step,ROOM/3);
             stage.build(new Arena.Column(x,(int)Math.floor(Z)-x,column.blocks()));
         }
         var cam=new Navigation.Camera(X,FLOOR+1.16,Z,VaultView.halfHeight(),VaultView.aspect());

@@ -31,7 +31,35 @@ public final class MoonTest {
             return state(name==null?"air":name);
         }
         void lift(Atlas a,int gate){
-            for(int i=0;i<MoonCity.span(a,gate);i++)edits(MoonCity.segment(a,gate,i));
+            var n=a.node(gate);
+            var start=new Tile(n.x()+(gate==WEST?11:-11),n.z());
+            var end=new Tile(gate==WEST?-11:11,n.z());
+            int count=MoonCity.span(a,gate);
+            for(int i=0;i<count;i++){
+                check(surface(start)==Surface.BLOCKED&&surface(end)==Surface.BLOCKED,"unfinished ramp unguarded");
+                edits(MoonCity.segment(a,gate,i));
+            }
+            check(surface(start)==Surface.FLOOR&&surface(end)==Surface.FLOOR,"lift still blocked");
+        }
+        void shores(Atlas a){
+            Set<Tile> seen=new HashSet<>();
+            Deque<Tile> queue=new ArrayDeque<>();
+            for(var n:a.nodes()){
+                for(int i=-9;i<=9;i++)for(int j=-9;j<=9;j++){
+                    var tile=surface(new Tile(n.x()+i,n.z()+j));
+                    check(!tile.walkable()||tile==Surface.FLOOR,"uneven plaza");
+                }
+                queue.add(new Tile(n.x(),n.z()));
+            }
+            while(!queue.isEmpty()){
+                var t=queue.remove();
+                if(!seen.add(t))continue;
+                for(int d:new int[]{-1,1})for(var k:new Tile[]{t.step(d,0),t.step(0,d)}){
+                    var s=surface(k);
+                    check(s!=Surface.VOID,"unguarded bank "+t+" -> "+k);
+                    if(s.walkable()&&!seen.contains(k))queue.add(k);
+                }
+            }
         }
         void walk(Atlas a,int from,int to){
             var points=way(a,from,to);
@@ -78,6 +106,7 @@ public final class MoonTest {
         for(int i=0;i<6;i++){
             w.walk(a,i,(i+1)%6);w.walk(a,(i+1)%6,i);
         }
+        w.shores(a);
         // No physical path from the quay to the palace before the first lift.
         check(Navigation.route(new Point(.5,middle.z()+.5),new Point(.5,a.node(SOUTH).z()+.5),w::surface).isEmpty(),"wet shortcut");
         for(int g:new int[]{WEST,EAST}){
@@ -85,7 +114,7 @@ public final class MoonTest {
             check(first(done)==g&&gates(done)==1,"first");
             check(!route(a,SOUTH,BOSS,done).isEmpty()&&!route(a,MARKET,WALK_E,done).isEmpty(),"backtrack");
             check(!exits(a,g==WEST?EAST:WEST,done).contains(BOSS),"other sluice still shut");
-            w.lift(a,g);w.walk(a,g,BOSS);w.walk(a,BOSS,g);
+            w.lift(a,g);w.walk(a,g,BOSS);w.walk(a,BOSS,g);w.shores(a);
             int both=mark(done,g==WEST?EAST:WEST);
             check(first(both)==g&&gates(both)==2,"first remembered");
             check(route(a,WEST,EAST,both).equals(List.of(WEST,MARKET,EAST)),"short loop");
@@ -139,6 +168,6 @@ public final class MoonTest {
         for(int i=1;i<=cycles;i++)verify(i);
         for(int first:new int[]{WEST,EAST})for(boolean both:new boolean[]{true,false})play(first,both);
         System.out.println("Pass: four lake routes, "+cycles+" real city grids, "+roads+" directed crossings, "+steps+
-            " navigation steps, sealed courts, all rescue pads, two lift states, co-op ledger packets and floor 4.");
+            " navigation steps, sealed level courts, protected banks, rescue pads, two lift states, co-op ledger packets and floor 4.");
     }
 }

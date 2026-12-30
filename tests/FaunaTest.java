@@ -85,7 +85,7 @@ public final class FaunaTest {
                 var w=new World(id);w.build(id,origin);
                 int x=Visitor.x(side),z=Visitor.z(id,origin)-origin;
                 var ground=Ground.read(w,x,height(id),z+origin);
-                check(ground.walkable()&&ground.steps==Terraces.grade(id,2,1),"visitor clearance "+role);
+                check(ground.walkable()&&ground.steps==0,"visitor clearance "+role);
                 var r=new Journey(id,READY,origin,side);
                 var port=new VaultWorld(w,origin,side);
                 r.tick(port,true,false);

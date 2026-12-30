@@ -53,9 +53,9 @@ public class AimTest {
         tab(0);hud.draw();check(!hud.has("命中吸血"),"release");
         state.set(null,TierTest.frame(0,Journey.Phase.OPEN,0,VaultNet.STYLE));
         tab(1);hud.draw();
-        check(hud.has("破军")&&hud.has("鹰隼")&&hud.has("赤契")&&!hud.has("重抽")&&!hud.has("进入下一间"),"style cards");
+        check(hud.has("破军")&&hud.has("鹰隼")&&hud.has("赤契")&&!hud.has("重抽")&&!hud.has("花祠"),"style cards");
         state.set(null,TierTest.frame(0,Journey.Phase.OPEN,0,0));hud.draw();
-        check(hud.has("进入下一间"),"buttons restored");
+        check(hud.has("花祠")&&hud.has("猎场")&&!hud.has("进入下一间"),"compact legacy route buttons");
         VaultNet.clear();
         System.out.println("Pass (test doubles): mouse-to-body projection, range, Tab press/release, style choices and route buttons.");
     }

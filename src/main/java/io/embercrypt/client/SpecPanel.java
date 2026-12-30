@@ -77,7 +77,7 @@ final class SpecPanel {
         }
         Spec s=Spec.card(f.offer(),focus);
         boolean equip=f.skills().reserve()==null&&f.skills().skill()!=Skill.HEAL;
-        String hint=s==f.skills().major()?"觉醒保留原被动，无法再兼修":equip?"赠术装入副槽":"赠术存入法术库";
+        String hint=s==f.skills().major()?"觉醒保留原被动，无法再兼修":equip?"专属法术装入副槽":f.skills().forge()<0?"保留当前双槽":"可在 O 页重铸";
         footer(g,l,s,f,hint);
     }
 
@@ -138,8 +138,9 @@ final class SpecPanel {
             center(g,cx,v+23,effect.substring(0,5),WHITE);
             center(g,cx,v+33,effect.substring(5),WHITE);
         }else center(g,cx,v+24,effect,WHITE);
-        String gift=awaken?(book&&slot.awakened()?"觉醒已生效":slot.talent()==3?"天赋已满级":"天赋 +1 级"):
-                (owned?"专属 ":"赠术 ")+s.spell.title;
+        boolean passiveOnly=!book&&!awaken&&slot.reserve()!=null;
+        String gift=passiveOnly?"专精被动":awaken?(book&&slot.awakened()?"觉醒已生效":slot.talent()==3?"天赋已满级":"天赋 +1 级"):
+                (book?"专属 ":slot.reserve()==null?"副槽 ":"配方 ")+s.spell.title;
         if(l.small){
             center(g,cx,y+86,gift,tint);
             if(aligned)box(g,x+4,y+h-4,w-8,2,MINT);
@@ -147,7 +148,7 @@ final class SpecPanel {
         }
         box(g,x+6,y+84,w-12,1,EDGE);
         center(g,cx,y+89,gift,tint);
-        String sub=awaken?slot.path().talent+"  "+min(3,slot.talent()+(slot.awakened()?0:1))+" 级":s.spell.summary();
+        String sub=passiveOnly?s.partner.title+" 契合":awaken?slot.path().talent+"  "+min(3,slot.talent()+(slot.awakened()?0:1))+" 级":s.spell.summary();
         center(g,cx,y+101,sub,WHITE);
         box(g,x+3,y+112,w-6,12,aligned?0xff163b38:0xff132031);
         center(g,cx,y+114,aligned?"已契合":"待契合",aligned?MINT:EMPTY);
@@ -165,7 +166,7 @@ final class SpecPanel {
             label(g,x+132,y,aligned?"已契合":"待契合",aligned?MINT:EMPTY);
             label(g,x,y+14,s.bonus,aligned?MINT:DIM);
             boolean choice=Spec.draft(f.offer())&&s!=f.skills().major();
-            label(g,x+104,y+14,choice?s.spell.summary():hint,GOLD);
+            label(g,x+104,y+14,choice&&f.skills().reserve()==null?s.spell.summary():hint,GOLD);
             return;
         }
         icon(g,s.partner.icon,x,y-2,13);

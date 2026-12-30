@@ -13,6 +13,15 @@ import net.minecraftforge.fml.common.Mod;
 @Mod.EventBusSubscriber(modid="embercrypt")
 public final class Protection {
     static boolean locked(LevelAccessor level){return level instanceof Level w&&EmberCrypt.vault(w);}
+    // Stop death loot at its source. Player deaths, discarded equipment and other dimensions are untouched.
+    @SubscribeEvent(priority=EventPriority.HIGHEST)
+    public static void drops(net.minecraftforge.event.entity.living.LivingDropsEvent e){
+        if(e.getEntity() instanceof net.minecraft.world.entity.Mob m&&locked(m.m_9236_()))e.setCanceled(true);
+    }
+    @SubscribeEvent(priority=EventPriority.HIGHEST)
+    public static void experience(net.minecraftforge.event.entity.living.LivingExperienceDropEvent e){
+        if(e.getEntity() instanceof net.minecraft.world.entity.Mob m&&locked(m.m_9236_()))e.setCanceled(true);
+    }
     @SubscribeEvent public static void breakBlock(BlockEvent.BreakEvent e){
         if(locked(e.getLevel()))e.setCanceled(true);
     }

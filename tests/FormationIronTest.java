@@ -236,6 +236,12 @@ public class FormationIronTest {
         var fire=cast(Discipline.FIRE,Skill.FIRE,0,0);
         var spark=single(families,fire,FireboltProjectile.class);
         check(spark.noGravity&&spark.direction.f_82479_>0,"direct firebolt");
+        fire.kit.relics=Relics.THUNDER.bit();
+        listener.impact(new LivingDamageEvent(fire.far,IronTest.from(spark),spark.getDamage()));
+        listener.impact(new LivingDamageEvent(fire.close,IronTest.from(spark),spark.getDamage()));
+        check(fire.fx.pending()==1,"one storm pulse from a tracked Iron projectile");
+        fire.tick(2);
+        approx(fire.far.damage,4);approx(fire.close.damage,4);
         fire.finish();
 
         var ice=cast(Discipline.ICE,Skill.GLACIER,0,0);

@@ -66,17 +66,33 @@ final class SkillBook {
                 list.append(" §7").append(s.title).append("(").append(reason==null?"不可用":reason).append(")");
             }
         }
-        EmberCrypt.say(p,"0.20.0  ·  "+status().title+"  "+(Integer.bitCount(mask)-1)+"/7  ·  地牢主动 6 + 专属 8  ·  "+
+        EmberCrypt.say(p,"0.21.0  ·  "+status().title+"  "+(Integer.bitCount(mask)-1)+"/7  ·  地牢主动 6 + 专属 8  ·  "+
             (Criticals.present(p)?"神化暴击":"地牢暴击")+"  ·  "+NumberRules.ensure());
         if(Provider.INSTALLED)EmberCrypt.say(p,list.toString());
         EmberCrypt.say(p,"地牢弹体  ·  "+(school==null?"地牢元素":school.formations())+"  ·  I → 2 查看技能与组合");
         if(status()==Skill.Status.ERROR||errors!=0||status()==Skill.Status.BASIC)
             EmberCrypt.say(p,"请查看 logs/latest.log 中的 EmberCrypt 警告。");
-        EmberCrypt.say(p,"正交视角按 O 或点击右上技能栏选法术，Z 轮换。");
+        EmberCrypt.say(p,"B 自动战斗  ·  O 查看双槽和重铸  ·  I 查看联动。");
     }
     int pool(ServerPlayer p){
         scan(p.m_284548_().m_46467_());
         return (mask|DUNGEON)&~Skill.SPEC_MASK;
+    }
+    private int lastPool,lastOrigin,lastForge;
+    private Kit lastKit;
+    private Skill lastMain,lastSecond;
+    private Spec lastMajor,lastMinor;
+    // Cache the stable hand. Client sync runs every tick, card selection need not.
+    int hand(ServerPlayer p,Kit k,int origin){
+        if(k.reforged)return Reforge.SPENT;
+        if(k.path==Discipline.NONE||k.reserve==null&&k.skill!=Skill.HEAL)return 0;
+        int enabled=pool(p);
+        if(lastKit!=k||origin!=lastOrigin||enabled!=lastPool||lastMain!=k.skill||lastSecond!=k.reserve||
+                lastMajor!=k.major||lastMinor!=k.minor){
+            lastKit=k;lastPool=enabled;lastOrigin=origin;lastMain=k.skill;lastSecond=k.reserve;
+            lastMajor=k.major;lastMinor=k.minor;lastForge=Reforge.options(k,enabled,origin);
+        }
+        return lastForge;
     }
     private int usable(Kit kit){
         return kit.path==Discipline.NONE?mask:((mask|DUNGEON)&kit.learned)|Skill.SHOCK.bit();
@@ -92,11 +108,15 @@ final class SkillBook {
             }
         }
         if((usable(kit)&kit.skill.bit())==0){
-            kit.skill=Skill.SHOCK;kit.reserve=null;kit.automatic=false;kit.save();
-            EmberCrypt.tip(p,"原技能不可用，已恢复手动震击。输入 /ember status 查原因。");
+            kit.skill=kit.path==Discipline.NONE?Skill.SHOCK:kit.path.starter;
+            if(kit.reserve==kit.skill)kit.reserve=null;
+            kit.automatic=false;kit.save();
+            EmberCrypt.tip(p,"原技能不可用，已恢复"+kit.skill.title+"。输入 /ember status 查原因。");
         }
         if(kit.reserve!=null&&((usable(kit)&kit.reserve.bit())==0||kit.reserve==kit.skill)){
-            kit.reserve=null;nextReserve=false;kit.save();
+            kit.reserve=kit.path==Discipline.NONE?null:kit.skill!=kit.path.signature?kit.path.signature:kit.path.starter;
+            if(kit.reserve!=null)kit.learned|=kit.reserve.bit();
+            nextReserve=false;kit.save();
         }
     }
     void reserve(ServerPlayer p,Kit kit,int argument){
@@ -108,7 +128,7 @@ final class SkillBook {
         if(chosen==Skill.HEAL)return;
         kit.reserve=chosen==kit.skill||chosen==kit.reserve?null:chosen;
         nextReserve=false;kit.attuned=true;kit.save();
-        EmberCrypt.tip(p,kit.reserve==null?"已清空副法术":"§b"+kit.skill.title+"  ⇄  "+kit.reserve.title+"   §fB 或 G 自动轮换");
+        EmberCrypt.tip(p,kit.reserve==null?"已清空副法术":"§b"+kit.skill.title+"  ⇄  "+kit.reserve.title+"   §fB 自动战斗");
     }
     private void primary(Kit k,Skill choice){
         if(choice==k.reserve)k.reserve=k.skill;

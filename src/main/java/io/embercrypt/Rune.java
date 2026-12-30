@@ -8,9 +8,9 @@ public enum Rune {
     SPLIT("法术分裂","分裂攻击","额外目标","名",0xffffa25a, 0x22141408141422L),
     CHAIN("连锁释放","命中后跳转","最多连锁","次",0xff65ebdc,0x04182c081a0c10L),
     ECHO("多重施法","每隔 0.6 秒","追加施放","次",0xffbba0ff,0x24120912091224L),
-    RESONANCE("元素共鸣","异系 2 · 同系 3","共鸣伤害","%",0xff81ccff,0x082a1c7f1c2a08L),
-    MASTERY("法术精研","所有技能","基础等级 +","",0xffffd468,0x081c2a4908081cL),
-    SIPHON("汲取生命","主技能命中","回复生命","点",0xffff819d,0x081c3e7f3f1e0cL);
+    RESONANCE("元素共鸣","换招2·同招3","基础共鸣","%",0xff81ccff,0x082a1c7f1c2a08L),
+    MASTERY("法术精研","主动与被动","法术等级 +","",0xffffd468,0x081c2a4908081cL),
+    SIPHON("汲取生命","主动命中回血","每秒最多","点",0xffff819d,0x081c3e7f3f1e0cL);
     public final String title,detail;
     public final int color;
     public final long icon;
@@ -26,9 +26,9 @@ public enum Rune {
             case SPLIT -> "每级多打 1 名敌人。被动也能分裂，威力 55%";
             case CHAIN -> "每跳 6 格，威力 60%。被动也能连锁，不折返";
             case ECHO -> "追加威力 45%，免法力。被动也能多重施法";
-            case RESONANCE -> "相邻命中间隔 8 秒内，引爆 4 格范围";
-            case MASTERY -> "每级震击 +5，法术提升 1 级";
-            case SIPHON -> "每次施法只回复一次，治疗除外";
+            case RESONANCE -> "8 秒内连击引爆 4 格，双星额外加 30%";
+            case MASTERY -> "提升地牢弹体威力和铁魔法基础等级";
+            case SIPHON -> "双槽共享 1 秒间隔，治疗与追加攻击除外";
         };
     }
 
@@ -44,6 +44,21 @@ public enum Rune {
         return value>=1&&value<=values().length?values()[value-1]:null;
     }
     static int draw(int room,int ranks,int previous,RandomGenerator rng){
+        return draw(room,ranks,previous,null,rng);
+    }
+    static int draw(int room,Kit k,int previous,RandomGenerator rng){
+        return draw(room,k.runes,previous,k,rng);
+    }
+    public boolean supports(int sigils,Skill skill,Skill reserve){
+        return switch(this){
+            case SPLIT -> Sigil.PRISM.owned(sigils);
+            case CHAIN -> Sigil.ARC.owned(sigils)||skill==Skill.CHAIN||reserve==Skill.CHAIN;
+            case ECHO -> Sigil.MIRROR.owned(sigils);
+            case RESONANCE -> Sigil.STAR.owned(sigils);
+            default -> false;
+        };
+    }
+    private static int draw(int room,int ranks,int previous,Kit kit,RandomGenerator rng){
         var pool=new ArrayList<Rune>();
         for(var rune:values())if(rune.rank(ranks)<3)pool.add(rune);
         if(pool.size()<3)return 0;
@@ -55,7 +70,11 @@ public enum Rune {
                 if(previous!=0){
                     if(r!=card(previous,0)&&r!=card(previous,1)&&r!=card(previous,2))candidates.add(r);
                 }else if(i==0&&r.ordinal()<=RESONANCE.ordinal())candidates.add(r);
+                else if(i==1&&kit!=null&&(r==MASTERY||r==SIPHON))candidates.add(r);
             }
+            // A matched seal improves a spell, but never consumes the sustain or wild slot.
+            if(i==0&&kit!=null&&previous==0&&candidates.stream().anyMatch(r->r.supports(kit.sigils,kit.skill,kit.reserve)))
+                candidates.removeIf(r->!r.supports(kit.sigils,kit.skill,kit.reserve));
             if(candidates.isEmpty())candidates=pool;
             Rune chosen=candidates.get(rng.nextInt(candidates.size()));
             pool.remove(chosen);

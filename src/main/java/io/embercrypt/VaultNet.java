@@ -85,7 +85,7 @@ public final class VaultNet {
             return new Burst(x,y,z,items,origin,seed,tier,gold,potions,smith,magic,relic);
         }
     }
-    public static final int PICK=0, REROLL=3, POTION=4, SHOCK=5, DASH=6, FOCUS=7, CYCLE=8, AUTO=9, SELECT=10, HUNT=11, RESERVE=12;
+    public static final int PICK=0, REROLL=3, POTION=4, SHOCK=5, DASH=6, FOCUS=7, CYCLE=8, AUTO=9, SELECT=10, HUNT=11, RESERVE=12, REFORGE=13, STANCE=14;
     public static final int SHOP=65536, STYLE=65537, PATH=65538;
     public static final int[] PRICES={8,16,24,0};
     // Five bits per timer, rounded up to 0.2 s. Quantize before Frame.equals so the
@@ -170,7 +170,7 @@ public final class VaultNet {
         static Action read(FriendlyByteBuf b){return new Action(b.m_130242_(),b.m_130242_());}
     }
     static void register(){
-        channel=NetworkRegistry.newSimpleChannel(new ResourceLocation("embercrypt","vault"),()->"23","23"::equals,"23"::equals);
+        channel=NetworkRegistry.newSimpleChannel(new ResourceLocation("embercrypt","vault"),()->"24","24"::equals,"24"::equals);
         channel.registerMessage(4,PassageCue.class,PassageCue::encode,PassageCue::read,(msg,handle)->{
             var ctx=handle.get();
             ctx.enqueueWork(()->{

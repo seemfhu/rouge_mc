@@ -28,8 +28,9 @@ public enum Study {
     }
 
     static int draw(int room,Kit kit,int enabled,RandomGenerator rng){
+        if(kit.reserve!=null||kit.skill==Skill.HEAL)return 0;
         boolean upgrade=kit.talent<3;
-        int available=enabled&Skill.ALL&~Skill.SPEC_MASK&~kit.learned&~Skill.SHOCK.bit();
+        int available=enabled&Skill.ALL&~Skill.SPEC_MASK&~kit.learned&~Skill.SHOCK.bit()&~Skill.HEAL.bit();
         if(Integer.bitCount(available)<(upgrade?2:3))return 0;
         var pool=new ArrayList<Study>();
         for(var card:ALL)if(card.skill!=null&&(available&card.skill.bit())!=0)pool.add(card);

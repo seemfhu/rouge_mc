@@ -217,7 +217,7 @@ public final class Arena {
                     if(seed%4==1)col.put(3,"lantern");
                 }else{
                     col.put(1,seed%3==0?p.trim:"polished_blackstone_brick_wall");
-                    if(seed%3==0)col.put(2,"lantern");
+                    if(seed%3==0)col.put(2,p.light);
                 }
             }else if(x==-3&&z==5){
                 col.put(1,"chest");
@@ -238,7 +238,9 @@ public final class Arena {
             }
             cols.add(col.build());
         }
-        return Terraces.room(Scenery.dress(cols,i,direction,role,p),i,direction);
+        // Keep movement, targeting, rewards and attack warnings on one plane.
+        // Scenery still carries its own vertical relief outside the walking surface.
+        return Scenery.dress(cols,i,direction,role,p);
     }
 
     // Measure longitudinal distance away from the central hall on either side
@@ -330,9 +332,8 @@ public final class Arena {
                         col.put(1,"mossy_stone_bricks");col.put(2,"moss_block");col.put(3,"flowering_azalea");
                     }else col.beacon(2,true);
                 }else if(a==2&&d%5==1||a==lane(tier,d)+2&&b==9){
-                    col.put(1,Atelier.band(tier));col.put(2,a==2?Atelier.lamp(tier):green?"soul_lantern":"lantern");
-                }else if((a+step)%4==1)col.put(1,p.trim);
-                else col.put(1,green&&a>2?"mossy_stone_brick_wall":"polished_blackstone_brick_wall");
+                    col.put(1,Atelier.band(tier));col.put(2,a==2?Atelier.lamp(tier):lamp);
+                }else col.put(1,green&&a>2?"mossy_stone_brick_wall":"polished_blackstone_brick_wall");
                 if((a+d)%5==1)col.pendant(1);
             }else if(u==0&&b==0){
                 if(green){

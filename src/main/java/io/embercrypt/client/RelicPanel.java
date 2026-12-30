@@ -165,7 +165,7 @@ final class RelicPanel {
         int count=activeCount(mask);
         label(g,a,b+64,"已激活套装  "+count+" / "+SETS.length,GOLD);
         label(g,a+103,b+64,"遗物 "+Integer.bitCount(mask)+" / "+ITEMS.length,DIM);
-        label(g,a+187,b+64,"锻造 +"+f.smith()+"   雷印 "+f.magic(),DIM);
+        label(g,a+187,b+64,"锻造 +"+f.smith()+"   法术 +"+f.magic(),DIM);
         if(count==0){
             label(g,a,b+86,"集齐同套任意两件遗物即可激活套装效果",FAINT);
             return;

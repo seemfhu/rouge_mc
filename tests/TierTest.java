@@ -68,6 +68,21 @@ public final class TierTest {
     }
     static Field state;
     static TickEvent.ClientTickEvent tick=new TickEvent.ClientTickEvent();
+    static void route(int index,int count)throws Exception{
+        // Read the actual right-rail captions. Captions are drawn after the chart.
+        var rows=new ArrayList<String>();
+        var canvas=new ClientTest.Canvas(){
+            public int m_280488_(net.minecraft.client.gui.Font font,String text,int x,int y,int tint){
+                if(x==311&&y>=42)rows.add(text+"@"+y);
+                return super.m_280488_(font,text,x,y,tint);
+            }
+        };
+        VaultView.draw(new RenderGuiEvent.Post(){public ClientTest.Canvas getGuiGraphics(){return canvas;}});
+        check(rows.size()>=count,"missing route buttons "+rows);
+        String caption=rows.get(rows.size()-count+index);
+        PickerTest.click(314,Integer.parseInt(caption.substring(caption.indexOf('@')+1))+3);
+        ExpansionTest.release();
+    }
     static void walk(int id,int side,boolean gui)throws Exception{
         var mc=Minecraft.m_91087_();
         Floor level=new Floor();level.y=height(id);
@@ -77,18 +92,12 @@ public final class TierTest {
         room(id).forEach(level::build);
         if(id%3!=2)transition(id).forEach(level::build);
         mc.f_91073_=level;mc.f_91074_=p;VaultView.tick(tick);
-        var f=frame(id,OPEN,id%3==1?side:0,0);state.set(null,f);
+        var f=new VaultNet.Frame(id,OPEN.ordinal(),30,2,0,0,0,0,0,0,0,0,0,0,0,id%3==1?side:0,0,0,
+                CombatStats.EMPTY,Skill.Panel.EMPTY,0,0,0);
+        state.set(null,f);
         VaultView.anchor(p.x,p.m_20186_()+1.16,p.z);
-        var canvas=new ClientTest.Canvas();
-        VaultView.draw(new RenderGuiEvent.Post(){public ClientTest.Canvas getGuiGraphics(){return canvas;}});
-        if(gui){
-            int sx=200+(id%3==0?side*63:0);
-            VaultView.pointer(((sx/200d-1)-.18)*800,((144/120d-1)-.14)*450);
-            var click=new InputEvent.MouseButton.Pre(){public int getAction(){return 1;}};
-            VaultView.mouse(click);check(click.isCanceled(),"HUD click consumed");ExpansionTest.release();
-        }else{
-            VaultView.key(new InputEvent.Key(){public int getKey(){return side==1&&id%3==0?77:78;}public int getAction(){return 1;}});
-        }
+        if(id%3==0)route(side==1?1:0,2);
+        else if(gui)route(0,1); // single route without GUI must start itself
         int to=id+1;
         boolean crossed=false,arrived=false;
         for(int i=0;i<560;i++){

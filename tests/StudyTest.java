@@ -30,46 +30,36 @@ public class StudyTest {
             Kit k=start(slot,data);
             check(!k.offerStudy(-3,enabled,random)&&!k.offerStudy(Arena.COUNT,enabled,random)&&
                     !k.offerStudy(1,enabled,random)&&!k.offerStudy(2,enabled,random),"hall only");
+            int first=0;
             for(int room=0;room<Arena.COUNT;room+=3){
-                check(k.offerStudy(room,enabled,random),"study "+room);
+                k.hall(room,enabled,random);
                 int hand=k.offer;
                 k=new Kit(data);
-                check(k.offer==hand&&Study.draft(hand)&&Study.room(hand)==room&&
-                        !k.offerStudy(room,enabled,random)&&!k.reroll(random)&&k.gold==40,"stable hand");
-                check(k.pickStudy(-1)==null&&k.pickStudy(3)==null&&k.pick(0)==null&&
-                        k.pickRune(0)==null&&k.pickFormation(0)==null&&k.pickSigil(0)==null,"no other rewards");
-                var cards=EnumSet.noneOf(Study.class);
-                for(int i=0;i<3;i++){
-                    Study card=Study.card(hand,i);
-                    check(card!=null&&cards.add(card),"distinct choices");
-                    if(card.skill!=null)check((enabled&~k.learned&card.skill.bit())!=0,"enabled and new");
-                }
-                check((Study.card(hand,1)==Study.TALENT)==(k.talent<3),"upgrade offered until capped");
+                check(hand!=0&&k.offer==hand,"stable hand "+room);
                 if(room==0){
-                    check(Study.card(hand,0).skill==k.path.signature,"same school signature");
-                    Skill last=Study.card(hand,2).skill;
-                    cross.add(last);
-                    check(Discipline.school(last)!=Discipline.NONE&&Discipline.school(last)!=k.path,"cross-school");
+                    first=hand;
+                    check(Study.draft(hand)&&!k.reroll(random)&&Study.card(hand,0).skill==k.path.signature,"linked opening");
+                    check(Study.card(hand,1)==Study.TALENT&&k.pickStudy(3)==null,"talent option");
+                    var other=Study.card(hand,2).skill;
+                    check(Discipline.school(other)!=Discipline.NONE&&Discipline.school(other)!=k.path,"cross-school");
+                    cross.add(other);
+                    int pick=run%3;
+                    check(k.pickStudy(pick)==Study.card(hand,pick),"one opening claim");
+                    check(pick==1?k.talent==2&&k.reserve==null:k.reserve==Study.card(hand,pick).skill,"auto-fill or talent");
+                }else{
+                    check(!Study.draft(hand)&&!k.offerStudy(room,enabled,random),"no more active drafts");
+                    if(room==3||room==12)check(k.pickSpec(run%2)!=Spec.NONE,"specialization is the only choice");
+                    else check(k.pickRune(run%3)!=null,"upgrade instead of an active");
+                    check(k.reserve!=null&&k.skill==k.path.starter,"equipped pair retained");
                 }
-                for(Skill s:Skill.values())if(!s.exclusive()&&(enabled&~k.learned&s.bit())!=0&&
-                        Discipline.pair(k.skill,s)!=Discipline.Link.NONE){
-                    check(Discipline.pair(k.skill,Study.card(hand,0).skill)!=Discipline.Link.NONE,"linked lead");
-                    break;
-                }
-                int pick=room==0?0:k.talent<3?1:random.nextInt(3);
-                Study card=Study.card(hand,pick);
-                int learned=k.learned,talent=k.talent;
-                check(k.pickStudy(pick)==card&&k.offer==0&&k.pickStudy(pick)==null,"one claim");
                 k=new Kit(data);
-                check(k.talent==talent+(card==Study.TALENT?1:0)&&
-                        k.learned==(learned|(card.skill==null?0:card.skill.bit())),"claim persisted");
-                check(k.skill==k.path.starter&&k.reserve==k.path.signature,"keep both equipped slots");
-                check(!k.offerStudy(room,enabled,random),"no duplicate hall");
-                k.offer=hand;
-                check(k.pickStudy((pick+1)%3)==null,"old hand cannot claim a different card");
+                k.hall(room,enabled,random);
+                check(k.offer==0&&!k.offerStudy(room,enabled,random),"no further prompts");
+                k.offer=first;
+                check(k.pickStudy(0)==null,"stale opening cannot grant anything");
                 k.offer=0;
             }
-            check(k.talent==3&&Integer.bitCount(k.studyRooms)==Arena.TIERS,"eight halls, max talent");
+            check(k.talent==3&&k.studyRooms==1,"one active hand and capped automatic talent growth");
         }
         check(cross.size()>1,"random cross-school choices");
     }
@@ -77,13 +67,10 @@ public class StudyTest {
         var rng=new Random(66);
         Kit k=start(0,new RaidTest.Data());
         int enabled=Skill.HEAL.bit()|Skill.CHAIN.bit();
-        check(!k.offerStudy(0,Skill.HEAL.bit(),rng)&&k.offer==0,"no incomplete hand");
-        check(k.offerStudy(0,enabled,rng)&&k.pickStudy(2)==Study.HEAL&&k.reserve==null,"manual healing");
-        k.skill=Skill.HEAL;
-        check(k.offerStudy(3,enabled|Skill.ICE.bit(),rng)&&k.pickStudy(0)!=null&&k.reserve==null,
-                "no reserve while healing");
+        check(!k.offerStudy(0,enabled,rng)&&k.offer==0,"manual-only healing cannot occupy an automatic slot");
+        check(k.offerStudy(0,enabled|Skill.ICE.bit(),rng)&&k.pickStudy(0)!=null&&k.reserve!=null,"two attack options");
         k.talent=3;k.offer=Study.preview(Study.TALENT,Study.FIRE,Study.HEAL)|(6<<12);
-        check(k.pickStudy(0)==null&&k.pickStudy(1)==null&&k.pickStudy(2)==null,"capped or known");
+        check(k.pickStudy(0)==null&&k.pickStudy(1)==null&&k.pickStudy(2)==null,"full loadout rejects legacy choices");
         check(Study.card(VaultNet.PATH,0)==null&&Study.card(k.offer|15,0)==null,"reject invalid ids");
         int a=Study.preview(Study.FIRE,Study.ICE,Study.CHAIN);
         check(Study.room(a)==0&&Study.room(a|(18<<12))==18,"same cards in a later hall");

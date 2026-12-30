@@ -65,7 +65,6 @@ public final class Causeways {
         final int tier,z,gap;
         final Palette p;
         final Map<Tile,String> deck=new LinkedHashMap<>();
-        final Map<Tile,Integer> grade=new HashMap<>();
         final Map<Tile,Bonus> features=new HashMap<>();
         final Set<Tile> holes=new HashSet<>();
         final Set<Tile> tips=new HashSet<>();
@@ -73,10 +72,10 @@ public final class Causeways {
             this.tier=tier;this.z=z;this.gap=gap;p=Arena.palette(tier);
         }
 
-        // Two side paths bypass an entirely absent 3x3 section. Keep the nearest
-        // corners wide so a moving player can round the broken lip without jumping.
+        // A flat, two-wide turn around both ends of the broken pier. The gap stays
+        // visible through the rails, while the spring and chest sit at deck height.
         void pier(Node n){
-            int v=variant(n),peak=(v&2)==0?2:4;
+            int v=variant(n);
             for(int i=-1;i<=1;i++)for(int j=-1;j<=1;j++)
                 holes.add(new Tile(n.x()+i,n.z()-GAP_AT+j));
             for(int side=-1;side<=1;side+=2){
@@ -93,13 +92,10 @@ public final class Causeways {
                         case 2 -> r<=2||u==0&&w==3;
                         default -> u<=3&&w<=2&&u+w<=4;
                     };
-                    boolean lane=offset<=1?a>=3&&a<=bypass:a<=bypass&&offset<=3;
+                    boolean lane=offset<=1?a>=3&&a<=bypass:a<=bypass&&offset<=4;
                     boolean jetty=offset<=1&&a>=bypass&&a<abs(b.x-n.x());
                     if(!court&&!lane&&!jetty&&!(a<=1&&offset>=2))continue;
                     Tile t=new Tile(x,z-d);
-                    int h=min(peak,min(d-10,SPLIT-1-d));
-                    h=min(h,max(0,r-2));
-                    grade.put(t,h);
                     String tile=a==0?Atelier.pave(tier):p.stone();
                     if(court){
                         tile=b.spring?"prismarine_bricks":"smooth_sandstone";
@@ -138,8 +134,8 @@ public final class Causeways {
         }
         int height(Tile t){
             int d=z-t.z();
-            if(d<SPLIT-1)return grade.getOrDefault(t,0);
-            return min(tier%3==2?4:2,min(d-SPLIT+1,gap-10-d));
+            if(d<SPLIT)return 0;
+            return min(2,min(d-SPLIT+1,gap-10-d));
         }
         void finish(List<Column> result){
             var rim=new LinkedHashMap<Tile,Integer>();
@@ -156,6 +152,7 @@ public final class Causeways {
                         cells.add(new Cell(x,Y+4,y,"lime_stained_glass"));
                     }else cells.add(new Cell(x,Y+1,y,"chest"));
                 }
+                if(tips.contains(t))cells.add(new Cell(x,Y+1,y,"polished_blackstone_brick_wall"));
                 if(tips.contains(t)||b!=null){
                     int depth=2+floorMod(11*x+7*y,3);
                     for(int i=2;i<=depth;i++)cells.add(new Cell(x,Y-i,y,i==depth?p.crest():p.base()));

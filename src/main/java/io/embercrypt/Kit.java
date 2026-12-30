@@ -35,12 +35,16 @@ final class Kit {
     boolean attuned;
     Doctrine style=Doctrine.NONE;
     Skill skill=Skill.SHOCK,reserve;
-    boolean automatic,hunt; // hunt only lasts until the player leaves
+    boolean automatic,hunt,reforged;
+    boolean canStrike=true;
+    private int talentFloors;
     private final CompoundTag data;
     Kit(CompoundTag data){
         this.data=data;
         if(data==null)return;
         atlasTier=read("atlasTier");
+        reforged=read("reforged")==1;
+        talentFloors=read("talentFloors");
         runes=read("runes")&0xfff;runeRooms=read("runeRooms");
         sigils=read("sigils")&(Sigil.MASK|Sigil.SCAR);sigilRooms=read("sigilRooms");
         formations=read("formations")&Formation.MASK;formationRooms=read("formationRooms");
@@ -82,6 +86,8 @@ final class Kit {
         services=read("services");smith=read("smith");magic=read("magic");
         gold=read("gold");kills=read("kills");relics=read("relics");offer=read("offer");
         if(Spec.draft(offer)&&!validSpec(offer))offer=0;
+        // Re-deal an obsolete, unclaimed 0.20 hand as a hall upgrade, keeping equipped spells.
+        if(Study.draft(offer)&&(reserve!=null||skill==Skill.HEAL))offer=0;
         chests=read("chests");vaults=read("vaults");springs=read("springs");awards=read("awards");
         if(data.m_128441_("potions"))potions=read("potions");
         shock=read("shock");dash=read("dash");attack=read("attack");
@@ -90,6 +96,8 @@ final class Kit {
     void save(){
         if(data==null)return;
         data.m_128405_("atlasTier",atlasTier);
+        data.m_128405_("reforged",reforged?1:0);
+        data.m_128405_("talentFloors",talentFloors);
         data.m_128405_("path",path.ordinal());data.m_128405_("talent",talent);
         data.m_128405_("learned",learned);data.m_128405_("studyRooms",studyRooms);
         data.m_128405_("major",major.ordinal());data.m_128405_("minor",minor.ordinal());
@@ -137,7 +145,7 @@ final class Kit {
             case STORM, WELL -> magic++;
             case ARCHIVE -> gold+=8;
             case BARGAIN -> {}
-            case HUNT -> {gold+=10;offer=Relics.draw(relics,0,rng);}
+            case HUNT -> {gold+=10;offer=Relics.draw(this,0,rng);}
             default -> throw new IllegalArgumentException();
         }
         save();return true;
@@ -146,7 +154,7 @@ final class Kit {
         if(offer!=VaultNet.SHOP||key<0||key>3)return false;
         int cost=VaultNet.PRICES[key];
         if(gold<cost)return false;
-        int draft=key==2?Relics.draw(relics,0,rng):0;
+        int draft=key==2?Relics.draw(this,0,rng):0;
         if(key==2&&draft==0)return false;
         gold-=cost;
         if(key==0)potions+=3;
@@ -210,11 +218,29 @@ final class Kit {
         }
         specRooms|=1<<Spec.room(offer);offer=0;save();return choice;
     }
+    void defaultStyle(){
+        if(style==Doctrine.NONE&&path!=Discipline.NONE&&offer!=VaultNet.STYLE){
+            style=path.doctrine();save();
+        }
+    }
+    // One front-hall choice. Specialization beats ordinary growth on floors 2 and 5.
+    // A full loadout never produces another active spell hand.
+    void hall(int room,int enabled,RandomGenerator rng){
+        if(offer!=0||path==Discipline.NONE||room<0||room>=Arena.COUNT||room%3!=0)return;
+        int floor=room/3;
+        if((floor==2||floor==5)&&(talentFloors&(1<<floor))==0){
+            talentFloors|=1<<floor;talent=Math.min(3,talent+1);save();
+        }
+        if(((studyRooms|specRooms)&(1<<room))!=0||(runeRooms&bit(room))!=0)return;
+        if(offerSpec(room,rng))return;
+        if(studyRooms==0&&reserve==null&&offerStudy(room,enabled,rng))return;
+        offerRune(room,Branch.HALL,rng);
+    }
     private boolean canStudy(int room){
-        return path!=Discipline.NONE&&room>=0&&room<Arena.COUNT&&room%3==0&&(studyRooms&(1<<room))==0;
+        return path!=Discipline.NONE&&reserve==null&&room>=0&&room<Arena.COUNT&&room%3==0&&(studyRooms&(1<<room))==0;
     }
     boolean offerStudy(int room,int enabled,RandomGenerator rng){
-        if(offer!=0||!canStudy(room))return false;
+        if(offer!=0||studyRooms!=0||!canStudy(room))return false;
         int cards=Study.draw(room,this,enabled,rng);
         if(cards==0)return false;
         offer=cards;save();return true;
@@ -241,13 +267,13 @@ final class Kit {
             // Victory and the one-sluice bounty share a single persisted claim.
             if(Moon.gates(moonVisited)==1)gold+=12;
         }
-        awards|=1<<room;offer=Relics.draw(relics,0,rng);save();return true;
+        awards|=1<<room;offer=Relics.draw(this,0,rng);save();return true;
     }
     boolean offerSigil(int room,Branch role,RandomGenerator rng){
         if(room<0||room>=Arena.COUNT||offer!=0||(sigilRooms&bit(room))!=0)return false;
         boolean blood=role==Branch.BARGAIN&&room%3==1;
         if(!blood&&(role!=Branch.BOSS||room%6!=5||room==Arena.COUNT-1))return false;
-        int cards=Sigil.draw(room,sigils,blood,rng);
+        int cards=Sigil.draw(room,this,blood,rng);
         if(cards==0)return false;
         sigilRooms|=bit(room);offer=cards;save();return true;
     }
@@ -260,11 +286,11 @@ final class Kit {
     boolean has(Sigil s){return s.owned(sigils);}
     int crown(){return has(Sigil.MINT)?Math.min(3,gold/30):0;}
     int rankBonus(){return magic+Rune.MASTERY.rank(runes)+crown();}
-    float shockPower(){return (13+5*rankBonus())*(has(THUNDER)?1.5f:1);}
+    float shockPower(){return 13+5*rankBonus();}
     boolean offerRune(int room,Branch branch,RandomGenerator rng){
         if(room<0||room>=Arena.COUNT||offer!=0||style==Doctrine.NONE||(runeRooms&bit(room))!=0)return false;
         if(!(room%3==0&&branch==Branch.HALL||room%3==1&&(branch==Branch.STORM||branch==Branch.ARCHIVE)))return false;
-        int draft=Rune.draw(room,runes,0,rng);
+        int draft=Rune.draw(room,this,0,rng);
         if(draft==0)return false;
         runeRooms|=bit(room);offer=draft;save();return true;
     }
@@ -304,7 +330,9 @@ final class Kit {
             gold-=8;offer=next;save();return true;
         }
         if(gold<8||offer==0||offer==VaultNet.SHOP||offer==VaultNet.STYLE)return false;
-        gold-=8;offer=Relics.draw(relics,offer,rng);save();return true;
+        int next=Relics.draw(this,offer,rng);
+        if(next==0)return false;
+        gold-=8;offer=next;save();return true;
     }
     Relics pick(int slot){
         Relics r=Relics.choice(offer,slot);
@@ -318,7 +346,7 @@ final class Kit {
         for(int i=0;i<delays.length;i++)if(delays[i]>0)tick(DELAY_KEYS[i],--delays[i]);
     }
     private void tick(String key,int value){if(data!=null)data.m_128405_(key,value);}
-    double radius(){return has(THUNDER)?6:4;}
-    int shockTime(){return Math.max(30,(has(CORE)?70:100)-magic*15-10*RelicSet.STORM.level(relics));}
+    double radius(){return 4;}
+    int shockTime(){return Math.max(30,100-magic*15);}
     int dashTime(){int base=(has(VOID)?24:36)-6*RelicSet.WIND.level(relics);return has(Sigil.GALE)?Math.round(base*.8f):base;}
 }

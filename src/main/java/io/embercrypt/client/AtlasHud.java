@@ -14,30 +14,32 @@ import static java.lang.Math.*;
 /** One layout for both painting and hit testing. Indices always identify rooms,
  * even when two successive visits have the same combat/reward slot. */
 final class AtlasHud {
-    private static final String[] KEYS={"N","M",","};
     private static final int EDGE=0xff495b71,FADED=0xff5e7083,DEEP=0xff101a28;
-    private static final int MAP_W=114, GAP=5;
+    private static final int MAP_W=114, GAP=2;
     private AtlasHud(){}
 
+    /** A vertical stack at the right edge. All positions are GUI pixels and
+     * the same rectangles handle rendering, clicks and pickup exclusion. */
     record Row(int x,int y,int width,int height,int count){
-        int left(int i){return x+(width+GAP)*i;}
+        int top(int i){return y+(height+GAP)*i;}
+        int bottom(){return top(count-1)+height;}
         int slot(int px,int py){
-            if(py<y||py>=y+height||px<x)return -1;
-            int i=(px-x)/(width+GAP);
-            return i<count&&px-left(i)<width?i:-1;
+            if(py<y||px<x||px>=x+width)return -1;
+            int i=(py-y)/(height+GAP);
+            return i<count&&py-top(i)<height?i:-1;
         }
     }
     static Row row(int w,int h,VaultNet.Frame f){
-        Atlas plan=f.atlas();
-        if(plan==null||f.offer()!=0||VaultView.sheet||VaultView.guide||VaultView.book||VaultView.spellMenu
-                ||w<180||h<130||f.phase()!=Journey.Phase.OPEN.ordinal()||Crossing.next(f)<0)return null;
-        if(Moon.city(plan))return MoonHud.row(w,h,f);
-        int n=VaultView.walking()?1:max(1,plan.node(f.node()).exits().size());
-        // Leave the relic rail, the vanilla action bar and the hotbar unobstructed.
-        int margin=max(32,min(50,(w-211)/2));
-        int width=min(n==1?144:118,(w-2*margin-(n-1)*GAP)/n);
-        int height=VaultView.walking()?24:32;
-        return new Row((w-width*n-(n-1)*GAP)/2,max(44,h-79-height),width,height,n);
+        if(f==null||VaultView.sheet||VaultView.guide||VaultView.book||VaultView.spellMenu
+                ||w<180||h<130||Crossing.next(f)<0)return null;
+        int n=VaultView.walking()?1:Crossing.options(f).size();
+        if(n==0)return null;
+        int width=w>=352?104:w>=270?93:68;
+        int top=w<308?56:42;
+        int height=min(h>=220?18:h>=190?16:13,(h-top-24-GAP*(n-1))/n);
+        int stack=height*n+(n-1)*GAP;
+        int y=max(top,min(h-47-stack,top+151));
+        return new Row(w-width-6,y,width,height,n);
     }
     private static int hovered(Row r,int w,int h){
         return r==null?-1:r.slot(sx(w,VaultView.u),sy(h,VaultView.v));
@@ -46,8 +48,7 @@ final class AtlasHud {
         if(Moon.city(f.atlas()))return MoonHud.choice(w,h,f);
         int i=hovered(row(w,h,f),w,h);
         if(i<0)return -1;
-        var exits=f.atlas().node(f.node()).exits();
-        return VaultView.walking()||exits.isEmpty()?0:exits.get(i);
+        return VaultView.walking()?0:Crossing.options(f).get(i);
     }
 
     private static String shortName(Branch b){
@@ -61,16 +62,16 @@ final class AtlasHud {
     }
     private static String reward(Branch b){
         return switch(b){
-            case CAMP -> "满血 药水+2";
-            case HUNT -> "精英战 秘宝";
-            case FORGE -> "伤害 +2";
-            case SHOP -> "金币购补给";
-            case STORM -> "雷印+1 强化";
-            case ARCHIVE -> "强化 金币+8";
-            case WELL -> "满血 法术+1";
-            case BARGAIN -> "契印 -1心";
-            case HALL -> "清除守卫";
-            case BOSS -> "挑战首领";
+            case CAMP -> "回满血";
+            case HUNT -> "精英秘宝";
+            case FORGE -> "伤害+2";
+            case SHOP -> "购补给";
+            case STORM -> "技能强化";
+            case ARCHIVE -> "强化+8金";
+            case WELL -> "满血+1术";
+            case BARGAIN -> "契印-1心";
+            case HALL -> "守卫";
+            case BOSS -> "挑战";
         };
     }
     private static int emblem(Branch b){
@@ -80,28 +81,25 @@ final class AtlasHud {
             case WELL -> 12; case BARGAIN -> 5;
         };
     }
-    private static void card(GuiGraphics g,Row r,int i,Branch role,boolean hot,boolean ascend){
-        int x=r.left(i),y=r.y,w=r.width;
-        int hue=ascend?GOLD:role.color;
-        frame(g,x,y,w,r.height,hot?0xff263a51:DEEP,hot?WHITE:hue);
-        box(g,x+3,y+1,w-6,1,hue);
-        box(g,x+5,y+5,12,11,0xff070f1b);
-        label(g,x+8,y+7,KEYS[i],hot?WHITE:hue);
-        if(w>=52)label(g,x+21,y+7,ascend?"升降台":w>=100?"前往 "+role.title:role.title,hue);
-        if(w>=52&&w<76)for(int j=-2;j<=2;j++)box(g,x+w-7-abs(j),y+10+j,2,1,hue);
-        if(w>=76)icon(g,ascend?10:emblem(role),x+w-20,y+3,15);
-        if(w>=66)label(g,x+6,y+20,ascend?"进入下一层":w>=106?role.info:reward(role),WHITE);
-        else if(w>=34)label(g,x+5,y+20,ascend?"升层":shortName(role),WHITE);
+    static void card(GuiGraphics g,Row r,int i,String title,String hint,int hue,int symbol,boolean hot){
+        int x=r.x,y=r.top(i),w=r.width,h=r.height,dy=y+(h-8)/2,size=min(14,h-2);
+        frame(g,x,y,w,h,hot?0xff263a51:DEEP,hot?WHITE:EDGE);
+        box(g,x+1,y+2,2,h-4,hue);
+        icon(g,symbol,x+5,y+(h-size)/2,size);
+        label(g,x+21,dy,title,hot?WHITE:hue);
+        if(w>=90)label(g,x+52,dy,hint,hot?WHITE:DIM);
     }
-    private static void stop(GuiGraphics g,Row r,boolean hot,Atlas plan,int target){
-        frame(g,r.x,r.y,r.width,r.height,0xff113638,hot?WHITE:MINT);
-        label(g,r.x+7,r.y+7,"N  停止前进",WHITE);
-        if(r.width>=126){
-            String dest=target>0&&target<plan.nodes().size()?plan.node(target).role().title:"下一层";
-            label(g,r.x+r.width-42,r.y+7,dest,MINT);
-        }
-        box(g,r.x+4,r.y+19,r.width-8,2,0xff304757);
-        box(g,r.x+4,r.y+19,(int)round((r.width-8)*VaultView.progress()),2,MINT);
+    static void branch(GuiGraphics g,Row r,int i,Branch role,boolean hot,boolean ascend){
+        card(g,r,i,ascend?"升层":shortName(role),ascend?"下一层":reward(role),
+                ascend?GOLD:role.color,ascend?10:emblem(role),hot);
+    }
+    static void stop(GuiGraphics g,Row r,boolean hot,String dest){
+        int x=r.x,y=r.y,w=r.width,h=r.height;
+        frame(g,x,y,w,h,0xff113638,hot?WHITE:MINT);
+        box(g,x+7,y+(h-6)/2,6,6,MINT);
+        label(g,x+20,y+(h-8)/2,"停止",WHITE);
+        if(w>=90)label(g,x+52,y+(h-8)/2,dest,MINT);
+        box(g,x+4,y+h-2,(int)round((w-8)*VaultView.progress()),1,MINT);
     }
 
     // Bottom to top, preserving the generator's left/right positions. Past
@@ -152,7 +150,7 @@ final class AtlasHud {
         if(f.phase()==Journey.Phase.COMBAT.ordinal()||w<270)return;
         var plan=f.atlas();var current=plan.node(f.node());
         int x=w-MAP_W-6,y=w<308?57:42;
-        int bottom=(r!=null?r.left(r.count-1)+r.width:w/2+79)>x-4?(r!=null?r.y-4:h-108):h-48;
+        int bottom=r!=null?r.y-4:h-48;
         int size=min(139,bottom-y);
         if(size<22)return;
         frame(g,x,y,MAP_W,size,INK,EDGE);
@@ -209,10 +207,13 @@ final class AtlasHud {
         int focus=VaultView.walking()?VaultView.destination():i>=0&&!exits.isEmpty()?exits.get(i):-1;
         map(g,w,h,f,r,focus);
         if(r==null)return;
-        if(VaultView.walking()){stop(g,r,i==0,plan,focus);return;}
+        if(VaultView.walking()){
+            String dest=focus>0&&focus<plan.nodes().size()?shortName(plan.node(focus).role()):"下一层";
+            stop(g,r,i==0,dest);return;
+        }
         for(int j=0;j<r.count;j++){
             Branch b=exits.isEmpty()?Branch.HALL:plan.node(exits.get(j)).role();
-            card(g,r,j,b,i==j,exits.isEmpty());
+            branch(g,r,j,b,i==j,exits.isEmpty());
         }
     }
 }
