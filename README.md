@@ -1,10 +1,30 @@
-# 烬石地牢 2.4.0 · 魔法共鸣
+# 烬石地牢 2.4.1 · 打击回响
 
 **Minecraft Java 1.20.1 · Forge 47.x · Java 17**
 
-[下载 2.4.0](https://github.com/seemfhu/rouge_mc/raw/main/dist/EmberCrypt-2.4.0-Forge-1.20.1.jar) · [校验值](dist/SHA256SUMS) · [离线测试记录](offline-test-results.txt) · [历史版本说明](HISTORY.md)
+[下载 2.4.1](https://github.com/seemfhu/rouge_mc/raw/main/dist/EmberCrypt-2.4.1-Forge-1.20.1.jar) · [校验值](dist/SHA256SUMS) · [离线测试记录](offline-test-results.txt) · [历史版本说明](HISTORY.md)
 
 在主世界用**铁锭、金粒、紫水晶碎片各 1 个**无序合成一把**沉月钥匙**。对着空气右键，选好装备后按「确认出征」。钥匙可以反复使用，通关、重玩和返回都可以用按钮完成。
+
+## 2.4.1 · 打击回响
+
+**连续震屏默认开启，默认间隔为 0 毫秒。** 在沉月水城，弓箭和法术轻震，剑击更清晰，重斧直击、单次伤害达到 16 点的重击、暴击、自己受伤和首领击中自己各有力度。神化和地牢暴击沿用同一次判定，伤害跳字可独立读取。无需安装 ActionFX。
+
+只有实际造成正伤害的命中才触发。服务器每刻给当事玩家发送一次最强反馈。同一画面前收到多条时优先播放受击和重击。连锁闪电、弹幕和近战连击在后续帧可连续触发。新的一击从稳定机位重新起震，画面不会越震越偏。正交镜头只平移，脚底标记和地面预警随场景移动。鼠标、界面和自动寻路不受震动驱动。点按取画面上看见的位置，按住移动用稳定机位计算。选牌、看构筑、打开菜单和过场时停震。
+
+**局内按 F10 切换标准、轻柔、关闭、强烈。按 Shift + F10 单独切换连续震屏。** 两项都会在本机保存。首次进入地牢生成 `config/embercrypt-shake.properties`。手动修改文件后，退出地牢再进入即可读取。
+
+```properties
+strength=normal
+continuous=true
+minIntervalMs=0
+```
+
+| 设置 | 可选值和效果 |
+| --- | --- |
+| `strength` | `normal` 标准、`soft` 轻柔、`off` 全部关闭、`strong` 强烈 |
+| `continuous` | `true` 允许连续触发。改为 `false` 后一串命中只震第一下，连续 220 毫秒没有命中后才会重新触发 |
+| `minIntervalMs` | 两次震动之间的最短间隔，可设 0 至 5000 毫秒。想保留连震但降低频率，可以保留 `continuous=true` 并设为 `100` |
 
 ## 2.4.0 · 魔法共鸣
 
@@ -32,7 +52,7 @@
 
 **招式重做**。剑气和横斩调用末影斩击，斧劈震出双环。剑潮在 3 刻后对原地带再次判定，新进入的敌人也能中招。余波现在包含中心目标。爆矢、冰葬、焚潮、裂甲、汲血、蓄势都有独立表现。群星保留折光增幅，折光命中还会在 2.5 格内引发 3 点星爆，间隔至少 8 刻。通用属性、装备继承和神化暴击沿用原规则。
 
-**可选联动**。优先使用铁魔法 1.20.1 的原生弹体、斩击、冲击波、轨迹、粒子和音效。没有安装、法术被禁用或接口缺失时，改用地牢效果。服务器拒绝发射或达到弹体上限时不补伤。每位玩家每个战斗刻最多触发 5 组新增特效和 8 组小型命中粒子，不限制伤害。没有额外添加镜头抖动。输入 `/ember status` 可以分别查看本局共鸣触发和铁魔法实际发射数量，二者可能不同。
+**可选联动**。优先使用铁魔法 1.20.1 的原生弹体、斩击、冲击波、轨迹、粒子和音效。没有安装、法术被禁用或接口缺失时，改用地牢效果。服务器拒绝发射或达到弹体上限时不补伤。每位玩家每个战斗刻最多触发 5 组新增特效和 8 组小型命中粒子，不限制伤害。输入 `/ember status` 可以分别查看本局共鸣触发和铁魔法实际发射数量，二者可能不同。
 
 **ActionFX** 仅预留 [服务端表现事件](src/main/java/io/embercrypt/api/ActionFXBridge.java)。默认无监听，无需安装 ActionFX。未来的适配器可以订阅只读事件，按攻击者 ID、世界位置、方向和半径转发到客户端。当前没有绑定动作或播放 ActionFX 素材。
 
@@ -113,9 +133,9 @@
 ## 安装与升级
 
 - **整个存档会启用死亡保留物品。** 服务器启动时开启 `keepInventory`。所有维度的玩家死亡都保留原版背包和经验。卸载后若需恢复，执行 `/gamerule keepInventory false`。第三方饰品、墓碑与特殊死亡流程建议先用备份验证。
-- 升级前请回主世界退出并备份存档。移走旧版地牢 JAR，将 2.4.0 放入 `mods`。联机双方都要更新，网络协议为 29。2.2.0 的未完成水城按已有奥术祝福计算形态，金币从 0 开始，已击败的怪物不补发。2.0 的水城祝福保留原有存储编号，部分效果已调整。推荐从新局开始体验，回退时请使用备份。0.21 的旧流派、双槽和遗物不转入水城。
+- 升级前请回主世界退出并备份存档。移走旧版地牢 JAR，将 2.4.1 放入 `mods`。联机双方都要更新，网络协议为 30。2.2.0 的未完成水城按已有奥术祝福计算形态，金币从 0 开始，已击败的怪物不补发。2.0 的水城祝福保留原有存储编号，部分效果已调整。推荐从新局开始体验，回退时请使用备份。0.21 的旧流派、双槽和遗物不转入水城。
 - 铁魔法、神化属性和 ImpactNumbers 均为可选联动。只装地牢也能用剑、重斧和弓。要用法术书，安装适配 1.20.1 的铁魔法和它所需的依赖。
-- 保留旧版下载 [2.3.2](https://github.com/seemfhu/rouge_mc/raw/main/dist/EmberCrypt-2.3.2-Forge-1.20.1.jar) · [2.3.1](https://github.com/seemfhu/rouge_mc/raw/main/dist/EmberCrypt-2.3.1-Forge-1.20.1.jar) · [2.3.0](https://github.com/seemfhu/rouge_mc/raw/main/dist/EmberCrypt-2.3.0-Forge-1.20.1.jar) · [2.2.0](https://github.com/seemfhu/rouge_mc/raw/main/dist/EmberCrypt-2.2.0-Forge-1.20.1.jar) · [2.1.0](https://github.com/seemfhu/rouge_mc/raw/main/dist/EmberCrypt-2.1.0-Forge-1.20.1.jar) · [2.0.0-alpha.3](https://github.com/seemfhu/rouge_mc/raw/main/dist/EmberCrypt-2.0.0-alpha.3-Forge-1.20.1.jar) · [alpha.2](https://github.com/seemfhu/rouge_mc/raw/main/dist/EmberCrypt-2.0.0-alpha.2-Forge-1.20.1.jar) · [alpha.1](https://github.com/seemfhu/rouge_mc/raw/main/dist/EmberCrypt-2.0.0-alpha.1-Forge-1.20.1.jar) · [0.21.0](https://github.com/seemfhu/rouge_mc/raw/main/dist/EmberCrypt-0.21.0-Forge-1.20.1.jar)
+- 保留旧版下载 [2.4.0](https://github.com/seemfhu/rouge_mc/raw/main/dist/EmberCrypt-2.4.0-Forge-1.20.1.jar) · [2.3.2](https://github.com/seemfhu/rouge_mc/raw/main/dist/EmberCrypt-2.3.2-Forge-1.20.1.jar) · [2.3.1](https://github.com/seemfhu/rouge_mc/raw/main/dist/EmberCrypt-2.3.1-Forge-1.20.1.jar) · [2.3.0](https://github.com/seemfhu/rouge_mc/raw/main/dist/EmberCrypt-2.3.0-Forge-1.20.1.jar) · [2.2.0](https://github.com/seemfhu/rouge_mc/raw/main/dist/EmberCrypt-2.2.0-Forge-1.20.1.jar) · [2.1.0](https://github.com/seemfhu/rouge_mc/raw/main/dist/EmberCrypt-2.1.0-Forge-1.20.1.jar) · [2.0.0-alpha.3](https://github.com/seemfhu/rouge_mc/raw/main/dist/EmberCrypt-2.0.0-alpha.3-Forge-1.20.1.jar) · [alpha.2](https://github.com/seemfhu/rouge_mc/raw/main/dist/EmberCrypt-2.0.0-alpha.2-Forge-1.20.1.jar) · [alpha.1](https://github.com/seemfhu/rouge_mc/raw/main/dist/EmberCrypt-2.0.0-alpha.1-Forge-1.20.1.jar) · [0.21.0](https://github.com/seemfhu/rouge_mc/raw/main/dist/EmberCrypt-0.21.0-Forge-1.20.1.jar)
 
 ### 装备规则
 
@@ -177,6 +197,7 @@
 | 悬停左上角图标 | 查看已选祝福等级和效果 |
 | 方括号键 | 缩放正交镜头 |
 | F7 · F8 · F9 | 跳过过场 · 切换雾色和微粒 · 切换柔光、炫光和关闭 |
+| F10 · Shift + F10 | 切换震屏强度 · 单独切换连续震屏 |
 | `/ember status` · `/ember rescue` | 查看联动状态，或回到当前安全落点 |
 | `/ember leave` · `/ember again` | 离开地牢，或通关后打开再战准备 |
 

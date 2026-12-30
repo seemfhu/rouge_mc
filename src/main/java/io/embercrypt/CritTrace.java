@@ -35,7 +35,12 @@ public final class CritTrace {
     // A source can hit several victims. A victim can receive multiple spell hits in one tick.
     // Keep the completed event itself as the key until ImpactNumbers drains it at tick end.
     // The value deliberately holds no references to the event, player, world or damage source.
-    private record Result(Meter meter,float factor){}
+    private static final class Result {
+        final Meter meter;
+        final float factor;
+        boolean displayed;
+        Result(Meter meter,float factor){this.meter=meter;this.factor=factor;}
+    }
     private static final class Ledger {
         final IdentityHashMap<DamageSource,IdentityHashMap<LivingEntity,Sample>> open=new IdentityHashMap<>();
         final WeakHashMap<LivingDamageEvent,Result> settled=new WeakHashMap<>();
@@ -80,11 +85,15 @@ public final class CritTrace {
         meter.crits++;meter.last=sample.factor;
         ledger.settled.put(damage,new Result(meter,sample.factor));
     }
+    /** A visual reader must not consume the floating number, or depend on which listener runs first. */
+    static boolean critical(LivingDamageEvent event){return LOCAL.get().settled.containsKey(event);}
     /** Called inside the original queueHit. An existing script-provided crit wins. */
     public static float display(LivingDamageEvent event,float supplied){
         if(event==null)return supplied;
-        var result=LOCAL.get().settled.remove(event);
-        if(result==null||event.isCanceled()||!(event.getAmount()>0)||!Float.isFinite(event.getAmount()))return supplied;
+        var result=LOCAL.get().settled.get(event);
+        if(result==null||result.displayed)return supplied;
+        result.displayed=true;
+        if(event.isCanceled()||!(event.getAmount()>0)||!Float.isFinite(event.getAmount()))return supplied;
         result.meter.forwarded++;
         return crit(supplied)?supplied:result.factor;
     }

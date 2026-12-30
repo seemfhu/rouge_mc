@@ -76,7 +76,7 @@ public final class DamageRules {
     private static boolean marked(Entity e){
         return e instanceof AbstractArrow a&&a.getPersistentData().m_128441_(MARK);
     }
-    private static boolean melee(DamageSource s){
+    static boolean melee(DamageSource s){
         var swing=ACTIVE.get();
         return swing!=null&&(swing.primary==null||swing.primary==s)&&!(s instanceof Elements)
                 &&s.m_7639_()==swing.player&&s.m_7640_()==swing.player;

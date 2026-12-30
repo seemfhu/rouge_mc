@@ -21,7 +21,7 @@ abstract class VaultCamera {
         double dist=26,rad=Math.toRadians(VaultView.PITCH);
         double axis=dist*Math.cos(rad)/Math.sqrt(2);
         Vec3 eye=focus.m_20299_(partial);
-        VaultView.anchor(eye.f_82479_,eye.f_82480_-.46,eye.f_82481_);
-        m_90581_(eye.m_82520_(axis,dist*Math.sin(rad)-.46,axis));
+        var center=VaultView.follow(focus,eye.f_82479_,eye.f_82480_-.46,eye.f_82481_);
+        m_90581_(new Vec3(center.x()+axis,center.y()+dist*Math.sin(rad),center.z()+axis));
     }
 }

@@ -16,7 +16,7 @@ public final class VaultNet {
     public static Battle battle(){return battle;}
     public static Frame frame(){return latest;}
     private static final ArrayDeque<Burst> drops=new ArrayDeque<>();
-    public static void clear(){latest=null;battle=null;water=null;drops.clear();harvests.clear();}
+    public static void clear(){latest=null;battle=null;water=null;drops.clear();harvests.clear();impacts.clear();}
     private static volatile Water water;
     public static Water water(){return water;}
     public static final int EQUIP=15;
@@ -89,6 +89,34 @@ public final class VaultNet {
     static boolean online(){return channel!=null;}
     static void cue(ServerPlayer player,PassageCue cue){
         channel.send(PacketDistributor.PLAYER.with(()->player),cue);
+    }
+    // Ordered by priority. Only preset and direction cross the wire, never an
+    // arbitrary amplitude, duration, camera transform or client hit request.
+    public enum ImpactKind { LIGHT, STRIKE, HEAVY, CRIT, HURT, BOSS }
+    public record ImpactCue(int origin,int seed,int room,int node,ImpactKind kind,int bearing){
+        public ImpactCue{
+            if(kind==null||bearing<0||bearing>255||room<0||room>=Arena.COUNT||node<0||node>Moon.BOSS)
+                throw new IllegalArgumentException("Invalid combat impact");
+        }
+        public boolean matches(Frame f){
+            return f!=null&&origin==f.origin()&&seed==f.seed()&&room==f.room()&&node==f.node();
+        }
+        void encode(FriendlyByteBuf b){
+            b.m_130130_(origin);b.m_130130_(seed);b.m_130130_(room);b.m_130130_(node);
+            b.m_130130_(kind.ordinal());b.m_130130_(bearing);
+        }
+        static ImpactCue read(FriendlyByteBuf b){
+            int origin=b.m_130242_(),seed=b.m_130242_(),room=b.m_130242_(),node=b.m_130242_();
+            int index=b.m_130242_();
+            if(index<0||index>=ImpactKind.values().length)throw new IllegalArgumentException("Invalid impact kind");
+            return new ImpactCue(origin,seed,room,node,ImpactKind.values()[index],b.m_130242_());
+        }
+    }
+    private static final ArrayDeque<ImpactCue> impacts=new ArrayDeque<>();
+    public static ImpactCue pollImpact(){return impacts.poll();}
+    public static void clearImpacts(){impacts.clear();}
+    static void impact(ServerPlayer p,ImpactCue cue){
+        if(channel!=null)channel.send(PacketDistributor.PLAYER.with(()->p),cue);
     }
     // A cosmetic receipt, never a pickup request. The wallet already belongs to the server.
     private static final ArrayDeque<HarvestCue> harvests=new ArrayDeque<>();
@@ -247,7 +275,15 @@ public final class VaultNet {
         if(channel!=null)channel.sendToServer(new Tactics.Decision(action,token,value));
     }
     static void register(){
-        channel=NetworkRegistry.newSimpleChannel(new ResourceLocation("embercrypt","vault"),()->"29","29"::equals,"29"::equals);
+        channel=NetworkRegistry.newSimpleChannel(new ResourceLocation("embercrypt","vault"),()->"30","30"::equals,"30"::equals);
+        channel.registerMessage(10,ImpactCue.class,ImpactCue::encode,ImpactCue::read,(msg,handle)->{
+            var ctx=handle.get();
+            ctx.enqueueWork(()->{
+                if(impacts.size()>=6)impacts.removeFirst();
+                impacts.addLast(msg);
+            });
+            ctx.setPacketHandled(true);
+        },Optional.of(NetworkDirection.PLAY_TO_CLIENT));
         channel.registerMessage(9,HarvestCue.class,HarvestCue::encode,HarvestCue::read,(msg,handle)->{
             var ctx=handle.get();
             ctx.enqueueWork(()->{

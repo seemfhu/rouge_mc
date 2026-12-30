@@ -33,7 +33,7 @@ public final class VaultView {
         var f=VaultNet.frame();
         return Arena.height(awaitingMap(f)?arrivedRoom:f==null?0:f.room())+1;
     }
-    private static Camera camera;
+    private static Camera camera,steady;
     static Point dodgeStep(){return evadeTicks>0&&!path.isEmpty()?path.peekFirst():null;}
     static Camera projection(){return camera;}
     static double u=.18,v=.14;
@@ -248,6 +248,7 @@ public final class VaultView {
         planned=goal;path.clear();path.addAll(next);
     }
     static void beginPassage(){
+        ImpactShake.clear();
         override=0;onward=null;stop();sheet=book=spellMenu=guide=false;arrivedRoom=-1;
     }
     // Discard coordinates from the old floor. Keep the selected route
@@ -256,7 +257,8 @@ public final class VaultView {
         onward=null;arrivedRoom=cue.room();arrivedOrigin=cue.origin();guide=false;
         path.clear();planned=lastGoal=rejected=null;
         miss=stalled=routeTick=chaseTicks=evadeTicks=0;
-        best=Double.MAX_VALUE;lastPrey=-1;pursuing=false;camera=null;
+        best=Double.MAX_VALUE;lastPrey=-1;pursuing=false;camera=steady=null;
+        ImpactShake.clear();
         if(held)holdTicks=3;
     }
     private static void stop(){
@@ -280,7 +282,12 @@ public final class VaultView {
         return max(1,win.m_85441_())/(float)max(1,win.m_85442_());
     }
     public static void anchor(double x,double y,double z){
-        camera=new Camera(x,y,z,halfHeight(),aspect());
+        camera=steady=new Camera(x,y,z,halfHeight(),aspect());
+    }
+    public static Camera follow(Entity focus,double x,double y,double z){
+        anchor(x,y,z);
+        camera=ImpactShake.apply(steady,focus,System.nanoTime());
+        return camera;
     }
     static boolean ready(){
         var mc=Minecraft.m_91087_();
@@ -303,7 +310,9 @@ public final class VaultView {
         var mc=Minecraft.m_91087_();
         if(previous!=mc.f_91073_){
             arrivedRoom=-1;
-            previous=mc.f_91073_;onward=null;stop();camera=null;lastFocus=focusAge=0;sheet=spellMenu=book=guide=manual=starting=false;u=.18;v=.14;
+            previous=mc.f_91073_;onward=null;stop();camera=steady=null;lastFocus=focusAge=0;sheet=spellMenu=book=guide=manual=starting=false;u=.18;v=.14;
+            ImpactShake.clear();
+            if(inside())ImpactShake.load();
             if(!inside())VaultNet.clear();
         }
         var state=VaultNet.frame();
@@ -318,6 +327,7 @@ public final class VaultView {
         if(!active()||!FieldGuide.allowed(state))guide=false;
         if(state==null||!active()||state.offer()!=0)spellMenu=book=false;
         boolean can=ready()&&!choosing();
+        if(!can||!water()||state.phase()!=Journey.Phase.COMBAT.ordinal())ImpactShake.clear();
         if(water()){
             sheet=book=spellMenu=guide=false;
             if(state.offer()!=0||state.hunt()<0)override=0;
@@ -356,23 +366,25 @@ public final class VaultView {
     }
     static Point moveGoal(){return !walking()&&!pursuing&&!choosing()?path.peekLast():null;}
     static Point missedGoal(){return miss>0&&!choosing()?rejected:null;}
-    private static Point hit(){
+    private static Point hit(Camera view){
         // Intersect the five possible walking planes front to back. On an orthographic
         // view a lamp in the foreground can cover an entire landing behind it. Only
         // the top of a walkable tile owns a click, not the decoration over it.
         int base=ground();
         for(int step=Surface.SUMMIT.steps;step>0;step--){
-            Point p=camera.ray(u,v,base+step*.5);
+            Point p=view.ray(u,v,base+step*.5);
             if(terrain(p.tile()).steps==step)return p;
         }
         // Flat decks, wall/chest approaches and empty space use the original fallback.
-        return camera.ray(u,v,base);
+        return view.ray(u,v,base);
     }
     private static void steer(boolean follow){
         if(camera==null)return;
         sampledU=u;sampledV=v;
         LocalPlayer p=Minecraft.m_91087_().f_91074_;
-        Point from=new Point(p.m_20185_(),p.m_20189_()),goal=hit();
+        // Clicks pick the visible tile. Holding still must not steer the player
+        // back and forth as the camera recoils.
+        Point from=new Point(p.m_20185_(),p.m_20189_()),goal=hit(follow?steady:camera);
         if(follow&&terrain(goal.tile())==VOID){
             // Run up to the safe edge when the bridge chunks are still loading.
             // Never send the avatar to an unsupported column.
@@ -513,6 +525,7 @@ public final class VaultView {
                 if(key==91)span=min(30f,span+1.5f);
                 else if(key==93)span=max(9f,span-1.5f);
                 else if(key==297)VaultAir.toggle();
+                else if(key==299)ImpactShake.toggle((e.getModifiers()&1)!=0); // F10 / Shift+F10
                 else WaterHud.key(key,VaultNet.frame());
             }
             return;
@@ -569,8 +582,8 @@ public final class VaultView {
         if(key==72)VaultNet.act(VaultNet.POTION,0);
         if(key==75)skill(VaultNet.SHOCK);
         if(key==VaultKeys.DASH&&camera!=null){
-            Point aim=hit();
-            int yaw=(int)round(toDegrees(atan2(camera.x()-aim.x(),aim.z()-camera.z())));
+            Point aim=hit(steady);
+            int yaw=(int)round(toDegrees(atan2(steady.x()-aim.x(),aim.z()-steady.z())));
             // Manual dash should not be immediately undone by automatic pursuit.
             var state=VaultNet.frame();var fight=VaultNet.battle();
             if(state!=null&&state.hunt()>=0&&state.dash()==0&&fight!=null&&fight.matches(state)){
