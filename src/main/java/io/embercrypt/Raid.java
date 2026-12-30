@@ -181,7 +181,7 @@ public final class Raid {
         return prey;
     }
     void water(ServerPlayer p,Journey run,boolean ready){
-        apply(p,true);dive.tick(p,run,this,ready);
+        apply(p,run.phase()!=Journey.Phase.COMPLETE);dive.tick(p,run,this,ready);
     }
     boolean update(ServerPlayer p,Journey run,boolean nearby){
         if(dive!=null){

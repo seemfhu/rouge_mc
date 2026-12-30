@@ -34,6 +34,7 @@ public final class VaultView {
         return Arena.height(awaitingMap(f)?arrivedRoom:f==null?0:f.room())+1;
     }
     private static Camera camera;
+    static Point dodgeStep(){return evadeTicks>0&&!path.isEmpty()?path.peekFirst():null;}
     static Camera projection(){return camera;}
     static double u=.18,v=.14;
     private static final ArrayDeque<Point> path=new ArrayDeque<>();
@@ -293,6 +294,10 @@ public final class VaultView {
         v=max(-.994,min(.994,v+2*dy/max(1,win.m_85442_())));
         return true;
     }
+    private static boolean readingDuringFight(VaultNet.Frame f){
+        return Minecraft.m_91087_().f_91080_ instanceof TacticalScreen panel&&panel.inspecting()&&
+                f!=null&&f.phase()==Journey.Phase.COMBAT.ordinal()&&f.offer()==0&&f.hunt()>=0&&water();
+    }
     @SubscribeEvent public static void tick(TickEvent.ClientTickEvent e){
         if(e.phase!=TickEvent.Phase.END)return;
         var mc=Minecraft.m_91087_();
@@ -302,6 +307,7 @@ public final class VaultView {
             if(!inside())VaultNet.clear();
         }
         var state=VaultNet.frame();
+        TacticalFlow.tick(state,inside());
         if(!awaitingMap(state))arrivedRoom=-1;
         if(water()&&inside())enabled=true;
         if(state==null||state.hunt()<0)manual=false;
@@ -316,7 +322,10 @@ public final class VaultView {
             sheet=book=spellMenu=guide=false;
             if(state.offer()!=0||state.hunt()<0)override=0;
         }else focus(can);
-        if(!can){
+        if(readingDuringFight(state)){
+            // Keep evasion and attacks alive, but never route into a new room under the book.
+            held=false;override=0;pursue(state);
+        }else if(!can){
             if(reward())park(state);else if(active()&&state!=null)suspend();else stop();
             sheet=false;
         }
@@ -469,7 +478,7 @@ public final class VaultView {
         var g=e.getGuiGraphics();width=g.m_280182_();height=g.m_280206_();
         var f=VaultNet.frame();
         if(camera!=null&&!choosing()){
-            ThreatHud.ground(g,camera,f);
+            ThreatHud.ground(g,camera,f,e.getPartialTick());
             if(!sheet)Spoils.draw(g,camera,e.getPartialTick());
             if(!walking()&&!path.isEmpty())VaultHud.mark(g,camera,path.getLast(),0xff66f4dd);
             if(miss>0)VaultHud.mark(g,camera,rejected,0xffff6559);
@@ -489,7 +498,7 @@ public final class VaultView {
     }
     // Vanilla can open the pause screen before Forge delivers the ESC key event.
     @SubscribeEvent public static void opening(ScreenEvent.Opening e){
-        if(!guide||e.getNewScreen()==null)return;
+        if(TacticalFlow.intercept(e)||!guide||e.getNewScreen()==null)return;
         guide=false;
         var mc=Minecraft.m_91087_();
         if(e.getNewScreen() instanceof net.minecraft.client.gui.screens.PauseScreen
@@ -599,7 +608,9 @@ public final class VaultView {
         if(p==null||p.m_20159_()||p.m_5833_())return;
         Input keys=event.getInput();
         float f=keys.f_108567_,l=keys.f_108566_;
-        if(mc.f_91080_!=null||choosing()){
+        if(readingDuringFight(VaultNet.frame())){
+            f=l=keys.f_108567_=keys.f_108566_=0;
+        }else if(mc.f_91080_!=null||choosing()){
             if(reward())park(VaultNet.frame());else suspend();
             keys.f_108567_=keys.f_108566_=0;return;
         }

@@ -23,7 +23,7 @@ import static java.lang.Math.*;
 final class ThreatHud {
     private ThreatHud(){}
     private static final int HOT=0xffff7160, WARM=0xffffc16e, DARK=0xf50e1422;
-    private static Battle current(VaultNet.Frame f){
+    static Battle current(VaultNet.Frame f){
         Battle b=VaultNet.battle();
         if(b==null||f==null||f.offer()!=0||f.phase()!=Journey.Phase.COMBAT.ordinal())return null;
         return b.matches(f)?b:null;
@@ -111,6 +111,95 @@ final class ThreatHud {
         if(CACHE.size()>=12)CACHE.remove(CACHE.keySet().iterator().next());
         CACHE.put(k,strips);
         return strips;
+    }
+    /** The only drawing intended to survive actor occlusion is the player's own
+     * small anchor. Project interpolated feet without snapping X/Z to block centres. */
+    record Foot(int x,int ground,int sole,int radius,int ticks){
+        boolean risk(){return ticks!=Integer.MAX_VALUE;}
+    }
+    static Foot locate(Camera camera,int w,int h,double x,double z,double y,double plane,Battle battle){
+        if(!Double.isFinite(plane)||plane>y+.65||y>plane+16)return null;
+        var base=camera.project(x,plane,z);
+        int px=sx(w,base.x()),py=sy(h,base.z());
+        int r=max(6,min(28,(int)round(.59*h/(2*camera.halfHeight()))));
+        int air=y-plane>.105?sy(h,camera.project(x,y,z).z()):py;
+        int ticks=Integer.MAX_VALUE;
+        if(battle!=null)for(var c:battle.casts())if(c.left()>0&&c.contains(x,z))ticks=min(ticks,c.left());
+        return new Foot(px,py,air,r,ticks);
+    }
+    private static void diamond(GuiGraphics g,int x,int y,int r,int ink,boolean dashed){
+        int ry=max(3,(int)round(r*sin(toRadians(io.embercrypt.Navigation.PITCH))));
+        for(int j=-ry;j<=ry;j++){
+            int from=(int)round(r*max(0,1-(abs(j)+.5)/ry));
+            int to=(int)round(r*min(1,1-(abs(j)-.5)/ry));
+            if(dashed&&abs(j)%4>=2&&abs(j)!=ry)continue;
+            int span=to-from+1;
+            box(g,x-to,y+j,span,1,ink);
+            box(g,x+from,y+j,span,1,ink);
+        }
+    }
+    private static void arrow(GuiGraphics g,Foot f,Camera camera,double x,double z){
+        var target=VaultView.dodgeStep();
+        if(target==null)return;
+        var a=camera.project(x,0,z);
+        var b=camera.project(target.x(),0,target.z());
+        double dx=(b.x()-a.x())*camera.aspect(),dy=b.z()-a.z(),l=hypot(dx,dy);
+        if(l<.0001)return;
+        double u=dx/l,v=dy/l;
+        for(int i=0;i<=5;i++)for(int side=-1;side<=1;side+=2){
+            double length=f.radius+16-i;
+            int ax=f.x+(int)round(u*length-v*side*i),ay=f.ground+(int)round(v*length+u*side*i);
+            box(g,ax-1,ay-1,3,3,0xff092833);
+        }
+        for(int i=0;i<=5;i++)for(int side=-1;side<=1;side+=2){
+            double length=f.radius+16-i;
+            int ax=f.x+(int)round(u*length-v*side*i),ay=f.ground+(int)round(v*length+u*side*i);
+            box(g,ax,ay,1,1,0xff87ffe6);
+        }
+    }
+    static void paintFoot(GuiGraphics g,Foot f,Camera camera,double x,double z){
+        int px=f.x,py=f.ground,r=f.radius;
+        boolean hot=f.ticks<=4&&f.ticks%2==0;
+        int ink=f.risk()?hot?0xffffefbc:0xffff8852:0xff81ffef;
+        if(py-f.sole>=2){
+            for(int j=py-1;j>f.sole;j-=4){
+                box(g,px-1,j-1,3,2,0xc8081d32);
+                box(g,px,j-1,1,2,0xefedffff);
+            }
+            diamond(g,px,f.sole,r-1,0xe6072233,true);
+            diamond(g,px,f.sole,r,0xf6f8ffff,true);
+        }
+        int glow=f.risk()?0x69fd6435:0x5258f8ed;
+        diamond(g,px,py,r+2,glow,false);
+        diamond(g,px,py,r+1,0xe00a182a,false);
+        diamond(g,px,py,r-1,0xe00a182a,false);
+        diamond(g,px,py,r,ink,false);
+        box(g,px-2,py-2,5,5,0xe808192a);
+        box(g,px-1,py-1,3,3,ink);
+        if(f.risk()){
+            int n=hot?5:4;
+            for(int side=-1;side<=1;side+=2)for(int i=0;i<n;i++){
+                int ax=px+side*(r+3+i);
+                box(g,ax,py-i-1,1,i*2+3,0xff461426);
+                box(g,ax,py-i,1,i*2+1,ink);
+            }
+        }
+        arrow(g,f,camera,x,z);
+    }
+    static void ground(GuiGraphics g,Camera camera,VaultNet.Frame f,float partial){
+        Battle battle=current(f);
+        if(!GroundSight.consumed(battle))ground(g,camera,f);
+        if(f==null||f.offer()!=0||!Moon.series(f.seed())||FloorTide.active()
+            ||f.phase()==Journey.Phase.COMPLETE.ordinal())return;
+        var mc=Minecraft.m_91087_();
+        if(mc.f_91074_==null||mc.f_91073_==null||!mc.f_91074_.m_6084_())return;
+        var feet=mc.f_91074_.m_20318_(partial);
+        double x=feet.f_82479_,z=feet.f_82481_;
+        int deck=VaultView.ground()-1;
+        double rise=GroundSight.rise(mc.f_91073_,(int)floor(x),deck,(int)floor(z));
+        if(rise<0)return;
+        var foot=locate(camera,g.m_280182_(),g.m_280206_(),x,z,feet.f_82480_,deck+1+rise,battle);
+        if(foot!=null)g.m_286007_(() -> paintFoot(g,foot,camera,x,z));
     }
     static void ground(GuiGraphics g,Camera camera,VaultNet.Frame f){
         Battle b=current(f);

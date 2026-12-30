@@ -209,8 +209,27 @@ public final class VaultNet {
         void encode(FriendlyByteBuf b){b.m_130130_(key);b.m_130130_(argument);}
         static Action read(FriendlyByteBuf b){return new Action(b.m_130242_(),b.m_130242_());}
     }
+    private static volatile Tactics.Sheet readySheet;
+    private static boolean waiting;
+    public static boolean waiting(){return waiting;}
+    public static void resetSheets(){readySheet=null;waiting=false;}
+    public static Tactics.Sheet takeSheet(){var s=readySheet;readySheet=null;return s;}
+    static void present(ServerPlayer p,Tactics.Sheet sheet){channel.send(PacketDistributor.PLAYER.with(()->p),sheet);}
+    public static void decide(int action,int token,int value){
+        if(channel!=null)channel.sendToServer(new Tactics.Decision(action,token,value));
+    }
     static void register(){
-        channel=NetworkRegistry.newSimpleChannel(new ResourceLocation("embercrypt","vault"),()->"26","26"::equals,"26"::equals);
+        channel=NetworkRegistry.newSimpleChannel(new ResourceLocation("embercrypt","vault"),()->"27","27"::equals,"27"::equals);
+        channel.registerMessage(7,Tactics.Sheet.class,Tactics.Sheet::encode,Tactics.Sheet::read,(msg,handle)->{
+            var ctx=handle.get();
+            ctx.enqueueWork(()->{readySheet=msg;waiting=msg.mode()==Tactics.WAIT;});
+            ctx.setPacketHandled(true);
+        },Optional.of(NetworkDirection.PLAY_TO_CLIENT));
+        channel.registerMessage(8,Tactics.Decision.class,Tactics.Decision::encode,Tactics.Decision::read,(msg,handle)->{
+            var ctx=handle.get();ServerPlayer p=ctx.getSender();
+            if(p!=null)ctx.enqueueWork(()->Departure.decide(p,msg));
+            ctx.setPacketHandled(true);
+        },Optional.of(NetworkDirection.PLAY_TO_SERVER));
         channel.registerMessage(6,Water.class,Water::encode,Water::read,(msg,handle)->{
             var ctx=handle.get();
             ctx.enqueueWork(()->water=msg);
@@ -237,7 +256,7 @@ public final class VaultNet {
         },Optional.of(NetworkDirection.PLAY_TO_CLIENT));
         channel.registerMessage(0,Frame.class,Frame::encode,Frame::read,(msg,handle)->{
             var ctx=handle.get();
-            ctx.enqueueWork(()->{latest=msg;});
+            ctx.enqueueWork(()->{latest=msg;if(msg.phase()!=Journey.Phase.COMPLETE.ordinal())waiting=false;});
             ctx.setPacketHandled(true);
         },Optional.of(NetworkDirection.PLAY_TO_CLIENT));
         channel.registerMessage(2,Burst.class,Burst::encode,Burst::read,(msg,handle)->{

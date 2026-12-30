@@ -127,7 +127,7 @@ public final class WaterHudTest {
         WaterHud.key(66,manual);sent(VaultNet.HUNT,1);
         canvas.point(w/2,h/2);check(!WaterHud.click(w,h,manual),"playfield remains clickable");
         set("latest",frame(0,Journey.Phase.COMPLETE.ordinal(),0));canvas.paint();
-        check(canvas.labels.keySet().stream().anyMatch(s->s.contains("/ember again")&&s.contains("/ember leave")),"finish");
+        check(canvas.labels.keySet().stream().anyMatch(s->s.contains("再战")&&s.contains("返回")),"finish");
     }
     public static void main(String[] args)throws Exception{
         Minecraft.m_91087_().f_91074_=new LocalPlayer();

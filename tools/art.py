@@ -33,7 +33,9 @@ def build():
     root=out/'assets/embercrypt'
     png=root/'textures/block'
     subprocess.run(['java','-Djava.awt.headless=true','tools/Marquetry.java',str(png)],check=True)
-    names={'zh_cn':{},'en_us':{}}
+    subprocess.run(['java','-Djava.awt.headless=true','tools/MoonKeyArt.java',str(root/'textures/item/moon_key.png')],check=True)
+    names={'zh_cn':{'item.embercrypt.moon_key':'沉月钥匙','item.embercrypt.moon_key.tip':'在主世界右键准备出征 · 可重复使用'},
+           'en_us':{'item.embercrypt.moon_key':'Sunken Moon Key','item.embercrypt.moon_key.tip':'Use in the Overworld to prepare for a dive · Reusable'}}
     for t,(cn,en) in enumerate(zip(('樱庭','霜晶','赤烬','月白','深渊','翡翠','流金','星蚀'),
            ('Sakura','Hoarfrost','Cinder','Moonstone','Abyssal','Tidal','Solar','Eclipse'))):
         write(png/f'vault_{t}.png.mcmeta',{'animation':{'frametime':7,'interpolate':False}})
@@ -62,7 +64,8 @@ def audit(z):
     models=set()
     for locale in ('zh_cn','en_us'):
         table=json.loads(z.read(root+'lang/'+locale+'.json'))
-        assert set(table)=={'block.embercrypt.'+Path(n).stem for n in states}
+        assert set(table)=={'block.embercrypt.'+Path(n).stem for n in states}|{'item.embercrypt.moon_key','item.embercrypt.moon_key.tip'}
+    assert z.read(root+'textures/item/moon_key.png')[16:24]==bytes([0,0,0,16,0,0,0,16])
     for key in states:
         family,tier=Path(key).stem.split('_')
         sheet='vault_'+tier

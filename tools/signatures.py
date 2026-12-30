@@ -79,6 +79,9 @@ exec(Path(__file__).with_name("passage_signatures.py").read_text(encoding="utf8"
 exec(Path(__file__).with_name("home_signatures.py").read_text(encoding="utf8"))
 exec(Path(__file__).with_name("loadout_signatures.py").read_text(encoding="utf8"))
 exec(Path(__file__).with_name("water_signatures.py").read_text(encoding="utf8"))
+for module in ("departure","sight","wardrobe","tactical"):
+    extra=Path(__file__).with_name(module+"_signatures.py")
+    exec(extra.read_text(encoding="utf8"))
 for name,(path,body,decl,extends) in classes.items():
     p=ROOT/('/'.join(path.split('.'))+'.java')
     p.parent.mkdir(parents=True,exist_ok=True)

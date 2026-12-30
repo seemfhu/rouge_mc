@@ -128,7 +128,7 @@ public final class Passage {
     }
     private static void cancelTravel(ServerPlayer p){
         Wait trip=trips.remove(p);
-        if(trip!=null)trip.end(p,null);
+        if(trip!=null){Departure.clear(p);trip.end(p,null);}
     }
     static void tickTravel(ServerLevel level){
         tickReveals(level);
@@ -147,7 +147,7 @@ public final class Passage {
             if(!trip.ready())continue;
             // Remove first: teleport itself fires PlayerChangedDimensionEvent.
             trips.remove(p);
-            if(trip.mode==ENTRY)trip.end(p,EmberCrypt.finishEntry(p));
+            if(trip.mode==ENTRY)trip.end(p,Departure.travel(p));
             else{
                 var run=EmberCrypt.current(level);
                 boolean valid=run!=null&&run.phase()==Journey.Phase.COMPLETE
@@ -211,7 +211,7 @@ public final class Passage {
     @SubscribeEvent(priority=EventPriority.LOWEST)
     public static void death(LivingDeathEvent e){
         if(e.isCanceled()||!(e.getEntity() instanceof ServerPlayer p))return;
-        cancel(p);
+        Departure.clear(p);cancel(p);
         var level=p.m_284548_();
         if(!VaultNet.online()||!EmberCrypt.vault(level))return;
         var pending=deaths.computeIfAbsent(level.m_7654_(),s->new HashMap<>());
@@ -226,15 +226,19 @@ public final class Passage {
     @SubscribeEvent public static void respawn(PlayerEvent.PlayerRespawnEvent e){
         if(!(e.getEntity() instanceof ServerPlayer p))return;
         var cue=forgetDeath(p);
-        if(cue!=null)VaultNet.cue(p,new PassageCue(cue.token(),ARRIVE,cue.room(),cue.origin()));
+        if(cue!=null){
+            VaultNet.cue(p,new PassageCue(cue.token(),ARRIVE,cue.room(),cue.origin()));
+            EmberCrypt.afterRespawn(p,cue);
+        }
     }
     @SubscribeEvent public static void changed(PlayerEvent.PlayerChangedDimensionEvent e){
         // Respawn may also change the dimension. Its token belongs to the new
         // player and survives this notification in either event order.
-        if(e.getEntity() instanceof ServerPlayer p)cancel(p);
+        if(e.getEntity() instanceof ServerPlayer p){Departure.clear(p);cancel(p);}
     }
     @SubscribeEvent public static void logout(PlayerEvent.PlayerLoggedOutEvent e){
         if(e.getEntity() instanceof ServerPlayer p){
+            Departure.clear(p);
             forgetDeath(p);
             reveals.remove(p);
             trips.remove(p);

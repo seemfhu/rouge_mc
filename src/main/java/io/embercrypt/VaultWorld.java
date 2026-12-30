@@ -19,6 +19,9 @@ final class VaultWorld implements Journey.Port {
     private static final ResourceLocation WATER=new ResourceLocation("embercrypt","water_v2");
     // Seed a separate ledger on server start. Do not touch the old campaign data or generate
     // any terrain until someone enters. Layout 9 is always a water campaign.
+    static CompoundTag waterRecord(ServerLevel level){
+        return level.m_7654_().m_129897_().m_78044_(WATER);
+    }
     static void initialize(ServerLevel level){
         var storage=level.m_7654_().m_129897_();
         if(storage.m_78044_(WATER).m_128451_("layout")==9)return;

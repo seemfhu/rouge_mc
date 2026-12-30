@@ -1,10 +1,12 @@
-EmberCrypt 2.1.0 | OpenJDK 21 compiler | Java 17 bytecode | protocol 26
-tools/build.py succeeded. All 64 test suites passed directly against the packaged JAR with -Xverify:all.
-608 unique archive entries. README, license, compiled classes, and resources verified byte-for-byte.
+EmberCrypt 2.2.0 | OpenJDK 21 compiler | Java 17 bytecode | protocol 27
+tools/build.py succeeded. All 69 test suites passed directly against the packaged JAR with -Xverify:all.
+636 unique archive entries. README, license, compiled classes, and resources verified byte-for-byte.
 Tests use offline Forge, Minecraft and optional mod fixtures. They do not test a real Minecraft client,
 Forge startup, production Mixin weaving, GPU rendering, multiplayer latency or external mod JARs.
 Legacy scenario tests cover compatibility code. WaterRun, WaterDodge, WaterRoute, WaterHud, Loadout,
-Awakening, WaterStyle, WaterSquad, SpellGear, BlessingCrit, CritTrace, Tide, Bloom and Passage cover this release.
+Awakening, WaterStyle, WaterSquad, SpellGear, BlessingCrit, CritTrace, Tide, Bloom and Passage cover the previous release.
+2.2.0 suites cover Departure, Wardrobe, TacticalScreen, TacticalFlow and GroundSight.
+Mesa software GL 3.2 / 4.5 ground shaders: 47 moves, 4,511,895 samples per profile, foreground occlusion.
 Static interface checks against compiled Apothic Attributes 1.3.7 and ImpactNumbers 0.1.15 passed.
 EGL software GL validation: all three passage shader paths linked. Revealed area increased monotonically from
 0 to 96000 pixels on a 400x240 test image. This is not an in-game recording.
@@ -12,7 +14,7 @@ The packaged bloom class and GLSL were exercised through a JNI test adapter on M
 OpenGL 3.2 and 4.5 against a simulated world texture. GPU state and alpha were preserved. No GL errors.
 Verified soft and vivid settings, neutral/dark controls, amber/cyan hue, falloff, scissor/stencil bypass,
 repeatability and resize (960x540, 161x119, 1299x731, 1583x1451). No physical GPU or modpack tested.
-1806b2202b9a3c55e8db08b281a1608d95cd268c52a8c86f7243f4540a3364b6  EmberCrypt-2.1.0-Forge-1.20.1.jar
+7a3c67a8d09d0f2a05c7504d1320d696996042098b943d3c8b0a0e4fff3a3111  EmberCrypt-2.2.0-Forge-1.20.1.jar
 
 [AimTest]
 Pass (test doubles): mouse-to-body projection, range, Tab press/release, style choices and route buttons.
@@ -47,6 +49,8 @@ Pass (test doubles): native melee hooks, bow flights, ammo, rejected spawn, scop
 Pass (crit event doubles): native hook boundaries, melee, arrows, spell and proc hits, one fallback roll, scripted precedence, event identity, deferred drains, absorption and vetoes.
 [CriticalTest]
 Pass (attribute doubles): attributeslib total, equipment updates, stacked boosts, overcrit, single damage roll, fallback and cleanup.
+[DepartureTest]
+Pass: craftable key use, private sheet, projected modifiers, cancellation, slot recheck, travel, loadout, party vote, solo restart, original inventory and fresh entry after extraction.
 [EncounterTest]
 Pass (test doubles): 40 routes with four distinct hunts each, sixteen boss scripts, overlapping hits, pause, reload, cover, co-op, locked telegraphs, stagger and punish windows.
 [ExpansionTest]
@@ -67,6 +71,8 @@ Pass (Iron API doubles): 15 entities, cloudless poison, timed ice block, fire ar
 Pass (no Iron classes): 256 eight-floor draft simulations, 64 fusion paths, 16 pairs and eight triples, legacy saves, upgrades, rerolls, stale actions, automatic blades independent of dash, all eight formation triggers and room isolation.
 [FusionTest]
 Pass (offline): 16 bonus volleys, eight timed fusion patterns, rotation, sight, split and echo targets, chain, fallback damage and 240 ticks of queue saturation.
+[GroundSightTest]
+Pass: 47 cast meshes at distant coordinates, depth-tested floor, slabs/carpet, ground and airborne markers, exact risk, fallback and GL state restoration.
 [IronTest]
 Pass (Iron API doubles): six projectile families, tracked cooldown bypass on primary, split and repeat, primary-only impact, target checks, no recursive casts or extra costs.
 Pass (Iron API doubles): native priority, dual spell rotation, manual swap, cooldown skip, mana fallback, native veto and healing guard.
@@ -132,12 +138,18 @@ Pass (Iron API doubles): eight specialization volleys, target spread, homing, ra
 Pass: Iron book slots, weighted affinities, optional power, nonmutating reads, worn hand reservation, reconnect and no-loss release.
 [StudyTest]
 Pass: four paths, 256 eight-floor runs with full and fallback spell pools, linked offers, talent cap, two equipped slots, stale hands, legacy saves and cooldowns.
+[TacticalFlowTest]
+Pass: inventory interception, overworld isolation, book priority, single victory dialog, party replay and post-respawn choices.
+[TacticalScreenTest]
+Pass: tactical screens, 4 resolutions, loadout, real choices, local E tabs, all ranks, missing recipes, two-step leave, victory and replay.
 [ThreatHudTest]
 Pass (HUD doubles): 47 threat masks at two widths, 5 elevations, walls, voids, cache lifetime, priority, stagger, clipping and stale packets.
 [TideTest]
 Pass: seeded and legacy lifts, five terrace levels, stale HUD, projected ripples, missed capture, skipped render hooks, two-stage ACK, input lock, clouds, victory, respawn, F7, GL rollback.
 [TierTest]
 Pass (test doubles): 46 automatic trips with prebuilt floors and inertial input, 2048 branch builds, shop, runes, sigils and no duplication.
+[WardrobeTest]
+Pass: server inventory filters, thread handoff, scroll, drop, swap, crafting, use, menus, armor, reconnect and exit.
 [WaterDodgeTest]
 Pass: automatic water dodge, five footprints, impact timing, overlapping casts, walls, water, court bounds, reach and scan limits.
 [WaterHudTest]

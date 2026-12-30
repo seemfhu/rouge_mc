@@ -27,6 +27,7 @@ public final class EmberCrypt {
     private static final String KEY="embercrypt.home.";
     public EmberCrypt(){
         VaultBlocks.register();
+        MoonKey.register();
         VaultNet.register();
         // The water campaign uses its own missiles. Legacy providers load on demand.
     }
@@ -50,7 +51,7 @@ public final class EmberCrypt {
             .then(Commands.m_82127_("leave").executes(EmberCrypt::leave))
             .then(Commands.m_82127_("status").executes(ctx->{
                 var p=ctx.getSource().m_81375_();
-                say(p,"2.1.0  ·  武器觉醒  ·  "+(Criticals.present(p)?"神化暴击":"地牢暴击")+"  ·  "+NumberRules.ensure());
+                say(p,"2.2.0  ·  战术视界  ·  "+(Criticals.present(p)?"神化暴击":"地牢暴击")+"  ·  "+NumberRules.ensure());
                 if(vault(p.m_284548_())&&session(p.m_284548_()).modern())say(p,CritTrace.status(p,Raid.of(p)));
                 say(p,(Weapon.Books.TYPE!=null?"铁魔法法术书已接入":"未检测到铁魔法法术书")+"  ·  B 切换自动移动");
                 return 1;
@@ -111,7 +112,10 @@ public final class EmberCrypt {
         }
     }
     private static int enter(CommandContext<CommandSourceStack> context)throws CommandSyntaxException{
-        var source=context.getSource();var p=source.m_81375_();var server=source.m_81377_();
+        return enter(context.getSource().m_81375_());
+    }
+    static int enter(ServerPlayer p){
+        var server=p.m_284548_().m_7654_();
         if(p.m_284548_()!=server.m_129783_()||p.m_20159_()||!p.m_6084_()){
             say(p,"请先回到主世界并离开坐骑。");return 0;
         }
@@ -119,7 +123,10 @@ public final class EmberCrypt {
         if(dest==null){
             say(p,"维度未加载，请确认安装版本并用新世界测试。");return 0;
         }
-        if(VaultNet.online())return Passage.begin(p,RUNS.get(dest))?1:0;
+        if(VaultNet.online()){
+            if(Passage.travelling(p))return 0;
+            return Departure.request(p,dest)?1:0;
+        }
         return finishEntry(p)==null?0:1;
     }
     static Journey finishEntry(ServerPlayer p){
@@ -129,7 +136,7 @@ public final class EmberCrypt {
         if(dest==null)return null;
         NumberRules.ensure();
         var run=session(dest);
-        if(run.modern()&&run.defeated){
+        if(run.modern()&&(run.defeated||run.phase()==Journey.Phase.COMPLETE)){
             if(dest.m_6907_().stream().anyMatch(Raid::valid)){
                 say(p,"队友仍在挑战，待本局结束后重新进入。");return null;
             }
@@ -156,6 +163,8 @@ public final class EmberCrypt {
         var p=context.getSource().m_81375_();var level=p.m_284548_();
         if(!Raid.valid(p)||Passage.travelling(p))return 0;
         var old=session(level);
+        if(VaultNet.online()&&old.modern()&&old.phase()==Journey.Phase.COMPLETE)
+            return Departure.replay(p,old)?1:0;
         if(old.phase()!=Journey.Phase.COMPLETE||level.m_6907_().size()!=1||p.f_36096_!=p.f_36095_){
             say(p,"通关后，独自在地牢内并关闭物品栏才能开始下一局。");return 0;
         }
@@ -167,6 +176,20 @@ public final class EmberCrypt {
         Raid.reset(p);land(p,level,0);
         tip(p,"新一局已开启。祝福重置，背包保留。");return 1;
     }
+    static void afterRespawn(ServerPlayer p,VaultNet.PassageCue cue){
+        var server=p.m_284548_().m_7654_();
+        if(!VaultNet.online()||p.m_284548_()!=server.m_129783_())return;
+        var run=current(server.m_129880_(VAULT));
+        if(run==null||!run.modern()||run.origin!=cue.origin()||!run.defeated)return;
+        VaultNet.present(p,new Tactics.Sheet(cue.room()/3+1,Tactics.FALLEN,run.origin,List.of(),List.of(),
+                Collections.nCopies(5,net.minecraft.world.item.ItemStack.f_41583_),List.of(),0));
+    }
+    static Journey restart(ServerLevel level,Journey old){
+        if(current(level)!=old||!old.modern()||old.phase()!=Journey.Phase.COMPLETE||old.origin-Atlas.EXPEDITION< -29000000)return null;
+        var next=new VaultWorld(level,old.origin-Atlas.EXPEDITION).startWater(old.seed());
+        RUNS.put(level,next);
+        return next;
+    }
     private static int rescue(CommandContext<CommandSourceStack> context)throws CommandSyntaxException{
         var p=context.getSource().m_81375_();var level=p.m_284548_();
         if(!level.m_46472_().equals(VAULT))return 0;
@@ -174,7 +197,10 @@ public final class EmberCrypt {
         land(p,level,session(level).checkpoint());return 1;
     }
     private static int leave(CommandContext<CommandSourceStack> context)throws CommandSyntaxException{
-        var src=context.getSource();var p=src.m_81375_();
+        return leave(context.getSource().m_81375_());
+    }
+    static int leave(ServerPlayer p){
+        Departure.clear(p);
         if(Passage.cancelEntry(p))return 1;
         if(!vault(p.m_284548_())||!p.m_6084_()||Passage.travelling(p))return 0;
         Passage.cancel(p);
@@ -203,6 +229,7 @@ public final class EmberCrypt {
         if(event.phase!=TickEvent.Phase.END||!(event.level instanceof ServerLevel level))return;
         Passage.tickTravel(level);
         if(!vault(level))return;
+        Departure.tryReplay(level);
         Treasure.closeLids(level);
         if(level.m_6907_().isEmpty()){
             var paused=RUNS.get(level);

@@ -308,6 +308,7 @@ public final class FloorTide {
         if(e.getKey()==296&&e.getAction()==1&&active())finish(true); // F7
     }
     @SubscribeEvent public static void logout(ClientPlayerNetworkEvent.LoggingOut e){
+        TacticalFlow.reset();
         VaultNet.clearCues();pendingToken=0;delayedFloor=null;finish(false);
     }
     @SubscribeEvent public static void hand(RenderHandEvent e){if(blocking())e.setCanceled(true);}

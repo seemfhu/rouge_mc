@@ -132,8 +132,8 @@ final class WaterHud {
         if(hit(x,y,w-74,7,67,21)){VaultView.toggle();return true;}
         return hit(x,y,7,7,146,42)||hoverBlessing(d,x,y)!=null;
     }
-    private static int width(String s){return Minecraft.m_91087_().f_91062_.m_92895_(s);}
-    private static String fit(String text,int limit){
+    static int width(String s){return Minecraft.m_91087_().f_91062_.m_92895_(s);}
+    static String fit(String text,int limit){
         if(width(text)<=limit)return text;
         int i=0;
         while(i<text.length()){
@@ -143,7 +143,7 @@ final class WaterHud {
         }
         return text.substring(0,i)+"…";
     }
-    private static void center(GuiGraphics g,int cx,int y,String s,int color){
+    static void center(GuiGraphics g,int cx,int y,String s,int color){
         label(g,cx-width(s)/2,y,s,color);
     }
     private static void meter(GuiGraphics g,int x,int y,int w,int h,int fill,int dark,int light){
@@ -186,7 +186,7 @@ final class WaterHud {
             center(g,w-7-span/2,37,fit(hint,span-8),WHITE);
         }
     }
-    private static int tint(Card c){
+    static int tint(Card c){
         return c.rare()?GOLD:switch(c.group()){
             case "近战"->0xffff9c88;case "弓术"->0xffb2e194;case "奥术"->0xffc0aaff;default->ICE;
         };
@@ -254,16 +254,16 @@ final class WaterHud {
         center(g,x+11,y+6,""+(i+1),hot?WHITE:hue);
         if(hot)box(g,x+6,y+height-2,w-12,1,hue);
     }
-    private static int hue(Weapon w){
+    static int hue(Weapon w){
         return switch(w){case BOW->0xff7de6af;case SPELL->0xffc6aeff;case AXE->0xffff9977;default->GOLD;};
     }
-    private static String role(Weapon w){
+    static String role(Weapon w){
         return switch(w){case BOW->"游侠";case SPELL->"法师";case AXE->"重斧";case SWORD->"剑士";default->"徒手";};
     }
-    private static String passive(Weapon w){
+    static String passive(Weapon w){
         return switch(w){case BOW->"猎手本能";case SPELL->"魔力共鸣";case AXE->"崩山";default->"剑势";};
     }
-    private static String trait(Weapon w){
+    static String trait(Weapon w){
         return switch(w){
             case BOW->"7格起增伤20%";
             case SPELL->"每3发触发共鸣";
@@ -272,7 +272,7 @@ final class WaterHud {
             default->"每3击释放剑气";
         };
     }
-    private static String element(Skill s){
+    static String element(Skill s){
         return switch(s){case FIRE->"火焰";case ICE->"寒冰";case LIGHTNING->"雷电";default->"奥术";};
     }
     private static String inherit(Rack r){
@@ -329,7 +329,7 @@ final class WaterHud {
         box(g,x+5,y+91,w-10,16,rgb|0x10000000);
         center(g,cx,y+95,fit(inherit(rack),w-8),DIM);
     }
-    private static void detail(GuiGraphics g,int cx,int y,int limit,String text){
+    static void detail(GuiGraphics g,int cx,int y,int limit,String text){
         if(width(text)<=limit){center(g,cx,y+7,text,WHITE);return;}
         int split=-1,score=Integer.MAX_VALUE;
         for(int n=1;n<text.length();n++){
@@ -411,7 +411,7 @@ final class WaterHud {
         if(complete){
             frame(g,w/2-111,h-53,222,45,DEEP,GOLD);
             center(g,w/2,h-44,"沉月水城 · 通关",GOLD);
-            center(g,w/2,h-27,"/ember leave 离开    /ember again 重开",WHITE);
+            center(g,w/2,h-27,"挑战完成 · 选择再战或返回",WHITE);
         }else if(d.offer()!=0)deal(g,w,h,d,x,y);
         else mode(g,w,f,x,y);
         if(d.offer()==0){

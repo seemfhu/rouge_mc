@@ -93,6 +93,28 @@ public final class Loadout {
         offered=List.copyOf(picks);
         return offered.stream().map(Candidate::choice).toList();
     }
+    // Departure remembers the server-side source of an offer. It can be
+    // checked again after the entry animation without moving anything early.
+    int slotFor(int id){
+        for(var c:offered)if(c.choice.id==id)return c.slot;
+        return -1;
+    }
+    boolean matches(ServerPlayer p,int id){
+        for(var c:offered)if(c.choice.id==id){
+            var item=stack(p,c.slot);
+            return item==c.stack&&Weapon.of(item)==c.choice.weapon&&item.m_41613_()==c.choice.icon.m_41613_()
+                &&ItemStack.m_150942_(c.choice.icon,item)&&(c.slot!=WORN||free(p.m_150109_())>=0);
+        }
+        return false;
+    }
+    boolean accept(ServerPlayer p,Loadout draft,int id){
+        if(hand>=0||!draft.matches(p,id))return false;
+        offered=draft.offered;
+        return choose(p,id);
+    }
+    Choice current(ServerPlayer p){
+        return hand<0?null:new Choice(0,mode,stack(p,source==WORN?WORN:hand).m_41777_());
+    }
     public boolean choose(ServerPlayer p,int id){
         if(hand>=0||p.f_36096_!=p.f_36095_||!p.m_6084_()||p.m_6117_())return false;
         for(Candidate c:offered)if(c.choice.id==id){

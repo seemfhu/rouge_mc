@@ -24,9 +24,14 @@ final class Dive {
     }
     Dive(ServerPlayer p,Kit kit,CompoundTag data,int origin){
         this.kit=kit;this.data=data;build=kit.blessings;
-        style=new Awakening(build);build.bind(data);gear.bind(p,origin);build.activate(gear.weapon());
+        style=new Awakening(build);kit.kills=Math.max(0,data.m_128451_("defeats"));build.bind(data);gear.bind(p,origin);build.activate(gear.weapon());
         kit.hunt=data.m_128451_("manual")==0;
         kit.offer=-1;
+    }
+    boolean admit(ServerPlayer p,Loadout draft,int id){
+        if(!gear.accept(p,draft,id))return false;
+        equipped();kit.offer=build.token();panel=null;
+        return true;
     }
     void action(ServerPlayer p,VaultNet.Action msg){
         if(msg.key()==VaultNet.EQUIP){
@@ -43,7 +48,7 @@ final class Dive {
         }
     }
     void kill(ServerPlayer p){
-        build.kill();kit.kills++;
+        build.kill();kit.kills++;data.m_128405_("defeats",kit.kills);
         if(build.rank(MEND)>0)p.m_5634_(build.rank(MEND));
     }
     private void settle(ServerPlayer p,Journey run){
