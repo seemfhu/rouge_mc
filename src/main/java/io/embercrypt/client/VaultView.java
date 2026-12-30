@@ -24,9 +24,13 @@ public final class VaultView {
     public static final float YAW=Navigation.YAW, PITCH=Navigation.PITCH;
     private static boolean enabled=true;
     private static float span=19f;
+    private static int arrivedRoom=-1,arrivedOrigin;
+    private static boolean awaitingMap(VaultNet.Frame f){
+        return arrivedRoom>=0&&(f==null||f.origin()==arrivedOrigin&&f.room()<arrivedRoom);
+    }
     static int ground(){
         var f=VaultNet.frame();
-        return Arena.height(f==null?0:f.room())+1;
+        return Arena.height(awaitingMap(f)?arrivedRoom:f==null?0:f.room())+1;
     }
     private static Camera camera;
     static double u=.18,v=.14;
@@ -145,6 +149,7 @@ public final class VaultView {
         followBridge(f);
     }
     private static void followBridge(VaultNet.Frame f){
+        if(awaitingMap(f))return;
         var at=playerPos();
         if(!trip.running(f,at)){stop();return;}
         if(routeTick++%4!=0)return;
@@ -155,6 +160,18 @@ public final class VaultView {
         if(next.isEmpty()){path.clear();planned=null;return;} // Retry as chunks arrive.
         if(!next.get(0).equals(path.peekFirst())){stalled=0;best=Double.MAX_VALUE;}
         planned=goal;path.clear();path.addAll(next);
+    }
+    static void beginPassage(){
+        stop();sheet=book=spellMenu=guide=false;arrivedRoom=-1;
+    }
+    // Only discard coordinates from the old floor. Keep the N/M/comma itinerary
+    // and mouse hold so they can continue once the new map arrives.
+    static void floorArrived(VaultNet.PassageCue cue){
+        arrivedRoom=cue.room();arrivedOrigin=cue.origin();guide=false;
+        path.clear();planned=lastGoal=rejected=null;
+        miss=stalled=routeTick=chaseTicks=evadeTicks=0;
+        best=Double.MAX_VALUE;lastPrey=-1;pursuing=false;camera=null;
+        if(held)holdTicks=3;
     }
     private static void stop(){
         trip=null;planned=null;pursuing=false;
@@ -177,9 +194,10 @@ public final class VaultView {
     }
     static boolean ready(){
         var mc=Minecraft.m_91087_();
-        return active()&&mc.f_91080_==null&&mc.f_91074_!=null&&mc.m_91302_()&&mc.f_91067_.m_91600_()&&!mc.f_91074_.m_5833_();
+        return !FloorTide.blocking()&&active()&&mc.f_91080_==null&&mc.f_91074_!=null&&mc.m_91302_()&&mc.f_91067_.m_91600_()&&!mc.f_91074_.m_5833_();
     }
     public static boolean pointer(double dx,double dy){
+        if(FloorTide.blocking()&&Minecraft.m_91087_().f_91080_==null)return true;
         if(!ready())return false;
         var win=Minecraft.m_91087_().m_91268_();
         u=max(-.994,min(.994,u+2*dx/max(1,win.m_85441_())));
@@ -190,10 +208,12 @@ public final class VaultView {
         if(e.phase!=TickEvent.Phase.END)return;
         var mc=Minecraft.m_91087_();
         if(previous!=mc.f_91073_){
+            arrivedRoom=-1;
             previous=mc.f_91073_;stop();camera=null;lastFocus=focusAge=0;sheet=spellMenu=book=guide=manual=introduced=false;u=.18;v=.14;
             if(!inside())VaultNet.clear();
         }
         var state=VaultNet.frame();
+        if(!awaitingMap(state))arrivedRoom=-1;
         if(state==null||state.hunt()<0)manual=false;
         if(state==null||state.hunt()<0||state.phase()!=Journey.Phase.COMBAT.ordinal())evadeTicks=0;
         else if(evadeTicks>0)evadeTicks--;
@@ -220,7 +240,7 @@ public final class VaultView {
                 if(holdTicks%2==0||hypot(u-sampledU,v-sampledV)>.016)steer(true);
             }
         }
-        else pursue(state);
+        else if(!awaitingMap(state))pursue(state);
         Spoils.tick(inside());
         VaultAir.tick(state);
         if(miss>0)miss--;
@@ -316,6 +336,9 @@ public final class VaultView {
             held=false;holdTicks=0;lastGoal=null;
             return;
         }
+        if(FloorTide.blocking()&&Minecraft.m_91087_().f_91080_==null&&e.getAction()==1){
+            e.setCanceled(true);return;
+        }
         if(!ready()||e.getButton()<0||e.getButton()>1)return;
         if(e.getAction()!=1)return; // Allow releases to clear a previously held vanilla key.
         e.setCanceled(true);
@@ -386,6 +409,7 @@ public final class VaultView {
             e.setCanceled(true);
     }
     @SubscribeEvent public static void key(InputEvent.Key e){
+        if(FloorTide.blocking())return;
         if(e.getKey()==258){
             sheet=e.getAction()!=0&&ready()&&!choosing();
             return;
@@ -484,6 +508,12 @@ public final class VaultView {
         return null;
     }
     @SubscribeEvent public static void movement(MovementInputUpdateEvent event){
+        if(FloorTide.blocking()){
+            Input locked=event.getInput();
+            locked.f_108567_=locked.f_108566_=0;
+            locked.f_108568_=locked.f_108569_=locked.f_108570_=locked.f_108571_=locked.f_108572_=false;
+            return;
+        }
         if(!active())return;
         var mc=Minecraft.m_91087_();
         LocalPlayer p=mc.f_91074_;

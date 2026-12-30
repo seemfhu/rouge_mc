@@ -17,6 +17,34 @@ public final class VaultNet {
     public static Frame frame(){return latest;}
     private static final ArrayDeque<Burst> drops=new ArrayDeque<>();
     public static void clear(){latest=null;battle=null;drops.clear();}
+    // The ordinary HUD cache is reset on dimension swaps. Departure and arrival
+    // packets must instead survive that swap and be flushed on disconnect.
+    private static final ArrayDeque<PassageCue> cues=new ArrayDeque<>();
+    public static PassageCue pollCue(){return cues.poll();}
+    public static void clearCues(){cues.clear();}
+    public record PassageCue(int token,int mode,int room,int origin,int x,int z,int riseHalf){
+        public PassageCue(int token,int mode,int room,int origin){
+            this(token,mode,room,origin,0,origin+Arena.center(room)+5,0);
+        }
+        public static final int CANCEL=0,ENTRY=1,FLOOR=2,ARRIVE=3,VICTORY=4,FAILURE=5;
+        void encode(FriendlyByteBuf b){
+            b.m_130130_(token);b.m_130130_(mode);b.m_130130_(room);b.m_130130_(origin);
+            b.m_130130_(x);b.m_130130_(z);b.m_130130_(riseHalf);
+        }
+        static PassageCue read(FriendlyByteBuf b){
+            return new PassageCue(b.m_130242_(),b.m_130242_(),b.m_130242_(),b.m_130242_(),
+                b.m_130242_(),b.m_130242_(),b.m_130242_());
+        }
+    }
+    private record Covered(int token){
+        void encode(FriendlyByteBuf b){b.m_130130_(token);}
+        static Covered read(FriendlyByteBuf b){return new Covered(b.m_130242_());}
+    }
+    public static void covered(int token){if(channel!=null)channel.sendToServer(new Covered(token));}
+    static boolean online(){return channel!=null;}
+    static void cue(ServerPlayer player,PassageCue cue){
+        channel.send(PacketDistributor.PLAYER.with(()->player),cue);
+    }
     public static Burst pollBurst(){return drops.poll();}
     public record Burst(int x,int y,int z,List<ItemStack> items){
         void encode(FriendlyByteBuf b){
@@ -116,7 +144,21 @@ public final class VaultNet {
         static Action read(FriendlyByteBuf b){return new Action(b.m_130242_(),b.m_130242_());}
     }
     static void register(){
-        channel=NetworkRegistry.newSimpleChannel(new ResourceLocation("embercrypt","vault"),()->"19","19"::equals,"19"::equals);
+        channel=NetworkRegistry.newSimpleChannel(new ResourceLocation("embercrypt","vault"),()->"20","20"::equals,"20"::equals);
+        channel.registerMessage(4,PassageCue.class,PassageCue::encode,PassageCue::read,(msg,handle)->{
+            var ctx=handle.get();
+            ctx.enqueueWork(()->{
+                if(cues.size()>=16)cues.removeFirst();
+                cues.addLast(msg);
+            });
+            ctx.setPacketHandled(true);
+        },Optional.of(NetworkDirection.PLAY_TO_CLIENT));
+        channel.registerMessage(5,Covered.class,Covered::encode,Covered::read,(msg,handle)->{
+            var ctx=handle.get();
+            ServerPlayer p=ctx.getSender();
+            if(p!=null)ctx.enqueueWork(()->Passage.covered(p,msg.token()));
+            ctx.setPacketHandled(true);
+        },Optional.of(NetworkDirection.PLAY_TO_SERVER));
         channel.registerMessage(3,Battle.class,Battle::encode,Battle::read,(msg,handle)->{
             var ctx=handle.get();
             ctx.enqueueWork(()->{battle=msg;});

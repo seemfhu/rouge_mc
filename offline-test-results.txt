@@ -1,144 +1,130 @@
-EmberCrypt 0.16.0 | Forge 1.20.1 | OpenJDK 21 compiler | Java 17 bytecode
-Build: python3 tools/build.py using the offline API fixtures (including Iron).
-Verified 526 JAR entries. Only io/embercrypt classes were packaged.
-Re-ran 37 suites against the packaged JAR with -Xverify:all, including the saved atlas, keyboard travel, graph UI and physical causeways.
-Tests simulate mouse and movement input, level block access, mob motion and game APIs. IronTest includes a deliberately failing lookup and recovery.
-No live Minecraft/Forge client, Mixin weaving, GPU timing, third-party mod execution or multiplayer session.
-Both terrain previews were rendered offline from the generator. Lighting and vanilla material colors are illustrative.
-SHA256 05f4cc0cf3dca57efbda98544184b60670cdbdc4c04455657c67f396777efba6  EmberCrypt-0.16.0-Forge-1.20.1.jar
+EmberCrypt 0.17.0 | Minecraft 1.20.1 Forge 47.x | Java 17 bytecode | Protocol 20
+Based on 0.16.0, commit f99efb4283446e202eafb3a59d54e4e690e444c9.
+Compiled with OpenJDK 21 using python tools/build.py and offline API fixtures.
+Re-ran all 40 suites against the packaged JAR with -Xverify:all, including Atlas routes, saved floors, actual landing height, live controls, return and respawn.
+IronTest intentionally simulates a registry lookup failure and recovery.
+The supplied Skywake 0.10.0 JAR was checked without initializing the mod. Nine runtime members resolved by reflection on the offline classpath.
+Three shader variants were checked separately via Mesa EGL. The example uses a generated room and separately drawn avatar.
+No live Minecraft/Forge launch, Mixin weaving, in-game performance measurements, multiplayer session or live Skywake rendering.
 
-RouteTest OK
+Complete archive, 540 entries. 157 project classes. All files byte-checked.
+SHA256 11baebee641359ef0052a4d9859478e3279c6da097fb132b7f2d09bf90c86976
+TEST io.embercrypt.RouteTest
 Pass: 8 tiers, branch -1, 17 fights, 7 ascents, 19595 static columns, no display entities, 102425 blocks.
 Pass: 8 tiers, branch 1, 19 fights, 7 ascents, 19595 static columns, no display entities, 102425 blocks.
-
-AtlasTest OK
+TEST io.embercrypt.PassageTest
+Pass (test doubles): travel, origin protection, rescue, 8 movement directions, dimension check and view toggle.
+Pass: server travel handshake, stale/foreign ACK, entry and group timeouts, cancellation, return point, no room/recovery effects, all 7 seeded ascents after path and rewards, saved terrace and legacy pad, velocity, victory, actual respawn and logout.
+TEST io.embercrypt.client.SkywakeFilmTest
+Pass (Skywake adapter doubles): optional loading, entry, both homeward endings, concurrent previews and cleanup.
+TEST io.embercrypt.client.TideTest
+Pass: seeded and legacy lifts, five terrace levels, stale HUD, live controls, clouds, victory, respawn, F7, GL rollback.
+TEST io.embercrypt.AtlasTest
 Pass: 8000 random floors, 6 to 11 rooms, no overlapping rows, stranded nodes or dead ends, every path reaches its boss.
 Pass (server doubles): 36 visits with cache eviction, 20 distinct services, saved routes, packets, lift migration, blocked skips and one passive per floor.
-
-CausewayTest OK
+TEST io.embercrypt.CausewayTest
 Pass: 32 random floors, 326 links, 224 open 3x3 gaps, 448 rewards, isolated lanes and shoulder clearance.
-
-AtlasWalkTest OK
+TEST io.embercrypt.AtlasWalkTest
+Pass (test doubles): travel, origin protection, rescue, 8 movement directions, dimension check and view toggle.
 Pass (client doubles): 158 automatic atlas trips, 39790 motion ticks, 4 schools, growth and rune gates, N/M/comma, all eight tiers, shifted replay origin and +18% acceleration.
-
-client.AtlasHudTest OK
+TEST io.embercrypt.client.AtlasHudTest
 Pass (HUD doubles): 1828 keyed and clickable graph destinations, 4 sizes, all branch counts, reward and panel guards.
-
-EncounterTest OK
+TEST io.embercrypt.EncounterTest
+Pass (test doubles): travel, origin protection, rescue, 8 movement directions, dimension check and view toggle.
 Pass (test doubles): 40 routes with four distinct hunts each, sixteen boss scripts, overlapping hits, pause, reload, cover, co-op, locked telegraphs, stagger and punish windows.
-
-WildPatternsTest OK
+TEST io.embercrypt.WildPatternsTest
 Pass (open court): 16 new boss moves, 6144 snapshots at multiple headings, ranges and phases with counterplay, shared timers and reachable escape samples.
-
-FaunaTest OK
+TEST io.embercrypt.FaunaTest
+Pass (test doubles): travel, origin protection, rescue, 8 movement directions, dimension check and view toggle.
 Pass (test doubles): 48 runs, 24 squads, 18 guard and 8 elite rotations, 16 bosses, visitor clearance, cleanup, scoped interaction and witch healing.
-
-FieldGuideTest OK
+TEST io.embercrypt.FieldGuideTest
+Pass (test doubles): travel, origin protection, rescue, 8 movement directions, dimension check and view toggle.
 Pass (HUD doubles): field guide, 24 seeded floor previews at two sizes, hunts and legacy route roster.
-
-ThreatHudTest OK
+TEST io.embercrypt.ThreatHudTest
+Pass (test doubles): travel, origin protection, rescue, 8 movement directions, dimension check and view toggle.
 Pass (HUD doubles): 46 threat masks at two widths, 5 elevations, walls, voids, cache lifetime, priority, stagger, clipping and stale packets.
-
-FoeMotionTest OK
+TEST io.embercrypt.FoeMotionTest
 Pass (test doubles): 10357 guard chases across 32 arenas, 16003 half-block steps, 6 ranged balcony approaches, broad footprints, cover, braking, boundary and void recovery.
-
-ArtTest OK
+TEST io.embercrypt.ArtTest
 Pass (registry doubles): 40 blocks, 304 used states, oriented 5x5 and 3x3 inlays, 8 service symbols across 160 rooms.
 Pass (world doubles): opt-in renewal on 8 old tiers, 0 off-deck writes, edited cells, inventories and holes skipped, second pass inert.
 Pass (client doubles): 8 tier fog colors, 4 motes/sec at 20 TPS, no duplicate emissions, F8 and overworld bypass.
-
-NavigationTest OK
+TEST io.embercrypt.NavigationTest
 Pass: 10000 projection and strafe samples, 2722 paths, both second rooms per tier, gates and route convergence.
-
-RaidTest OK
+TEST io.embercrypt.RaidTest
+Pass (test doubles): travel, origin protection, rescue, 8 movement directions, dimension check and view toggle.
 Pass (test doubles): guard selection, sight, reach, cooldown, auto chest latch, data ledger, relics, action checks, dimension protection, packet fields.
-
-ClientTest OK
+TEST io.embercrypt.ClientTest
+Pass (test doubles): travel, origin protection, rescue, 8 movement directions, dimension check and view toggle.
 Pass (test doubles): pointer to floor, walk around pillar with inertia, reject void, menu pass-through and relic HUD draw calls.
-
-ReplayTest OK
+TEST io.embercrypt.ReplayTest
 Pass (test doubles): legacy migration, fifth-tier continuation, final restart on separate terrain, interrupted rise, encounter tables and return point.
-
-ExpansionTest OK
+TEST io.embercrypt.ExpansionTest
 Pass: all 14332 unsealed walkable tiles connected, across 8 independent tiers.
 Pass (test doubles): full bag, partial transfer, retry, 32 stored side rewards and 24 main chests, burst payload.
+Pass (test doubles): travel, origin protection, rescue, 8 movement directions, dimension check and view toggle.
 Pass (test doubles): held steering without repeats, edge wait and bridge resume, turning, release, GUI cancel, temporary 3D loot cleanup.
-
-TierTest OK
+TEST io.embercrypt.TierTest
+Pass (test doubles): travel, origin protection, rescue, 8 movement directions, dimension check and view toggle.
 Pass (test doubles): 46 automatic trips with prebuilt floors and inertial input, 2048 branch builds, shop, runes, sigils and no duplication.
-
-ReliefTest OK
+TEST io.embercrypt.ReliefTest
+Pass (test doubles): travel, origin protection, rescue, 8 movement directions, dimension check and view toggle.
 Pass (test doubles): 19595 physical column probes, five elevations per tier, 32 open 3x3 gaps, 64 orthographic click detours and 16 guard chases.
-
-CombatTest OK
+TEST io.embercrypt.CombatTest
+Pass (test doubles): travel, origin protection, rescue, 8 movement directions, dimension check and view toggle.
 Pass (test doubles): native melee hooks, bow flights, ammo, rejected spawn, scoped damage, targeting, cooldown, snapshots, styles, 15 relics.
-
-AimTest OK
+TEST io.embercrypt.AimTest
+Pass (test doubles): travel, origin protection, rescue, 8 movement directions, dimension check and view toggle.
 Pass (test doubles): mouse-to-body projection, range, Tab press/release, style choices and route buttons.
-
-SkillTest OK
-Pass (no Iron classes): standalone startup, manual fallback, auto shock, save, stale inputs, HUD, protocol 19.
-
-RuneTest OK
+TEST io.embercrypt.SkillTest
+Pass (test doubles): travel, origin protection, rescue, 8 movement directions, dimension check and view toggle.
+Pass (no Iron classes): standalone startup, manual fallback, auto shock, save, stale inputs, HUD, protocol 20.
+TEST io.embercrypt.RuneTest
+Pass (test doubles): travel, origin protection, rescue, 8 movement directions, dimension check and view toggle.
 Pass (no Iron classes): 500 runs, 3000 drafts, persistence, capped ranks, reroll, upgrade HUD, split, chain, echoes, siphon, resonance and room cleanup.
-
-CriticalTest OK
+TEST io.embercrypt.CriticalTest
+Pass (test doubles): travel, origin protection, rescue, 8 movement directions, dimension check and view toggle.
 Pass (attribute doubles): attributeslib total, equipment updates, stacked boosts, overcrit, single damage roll, fallback and cleanup.
-
-PickerTest OK
+TEST io.embercrypt.PickerTest
+Pass (test doubles): travel, origin protection, rescue, 8 movement directions, dimension check and view toggle.
 Pass (HUD doubles): intro, click, direct selection, shortcut, disabled entries, reward precedence, missing mod.
-
-BookTest OK
+TEST io.embercrypt.BookTest
+Pass (test doubles): travel, origin protection, rescue, 8 movement directions, dimension check and view toggle.
 Pass (test doubles): relic rail, collection tabs, five sets, preserve external rules, four damage keys, chase packet, guard filtering, pillar route, stopping range and manual override.
-
-RapidTest OK
+TEST io.embercrypt.RapidTest
+Pass (test doubles): travel, origin protection, rescue, 8 movement directions, dimension check and view toggle.
 Pass (callback fixture): same-tick 9 + 4.5, 13 + 7.8 chain, mixed resonance + echo, four elements, auto melee/bow, skill cooldown and tag isolation, no player, manual or other-room bypass.
-
-SigilTest OK
+TEST io.embercrypt.SigilTest
+Pass (test doubles): travel, origin protection, rescue, 8 movement directions, dimension check and view toggle.
 Pass (test doubles): eight sigil mechanics, mixed skill and rune charges, late-room ledger, paired spell packet, third tab and altar UI.
-
-FormationTest OK
+TEST io.embercrypt.FormationTest
+Pass (test doubles): travel, origin protection, rescue, 8 movement directions, dimension check and view toggle.
 Pass (no Iron classes): 256 eight-floor draft simulations, 64 fusion paths, 16 pairs and eight triples, legacy saves, upgrades, rerolls, stale actions, automatic blades independent of dash, all eight formation triggers and room isolation.
-
-FusionTest OK
+TEST io.embercrypt.FusionTest
+Pass (test doubles): travel, origin protection, rescue, 8 movement directions, dimension check and view toggle.
 Pass (offline): 16 bonus volleys, eight timed fusion patterns, rotation, sight, split and echo targets, chain, fallback damage and 240 ticks of queue saturation.
-
-StudyTest OK
+TEST io.embercrypt.StudyTest
 Pass: four paths, 256 eight-floor runs with full and fallback spell pools, linked offers, talent cap, two equipped slots, stale hands, legacy saves and cooldowns.
-
-BuildTest OK
+TEST io.embercrypt.BuildTest
+Pass (test doubles): travel, origin protection, rescue, 8 movement directions, dimension check and view toggle.
 Pass: four talents at three ranks, 11 spell links, shared and independent cooldowns, active projectile modifiers, no recursive triggers, learned slots, automatic fallback combat, opening choice, alternating hall rewards and co-op advancement.
-
-PathHudTest OK
+TEST io.embercrypt.PathHudTest
+Pass (test doubles): travel, origin protection, rescue, 8 movement directions, dimension check and view toggle.
 Pass (HUD doubles): four paths, growth previews, no reroll, two spell pages, learned gates, reserve links, talent tab and 320x240 bounds.
-
-PassiveTest OK
+TEST io.embercrypt.PassiveTest
+Pass (test doubles): travel, origin protection, rescue, 8 movement directions, dimension check and view toggle.
 Pass (offline): eight passive timers, staggered opening, free recasts, five early triggers, shared cooldowns, mode changes, visibility, fusion cooldown, nine packed timers and cleanup.
-
-FormationBookTest OK
+TEST io.embercrypt.FormationBookTest
+Pass (test doubles): travel, origin protection, rescue, 8 movement directions, dimension check and view toggle.
 Pass (HUD doubles): formation frames and actions, three cards, keyboard and mouse, reroll lockout, unified skills and cooldowns, all 56 recipe rows, three-way previews, missing ingredients, mouse and keyboard navigation, maximum ranks.
-
-IronTest OK
+TEST io.embercrypt.IronTest
+Pass (test doubles): travel, origin protection, rescue, 8 movement directions, dimension check and view toggle.
 Pass (Iron API doubles): six projectile families, tracked cooldown bypass on primary, split and repeat, primary-only impact, target checks, no recursive casts or extra costs.
 Pass (Iron API doubles): native priority, dual spell rotation, manual swap, cooldown skip, mana fallback, native veto and healing guard.
 Pass (Iron API doubles): diagnostic reasons, isolated API exception and successful retry.
 Pass (Iron API doubles): direct choice, stale inputs, registry fallback, partial, empty and recovered spell list.
 Pass (Iron API doubles): seven native spells, veto, mana, native cooldown, range, aim at release, healing, tiers, disabled spell.
-
-FormationIronTest OK
+TEST io.embercrypt.FormationIronTest
+Pass (test doubles): travel, origin protection, rescue, 8 movement directions, dimension check and view toggle.
 Pass (Iron API doubles): 15 entities, cloudless poison, timed ice block, fire arrow splash, firebolt, adjustable lightning, first-impact rune, four passive pairs, Tempest with all modifiers, automatic blade, velocity, ownership, targeting, cooldown bypass, split, echo, caps, veto, expiry, reloaded and disabled entities.
-
-Pass (JAR audit): 40 blockstates, 304 unique models, all face UVs, minimum light, 8 animated sheets and both languages.
-
-Additional AtlasWalkTest runs against the same compiled classes (before packaging)
-Across all six seeds including the default suite: 978 automatic crossings and 247485 simulated motion ticks.
-5274
-Pass (client doubles): 166 automatic atlas trips, 42415 motion ticks, 4 schools, growth and rune gates, N/M/comma, all eight tiers, shifted replay origin and +18% acceleration.
-5283
-Pass (client doubles): 168 automatic atlas trips, 41568 motion ticks, 4 schools, growth and rune gates, N/M/comma, all eight tiers, shifted replay origin and +18% acceleration.
-5295
-Pass (client doubles): 166 automatic atlas trips, 42239 motion ticks, 4 schools, growth and rune gates, N/M/comma, all eight tiers, shifted replay origin and +18% acceleration.
-43062157
-Pass (client doubles): 168 automatic atlas trips, 42455 motion ticks, 4 schools, growth and rune gates, N/M/comma, all eight tiers, shifted replay origin and +18% acceleration.
-1279807163
-Pass (client doubles): 152 automatic atlas trips, 39018 motion ticks, 4 schools, growth and rune gates, N/M/comma, all eight tiers, shifted replay origin and +18% acceleration.
+VERIFIED 40 packaged suites

@@ -73,6 +73,8 @@ public float m_146908_(){return 0;}public float m_146909_(){return 0;}public voi
 public Vec3 m_20299_(float a){return null;}public void m_213846_(Component c){}''')
 mc('server.level.ServerPlayer','public ServerLevel m_284548_(){return null;} public void m_8999_(ServerLevel l,double a,double b,double c,float d,float e){}','class',' extends Entity')
 exec(Path(__file__).with_name("gameplay_signatures.py").read_text(encoding="utf8"))
+exec(Path(__file__).with_name("passage_signatures.py").read_text(encoding="utf8"))
+exec(Path(__file__).with_name("home_signatures.py").read_text(encoding="utf8"))
 for name,(path,body,decl,extends) in classes.items():
     p=ROOT/('/'.join(path.split('.'))+'.java')
     p.parent.mkdir(parents=True,exist_ok=True)

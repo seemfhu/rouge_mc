@@ -1,0 +1,245 @@
+package io.embercrypt.client;
+
+import java.util.*;
+import java.io.IOException;
+import io.embercrypt.Arena;
+import io.embercrypt.Atlas;
+import io.embercrypt.VaultNet;
+import io.embercrypt.VaultNet.PassageCue;
+import static io.embercrypt.VaultNet.PassageCue.*;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.renderer.LevelRenderer;
+import net.minecraft.client.player.Input;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.*;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.client.event.*;
+import static org.lwjgl.opengl.GL33C.*;
+
+/** Renderer state transactions and client ordering using compile-only GL fixtures. */
+public final class TideTest {
+    static void check(boolean test,String desc){if(!test)throw new AssertionError(desc);}
+    static float health=20;
+    static final Vec3 pad=new Vec3(.5,109.08,-90.5);
+    static final RenderLevelStageEvent event=new RenderLevelStageEvent();
+    static final PassageCue departure=new PassageCue(7,FLOOR,3,0);
+    static final PassageCue arrival=new PassageCue(7,ARRIVE,3,0);
+    static void clips(){
+        var missed=new FloorTide.Clip(departure,0);
+        check(!missed.accept(arrival),"never capture the destination as the source");
+        var c=new FloorTide.Clip(departure,0);
+        c.shown=true;c.cover();
+        check(c.accept(new PassageCue(8,CANCEL,0,0))&&!c.arrived,"stale cancellation");
+        check(c.accept(arrival),"floor arrival");
+        c.step(50000000L,true,false);
+        check(c.reveal==0,"first live terrain frame");
+        c.step(1000000000L,true,true);
+        check(c.reveal==0,"pause");
+        c.step(2000000000L,true,false);
+        check(c.reveal>0&&c.reveal<.09,"hitch clamp");
+        for(int i=1;i<=13;i++)c.step(2000000000L+i*100000000L,true,false);
+        check(c.reveal==1,"1.20s floor reveal");
+        var lag=new FloorTide.Clip(departure,0);
+        lag.shown=true;lag.accept(arrival);
+        for(int i=1;i<=3;i++)lag.step(i*100000000L,false,false);
+        check(lag.reveal==0,"slow pad bounded");
+        for(int mode:new int[]{ENTRY,FAILURE}){
+            var e=new FloorTide.Clip(new PassageCue(7,mode,-1,0),0);
+            for(int i=1;i<=9;i++)e.step(i*100000000L,true,false);
+            e.cover();
+            check(e.sent&&e.reveal<0&&e.accept(arrival),"covered destination wait");
+            e.step(1000000000L,true,false);e.step(1100000000L,false,false);
+            check(e.readyFrames==0&&e.reveal<0,"transient chunk loss");
+            for(int i=12;i<=23;i++)e.step(i*100000000L,true,false);
+            check(e.reveal==1&&e.film==null&&!e.probed&&e.coverSeconds()==.82f,"short pixel curtain");
+            check(!e.timedOut(11000000000L)&&e.timedOut(13000000000L),"deadline");
+        }
+        var v=new FloorTide.Clip(new PassageCue(7,VICTORY,3,0),0);
+        for(int i=1;i<=22;i++)v.step(i*100000000L,true,false);
+        v.cover();
+        check(v.sent&&v.reveal<0&&v.accept(arrival),"return holds");
+        for(int i=23;i<=32;i++)v.step(i*100000000L,true,false);
+        check(v.reveal<0,"minimum voyage age");
+        for(int i=33;i<=51;i++)v.step(i*100000000L,true,false);
+        check(v.reveal==1,"fallback voyage end");
+    }
+    static void terrain()throws Exception{
+        var mc=Minecraft.m_91087_();
+        Map<String,Block> blocks=new HashMap<>();
+        BuiltInRegistries.f_256975_=id->blocks.computeIfAbsent(id.toString(),k->new Block());
+        var world=new ClientLevel(){
+            boolean loaded,air;
+            int x,z=-91,rise;
+            public ResourceKey<Level> m_46472_(){return ResourceKey.m_135785_(net.minecraft.core.registries.Registries.f_256858_,new ResourceLocation("embercrypt","vault"));}
+            public boolean m_46805_(BlockPos b){return loaded;}
+            public BlockState m_8055_(BlockPos pos){
+                check(loaded,"never inspect unloaded terrain");
+                int dy=pos.m_123342_()-Arena.height(3);
+                String name=air||x!=pos.m_123341_()||z!=pos.m_123343_()?"air":
+                    dy<rise/2?"chiseled_stone_bricks":dy==rise/2?"stone":
+                    dy==rise/2+1&&rise%2!=0?"dark_prismarine_slab":"air";
+                Block block=blocks.computeIfAbsent("minecraft:"+name,k->new Block());
+                return new BlockState(){
+                    public boolean m_60795_(){return name.equals("air");}
+                    public boolean m_60713_(Block other){return other==block;}
+                };
+            }
+        };
+        mc.f_91073_=world;
+        var f=new VaultNet.Frame(3,0,0,0,0,0,0,0,0,0,0,0,0,0,0);
+        var field=VaultNet.class.getDeclaredField("latest");field.setAccessible(true);field.set(null,f);
+        var c=new FloorTide.Clip(departure,0);c.shown=true;c.accept(arrival);
+        check(!FloorTide.terrain(c,mc,pad),"unloaded");
+        world.loaded=true;world.air=true;
+        check(!FloorTide.terrain(c,mc,pad),"absent floor");
+        world.air=false;
+        mc.f_91060_=new LevelRenderer(){public boolean m_202430_(BlockPos p){return false;}};
+        check(!FloorTide.terrain(c,mc,pad),"uncompiled");
+        mc.f_91060_=new LevelRenderer();
+        check(FloorTide.terrain(c,mc,pad),"solid loaded landing");
+        check(FloorTide.terrain(c,mc,new Vec3(.5,Arena.height(3)+1,-96.5)),"walked away from pad");
+        // A replay has a shifted world origin, and a seeded hall drifts away
+        // from the old central lane. Read its real pad rather than template Z.
+        int seed=1,origin=-Atlas.EXPEDITION;
+        while(Atlas.generate(seed,1).node(0).x()==0)seed++;
+        var plan=Atlas.generate(seed,1);
+        var hall=plan.node(0);
+        world.x=hall.x();world.z=origin+hall.z()+5;
+        var mapped=new VaultNet.Frame(3,0,0,0,0,0,0,0,0,0,0,0,origin,0,0).route(seed,0,1);
+        field.set(null,mapped);
+        for(int rise=0;rise<=4;rise++){
+            var arrived=new PassageCue(65,ARRIVE,3,origin,world.x,world.z,rise);
+            var floor=new FloorTide.Clip(new PassageCue(65,FLOOR,3,origin),0);
+            var entry=new FloorTide.Clip(new PassageCue(65,ENTRY,-1,0),0);
+            floor.shown=true;
+            check(floor.accept(arrived)&&entry.accept(arrived),"mapped arrival");
+            var landing=floor.landing;
+            check(landing.f_82479_==world.x+.5&&landing.f_82481_==world.z+.5&&
+                landing.f_82480_==Arena.height(3)+1.08+.5*rise,"absolute raised anchor");
+            world.rise=(rise+1)%5;
+            check(!FloorTide.terrain(floor,mc,landing),"stale terrace rejected");
+            world.rise=rise;
+            check(FloorTide.terrain(floor,mc,pad)&&floor.landing==landing,"moving hero, fixed wave");
+            check(!FloorTide.terrain(entry,mc,pad)&&FloorTide.terrain(entry,mc,landing),"entry awaits real pad");
+        }
+        var invalid=new FloorTide.Clip(new PassageCue(65,ENTRY,-1,0),0);
+        check(!invalid.accept(new PassageCue(65,ARRIVE,3,origin,world.x,world.z,5)),"invalid rise");
+        field.set(null,f);world.x=world.rise=0;world.z=-91;
+        mc.f_91074_=new net.minecraft.client.player.LocalPlayer(){
+            public float m_21223_(){return health;}
+            public double m_20185_(){return .5;}
+            public double m_20186_(){return 109;}
+            public double m_20189_(){return -90.5;}
+        };
+        var endTick=new net.minecraftforge.event.TickEvent.ClientTickEvent();
+        endTick.phase=net.minecraftforge.event.TickEvent.Phase.END;
+        VaultView.tick(endTick);
+        var oldFrame=new VaultNet.Frame(2,io.embercrypt.Journey.Phase.OPEN.ordinal(),0,0,0,0,0,0,0,0,0,0,0,0,0);
+        field.set(null,oldFrame);
+        var trip=VaultView.class.getDeclaredField("trip");trip.setAccessible(true);
+        var crossing=new Crossing(oldFrame,new io.embercrypt.Navigation.Point(.5,-68.9),0);
+        trip.set(null,crossing);
+        FloorTide.receive(departure,System.nanoTime());
+        var held=VaultView.class.getDeclaredField("held");held.setAccessible(true);
+        held.set(null,true);
+        check(VaultView.walking()&&!FloorTide.blocking(),"N crossing stays live");
+        var hud=new RenderGuiEvent.Pre();FloorTide.hud(hud);check(!hud.isCanceled(),"live HUD");
+        var hand=new RenderHandEvent();FloorTide.hand(hand);check(!hand.isCanceled(),"live hand");
+        var preEntities=new RenderLevelStageEvent(){public Stage getStage(){return Stage.AFTER_CUTOUT_BLOCKS;}};
+        colourCopies=depthCopies=draws=0;
+        FloorTide.render(event);
+        check(colourCopies==0&&draws==0,"never capture hero or effects after entities");
+        FloorTide.render(preEntities);
+        check(colourCopies==1&&draws==0,"terrain only, live while waiting");
+        FloorTide.receive(arrival,System.nanoTime());
+        VaultView.tick(endTick); // destination packet can beat the next Atlas frame
+        var routeTick=VaultView.class.getDeclaredField("routeTick");routeTick.setAccessible(true);
+        check(VaultView.ground()==Arena.height(3)+1&&routeTick.getInt(null)==0,"no stale lift path");
+        FloorTide.render(preEntities);
+        check(draws==1&&colourCopies==1,"draw over destination");
+        field.set(null,f);VaultView.tick(endTick);
+        check(routeTick.getInt(null)==1,"resume immediately on first current map");
+        check(trip.get(null)==crossing&&(boolean)held.get(null),"N and held pointer survive");
+        Input keys=new Input();keys.f_108567_=1;keys.f_108572_=true;
+        VaultView.movement(new MovementInputUpdateEvent(){public Input getInput(){return keys;}});
+        check(keys.f_108567_!=0&&keys.f_108572_,"WASD and jump live");
+        FloorTide.skip(new InputEvent.Key(){public int getAction(){return 1;}public int getKey(){return 296;}});
+        check(!FloorTide.active()&&live.isEmpty(),"F7 frees the floor");
+        FloorTide.receive(departure,System.nanoTime());
+        FloorTide.receive(new PassageCue(7,CANCEL,3,0),System.nanoTime());
+        check(!FloorTide.active(),"server cancellation");
+        FloorTide.receive(new PassageCue(8,ENTRY,-1,0),System.nanoTime());
+        check(FloorTide.blocking(),"entry cover");
+        VaultView.key(new InputEvent.Key(){public int getKey(){return 74;}public int getAction(){return 1;}});
+        check(!VaultView.guide&&!VaultView.ready(),"no hidden field guide during entry");
+        keys.f_108567_=1;keys.f_108572_=true;
+        VaultView.movement(new MovementInputUpdateEvent(){public Input getInput(){return keys;}});
+        check(keys.f_108567_==0&&!keys.f_108572_,"blocking cinematic");
+        FloorTide.receive(new PassageCue(9,FAILURE,-1,0),System.nanoTime());
+        check(!FloorTide.blocking(),"death UI remains accessible");
+        var menu=new ScreenEvent.Render.Pre();
+        FloorTide.bridge(menu);check(!menu.isCanceled(),"never cover respawn buttons");
+        FloorTide.receive(new PassageCue(9,ARRIVE,-1,0),System.nanoTime());
+        check(FloorTide.active(),"instant respawn without room data");
+        FloorTide.receive(new PassageCue(10,VICTORY,23,0),System.nanoTime());
+        check(FloorTide.blocking(),"victory scene");
+        var tick=new net.minecraftforge.event.TickEvent.ClientTickEvent();
+        tick.phase=net.minecraftforge.event.TickEvent.Phase.START;
+        FloorTide.tick(tick);
+        FloorTide.receive(new PassageCue(10,ARRIVE,23,0),System.nanoTime());
+        health=18;
+        FloorTide.tick(tick);
+        check(!FloorTide.active(),"unsafe landing skips return");
+        FloorTide.receive(departure,System.nanoTime());
+        for(int i=0;i<3;i++)FloorTide.render(event);
+        check(!FloorTide.active()&&live.isEmpty(),"unsupported terrain stage skips visual only");
+        FloorTide.receive(departure,System.nanoTime());
+        FloorTide.logout(new ClientPlayerNetworkEvent.LoggingOut());
+        check(!FloorTide.active(),"disconnect");
+    }
+    static void surface()throws Exception{
+        glUseProgram(3);glBindVertexArray(12);glDepthMask(true);
+        glEnable(2884);glEnable(2929);
+        glBlendFuncSeparate(770,771,1,0);glBlendEquationSeparate(32774,32774);
+        for(int i=0;i<3;i++){glActiveTexture(33984+i);glBindTexture(3553,80+i);}
+        glActiveTexture(33988);
+        var before=Map.copyOf(state);var flags=Set.copyOf(enabled);
+        for(int failure=0;failure<=5;failure++){
+            colourCopies=depthCopies=draws=0;failAt=failure;
+            boolean failed=false;
+            try(var surface=new PortalSurface(FLOOR)){
+                surface.draw(event,0,-1,pad,3);
+                surface.draw(event,1,-1,pad,3);
+                for(int i=0;i<6;i++)surface.draw(event,1+i*.1f,i*.19f,pad,3);
+                check(colourCopies==1&&draws==6,"capture exactly once");
+                check(depthCopies==(failure==2?2:7),"only read new depth during reveal");
+            }catch(IOException|IllegalStateException ex){failed=true;}
+            check(failed==(failure!=0&&failure!=2),"depth alone can fail");
+            check(before.equals(state)&&flags.equals(enabled)&&live.isEmpty(),"restore GL on path "+failure);
+        }
+        failAt=0;colourCopies=depthCopies=0;
+        try(var local=new PortalSurface(VICTORY)){
+            local.draw(event,1,-1,pad,0);local.draw(null,2.5f,-1,null,0);
+            local.draw(event,4,.51f,pad,0);
+            check(colourCopies==0&&depthCopies==1,"built-in movie");
+        }
+        for(int mode:new int[]{ENTRY,FAILURE}){
+            colourCopies=depthCopies=draws=0;
+            try(var local=new PortalSurface(mode)){
+                local.draw(event,.4f,-1,pad,0);local.draw(null,1,-1,null,0);
+                local.draw(event,1.3f,.51f,pad,0);
+                check(colourCopies==0&&depthCopies==0&&draws==3,"pure pixel mist needs no captures");
+            }
+        }
+        check(before.equals(state)&&flags.equals(enabled)&&live.isEmpty(),"free GL after scenes");
+    }
+    public static void main(String[] args)throws Exception{
+        clips();terrain();surface();
+        System.out.println("Pass: seeded and legacy lifts, five terrace levels, stale HUD, live controls, clouds, victory, respawn, F7, GL rollback.");
+    }
+}
