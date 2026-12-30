@@ -126,7 +126,8 @@ public final class Raid {
     boolean update(ServerPlayer p,Journey run,boolean nearby){
         kit.bind(run);
         // In co-op another player can advance while a teammate is still choosing.
-        if(Study.draft(kit.offer)&&Study.room(kit.offer)!=run.id()){
+        if((Study.draft(kit.offer)&&Study.room(kit.offer)!=run.id())||
+                (Spec.draft(kit.offer)&&Spec.room(kit.offer)!=run.id())){
             kit.offer=0;kit.save();
         }
         kit.step();apply(p,true);
@@ -144,6 +145,7 @@ public final class Raid {
                 kit.offerStudy(run.id(),skills.pool(p),ThreadLocalRandom.current());
             if(!study||(kit.studyRooms&(1<<run.id()))==0)
                 kit.offerRune(run.id(),run.role(),ThreadLocalRandom.current());
+            if(run.role()==Branch.HALL)kit.offerSpec(run.id(),ThreadLocalRandom.current());
             kit.offerSigil(run.id(),run.role(),ThreadLocalRandom.current());
             kit.offerFormation(run.id(),ThreadLocalRandom.current());
         }
@@ -181,6 +183,16 @@ public final class Raid {
             if(k.offer==VaultNet.PATH){
                 var path=k.pickPath(msg.key());
                 if(path!=Discipline.NONE)EmberCrypt.tip(p,"§6"+path.title+"  ·  "+path.talent+"   §f"+path.detail);
+                return;
+            }
+            if(Spec.draft(k.offer)){
+                Journey run=EmberCrypt.session(level);
+                if(run.phase()!=Journey.Phase.OPEN||run.role()!=Branch.HALL||Spec.room(k.offer)!=run.id())return;
+                Spec choice=k.pickSpec(msg.key());
+                if(choice==Spec.NONE)return;
+                if(k.awakened)EmberCrypt.tip(p,"§6觉醒 · "+choice.title+"  §f"+choice.upgrade);
+                else EmberCrypt.tip(p,(choice==k.major?"§6专精":"§b兼修")+" · "+choice.title+"  §f"+choice.spell.title+
+                        (choice.spell==k.reserve?" 已装入副槽":" 已学会，按 O 装备"));
                 return;
             }
             if(Study.draft(k.offer)){

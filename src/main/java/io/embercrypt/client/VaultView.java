@@ -306,10 +306,12 @@ public final class VaultView {
     static Skill pageSkill(int n,Skill.Panel slot){
         if(n<0||n>=8)return null;
         if(spellPage==0)return Skill.at(n,slot.mask());
-        return n+8<Skill.ORDER.size()?Skill.ORDER.get(n+8):null;
+        // Page two deliberately leaves keys 7 and 8 empty. Exclusives start on page three.
+        if(spellPage==1&&n>=6)return null;
+        return Skill.at((spellPage==1?8:14)+n,slot.mask());
     }
     private static void turnPage(int direction){
-        spellPage=Math.floorMod(spellPage+direction,2);
+        spellPage=Math.floorMod(spellPage+direction,3);
     }
     private static void selectSpell(int id){
         var frame=VaultNet.frame();
@@ -327,6 +329,7 @@ public final class VaultView {
         var f=VaultNet.frame();
         if(f!=null&&f.offer()!=0&&slot>=0&&slot<=3){
             if(slot==3&&!VaultHud.fourthChoice(f.offer()))return;
+            if(Spec.draft(f.offer())&&Spec.card(f.offer(),slot)==Spec.NONE)return;
             VaultNet.act(slot,f.offer());
         }
     }
@@ -425,7 +428,7 @@ public final class VaultView {
                 if(key==52)choose(3);
                 return;
             }
-            if(Study.draft(VaultNet.frame().offer()))return;
+            if(Study.draft(VaultNet.frame().offer())||Spec.draft(VaultNet.frame().offer()))return;
             if(key==VaultKeys.REROLL)choose(3);
             if(key==263||key==262)VaultHud.browseRecipes(width,height,key==263?-1:1);
             return;

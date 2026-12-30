@@ -24,6 +24,9 @@ final class Kit {
     private int bit(int room){return activeBit!=0?activeBit:1<<room;}
     Discipline path=Discipline.NONE;
     int talent,learned,studyRooms;
+    Spec major=Spec.NONE,minor=Spec.NONE;
+    boolean awakened;
+    int specRooms;
     final int[] delays=new int[DELAY_KEYS.length];
     boolean attuned;
     Doctrine style=Doctrine.NONE;
@@ -42,16 +45,29 @@ final class Kit {
         boolean legacy=!data.m_128441_("path")&&(data.m_128441_("skill")||data.m_128441_("style")||
                 data.m_128441_("formations")||data.m_128441_("runes")||data.m_128441_("relics"));
         path=Discipline.at(read("path")-1);
-        learned=legacy?Skill.NATIVE_MASK:read("learned")&Skill.ALL;
+        // Exclusive spells are reconstructed from valid choices, never from a stray learned bit.
+        learned=legacy?Skill.NATIVE_MASK:read("learned")&Skill.ALL&~Skill.SPEC_MASK;
         studyRooms=read("studyRooms");
         for(int i=0;i<delays.length;i++)delays[i]=Math.max(0,read(DELAY_KEYS[i]));
         int saved=read("skill");
         skill=Skill.read(saved);
         int second=read("reserve")-1;
         if(second>=0&&second<Skill.ORDER.size())reserve=Skill.read(second);
-        if(path!=Discipline.NONE){
+        if(path==Discipline.NONE){
+            if(skill.exclusive())skill=Skill.SHOCK;
+            if(reserve!=null&&reserve.exclusive())reserve=null;
+        }else{
             talent=Math.max(1,Math.min(3,read("talent")));
             learned|=path.starter.bit()|Skill.SHOCK.bit();
+            Spec primary=Spec.read(read("major"));
+            if(primary!=Spec.NONE&&primary.path==path){
+                major=primary;awakened=read("awakened")==1;specRooms=read("specRooms");
+                learned|=major.spell.bit();
+                Spec secondary=Spec.read(read("minor"));
+                if(!awakened&&secondary!=Spec.NONE&&secondary.path!=path){
+                    minor=secondary;learned|=minor.spell.bit();
+                }
+            }
             if((learned&skill.bit())==0)skill=path.starter;
             if(reserve!=null&&(learned&reserve.bit())==0)reserve=null;
             attuned=true;
@@ -61,6 +77,7 @@ final class Kit {
         style=Doctrine.from(read("style"));
         services=read("services");smith=read("smith");magic=read("magic");
         gold=read("gold");kills=read("kills");relics=read("relics");offer=read("offer");
+        if(Spec.draft(offer)&&!validSpec(offer))offer=0;
         chests=read("chests");vaults=read("vaults");springs=read("springs");awards=read("awards");
         if(data.m_128441_("potions"))potions=read("potions");
         shock=read("shock");dash=read("dash");attack=read("attack");
@@ -71,6 +88,8 @@ final class Kit {
         data.m_128405_("atlasTier",atlasTier);
         data.m_128405_("path",path.ordinal());data.m_128405_("talent",talent);
         data.m_128405_("learned",learned);data.m_128405_("studyRooms",studyRooms);
+        data.m_128405_("major",major.ordinal());data.m_128405_("minor",minor.ordinal());
+        data.m_128405_("awakened",awakened?1:0);data.m_128405_("specRooms",specRooms);
         for(int i=0;i<delays.length;i++)if(delays[i]!=read(DELAY_KEYS[i]))data.m_128405_(DELAY_KEYS[i],delays[i]);
         data.m_128405_("formations",formations);data.m_128405_("formationRooms",formationRooms);
         data.m_128405_("sigils",sigils);data.m_128405_("sigilRooms",sigilRooms);data.m_128405_("attuned",attuned?1:0);
@@ -148,6 +167,43 @@ final class Kit {
         learned|=path.starter.bit()|Skill.SHOCK.bit();
         offer=0;save();return choice;
     }
+    private void learn(Skill active){
+        learned|=active.bit();
+        if(reserve==null&&active!=skill&&skill!=Skill.HEAL&&active!=Skill.HEAL)reserve=active;
+    }
+    private boolean canSpec(int room){
+        if(path==Discipline.NONE||room<3||room>=Arena.COUNT||room%3!=0)return false;
+        // A returning player can catch up in a later hall, but never twice in the same hall.
+        if((specRooms>>>room)!=0||awakened||minor!=Spec.NONE)return false;
+        return major==Spec.NONE||room>=12;
+    }
+    private boolean validSpec(int cards){
+        int room=Spec.room(cards);
+        if(!Spec.draft(cards)||!canSpec(room))return false;
+        Spec a=Spec.card(cards,0),b=Spec.card(cards,1),c=Spec.card(cards,2);
+        if(Spec.preview(room,a,b,c)!=cards||a==Spec.NONE||b==Spec.NONE||a==b)return false;
+        if(major==Spec.NONE)return a.path==path&&b.path==path&&c==Spec.NONE;
+        return a==major&&a.path==path&&c!=Spec.NONE&&b.path!=c.path&&b.path!=path&&c.path!=path;
+    }
+    boolean offerSpec(int room,RandomGenerator rng){
+        if(offer!=0||!canSpec(room))return false;
+        int cards=Spec.draw(room,this,rng);
+        if(!validSpec(cards)||Spec.room(cards)!=room)return false;
+        offer=cards;save();return true;
+    }
+    Spec pickSpec(int slot){
+        if(slot<0||slot>2||!validSpec(offer))return Spec.NONE;
+        Spec choice=Spec.card(offer,slot);
+        if(choice==Spec.NONE)return Spec.NONE;
+        if(major==Spec.NONE){
+            major=choice;learn(choice.spell);
+        }else if(choice==major){
+            awakened=true;talent=Math.min(3,talent+1);
+        }else{
+            minor=choice;learn(choice.spell);
+        }
+        specRooms|=1<<Spec.room(offer);offer=0;save();return choice;
+    }
     private boolean canStudy(int room){
         return path!=Discipline.NONE&&room>=0&&room<Arena.COUNT&&room%3==0&&(studyRooms&(1<<room))==0;
     }
@@ -167,8 +223,7 @@ final class Kit {
         }else{
             Skill active=choice.skill;
             if((learned&active.bit())!=0)return null;
-            learned|=active.bit();
-            if(reserve==null&&skill!=Skill.HEAL&&active!=Skill.HEAL)reserve=active;
+            learn(active);
         }
         // A pending hand lives in offer until claimed. Mark the room only on a successful choice.
         studyRooms|=1<<room;offer=0;save();return choice;
@@ -210,6 +265,7 @@ final class Kit {
     boolean offerFormation(int room,RandomGenerator rng){
         if(room<0||room>=Arena.COUNT||room%3!=1||offer!=0||(formationRooms&(1<<room))!=0)return false;
         int cards=Formation.draw(room,formations,0,rng);
+        cards=Spec.favor(this,room,cards);
         if(cards==0)return false;
         formationRooms|=1<<room;offer=cards;save();return true;
     }
@@ -219,7 +275,7 @@ final class Kit {
         formations=f.raise(formations);offer=0;save();return f;
     }
     boolean reroll(RandomGenerator rng){
-        if(offer==VaultNet.PATH||Study.draft(offer))return false;
+        if(offer==VaultNet.PATH||Study.draft(offer)||Spec.draft(offer))return false;
         if(Formation.draft(offer)){
             if(gold<8||Formation.refreshed(offer))return false;
             int cards=Formation.draw(Formation.room(offer),formations,offer,rng);

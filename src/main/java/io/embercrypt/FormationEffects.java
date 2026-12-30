@@ -51,7 +51,7 @@ final class FormationEffects {
             this(type,from,vx,vy,vz,damage,false,0);
         }
     }
-    private enum Pattern { NORMAL, DROP, CIRCLE, SPIRAL }
+    private enum Pattern { NORMAL, DROP, CIRCLE, SPIRAL, FAN, SCATTER }
     private enum Kind { ROOT, SPLIT, ECHO }
     private record Order(Missile type,long tick,int target,int lane,Point source,Pattern pattern,
                          int spokes,Kind kind,float power,Skill cast,boolean tracking,float radius){
@@ -68,9 +68,12 @@ final class FormationEffects {
     private int room=-1,origin,hits,loadout=-1,nextIndex;
     private long nextFusion,scan,nextLink,nextSeeker;
     private int weaponHits,natureHits;
+    // Three bits per path. Both the UI and the combat loop use the same transient counters.
+    private int progress;
+    int charges(){return progress;}
     private List<Fusion> spells=List.of();
     private void clear(){
-        roots.clear();copies.clear();hits=weaponHits=natureHits=0;room=-1;
+        roots.clear();copies.clear();hits=weaponHits=natureHits=progress=0;room=-1;
         nextLink=nextSeeker=Long.MIN_VALUE;
         Arrays.fill(nextAuto,0);
         Arrays.fill(nextTrigger,0);
@@ -156,9 +159,18 @@ final class FormationEffects {
     boolean cast(ServerPlayer p,Journey run,Kit k,Skill skill,Mob target){
         if(k.path==Discipline.NONE||target==null||!target.m_6084_()||!active(p,run,k)
                 ||(k.learned&skill.bit())==0||(skill!=k.skill&&skill!=k.reserve))return false;
+        if(skill.exclusive()&&Spec.of(skill)!=k.major&&Spec.of(skill)!=k.minor)return false;
         int id=target.m_19879_();
         long t=p.m_284548_().m_46467_()+1;
         return switch(skill){
+            case BRAND -> emit(Missile.FLAME,t,id,Pattern.FAN,2,0,skill,false,2.25f);
+            case PYRE -> emit(Missile.FLAME,t,id,Pattern.SPIRAL,3,4,skill,false,2.6f);
+            case RIFT -> emit(Missile.SEEKER,t,id,Pattern.CIRCLE,4,1,skill,true,0);
+            case ORBIT -> emit(Missile.COMET,t,id,Pattern.SPIRAL,3,4,skill,false,2.75f);
+            case THORN -> emit(Missile.VENOM,t,id,Pattern.SCATTER,3,1,skill,false,0);
+            case GROVE -> emit(Missile.VENOM,t,id,Pattern.SPIRAL,4,2,skill,true,0);
+            case RIME -> emit(Missile.ICE,t,id,Pattern.FAN,5,1,skill,false,0);
+            case HAIL -> emit(Missile.FALL,t,id,Pattern.SCATTER,3,5,skill,false,3.5f);
             case POISON -> emit(Missile.VENOM,t,id,Pattern.NORMAL,1,0,skill,false,0);
             case FLARE -> emit(Missile.FLAME,t,id,Pattern.NORMAL,1,0,skill,false,3);
             case COMET -> emit(Missile.COMET,t,id,Pattern.DROP,2,4,skill,false,2.5f);
@@ -171,8 +183,71 @@ final class FormationEffects {
             default -> false;
         };
     }
+    private enum Event { MELEE, RANGED, SPELL, LINK }
+    private void pulse(ServerPlayer p,Kit k,Mob hit,Event event){
+        if(k.major==Spec.NONE)return;
+        activate(p,k,k.major,event,hit.m_19879_());
+        if(k.minor!=Spec.NONE)activate(p,k,k.minor,event,hit.m_19879_());
+    }
+    private void activate(ServerPlayer p,Kit k,Spec s,Event event,int id){
+        boolean accepted=switch(s){
+            case BRAND,RIME -> event==Event.MELEE;
+            case THORN,RIFT -> event==Event.MELEE||event==Event.RANGED;
+            case PYRE,GROVE,HAIL -> event==Event.SPELL;
+            case ORBIT -> event==Event.LINK;
+            default -> false;
+        };
+        if(!accepted)return;
+        int shift=3*(s.ordinal()-1);
+        int count=1+((progress>>>shift)&7);
+        progress&=~(7<<shift);
+        if(count<s.goal){progress|=count<<shift;return;}
+        long t=p.m_284548_().m_46467_()+1;
+        boolean awake=k.awakened&&k.major==s,match=s.aligned(k.formations,k.relics);
+        // Secondary projectiles share the normal capacity, splits and echoes, but have no primary marker.
+        switch(s){
+            case BRAND -> {
+                emit(Missile.FLAME,t,id,Pattern.NORMAL,1,0,null,false,match?4:3);
+                if(awake)emit(Missile.SPARK,t+2,id,Pattern.FAN,3,2,null,true,0);
+            }
+            case PYRE -> {
+                emit(Missile.SPARK,t,id,Pattern.FAN,2,2,null,match,0);
+                if(awake)wave(Missile.FLAME,t+3,id,Pattern.DROP,2,4);
+            }
+            case RIFT -> {
+                emit(Missile.SEEKER,t,id,Pattern.FAN,match?3:2,1,null,true,0);
+                if(awake)wave(Missile.SKULL,t+4,id,Pattern.CIRCLE,2,3);
+            }
+            case ORBIT -> {
+                emit(Missile.COMET,t,id,Pattern.DROP,1,0,null,false,3.5f);
+                if(match)wave(Missile.ARROW,t+3,id,Pattern.SPIRAL,3,2);
+            }
+            case THORN -> {
+                wave(Missile.VENOM,t,id,Pattern.SCATTER,3,1);
+                if(match)p.m_5634_(1);
+                if(awake)emit(Missile.VENOM,t+4,id,Pattern.FAN,2,1,null,true,0);
+            }
+            case GROVE -> {
+                p.m_5634_(match?3:2);
+                emit(Missile.VENOM,t,id,Pattern.FAN,2,1,null,true,0);
+                if(awake)wave(Missile.VENOM,t+4,id,Pattern.CIRCLE,3,2);
+            }
+            case RIME -> {
+                wave(Missile.ICE,t,id,Pattern.CIRCLE,match?5:3,1);
+                if(awake)wave(Missile.FALL,t+3,id,Pattern.NORMAL,1,0);
+            }
+            case HAIL -> {
+                wave(Missile.FALL,t,id,Pattern.NORMAL,1,0);
+                if(match)wave(Missile.ICE,t+2,id,Pattern.FAN,2,1);
+                if(awake)wave(Missile.ICE,t+4,id,Pattern.SPIRAL,6,1);
+            }
+            default -> {}
+        }
+    }
     void weaponHit(ServerPlayer p,Journey run,Kit k,Mob hit,Weapon weapon){
-        if(k.talent==0||!active(p,run,k))return;
+        if(weapon==null||!weapon.enabled()||!active(p,run,k))return;
+        pulse(p,k,hit,weapon==Weapon.BOW?Event.RANGED:Event.MELEE);
+        if(k.talent==0)return;
         if(k.path==Discipline.ICE&&++weaponHits>=3){
             weaponHits=0;
             wave(Missile.ICE,p.m_284548_().m_46467_()+1,hit.m_19879_(),Pattern.CIRCLE,k.talent+1,1);
@@ -196,6 +271,8 @@ final class FormationEffects {
         if(k.path==Discipline.NONE||!active(p,run,k)||skill==Skill.HEAL)return;
         long now=p.m_284548_().m_46467_(),t=now+1;
         int id=hit.m_19879_();
+        if(skill==Skill.GROVE)p.m_5634_(1);
+        pulse(p,k,hit,Event.SPELL);
         if(k.path==Discipline.ENDER&&k.talent>0&&now>=nextSeeker){
             if(emit(Missile.SEEKER,t,id,Pattern.NORMAL,k.talent,2,null,true,0))nextSeeker=now+40;
         }
@@ -207,7 +284,8 @@ final class FormationEffects {
         if(now<nextLink||(skill!=k.skill&&skill!=k.reserve))return;
         var link=Discipline.pair(k.skill,k.reserve);
         if(link==Discipline.Link.NONE)return;
-        nextLink=now+60;
+        nextLink=now+(k.major==Spec.ORBIT&&k.awakened?40:60);
+        pulse(p,k,hit,Event.LINK);
         switch(link){
             case INFERNO -> wave(Missile.FLAME,t,id,Pattern.NORMAL,2,3);
             case VOID -> emit(Missile.COMET,t,id,Pattern.DROP,1,0,null,false,3.5f);
@@ -302,6 +380,11 @@ final class FormationEffects {
         volley(HUNT,k,p.m_284548_().m_46467_(),false,mob.m_19879_(),Point.center(mob));
     }
     private static Mob target(Order o,List<Mob> pool){
+        if(o.kind==Kind.ROOT&&o.pattern==Pattern.SCATTER&&o.lane>0){
+            // Spend each extra shot on a different visible guard first. Focus the boss when alone.
+            int slot=o.lane;
+            for(Mob m:pool)if(m.m_6084_()&&m.m_19879_()!=o.target&&--slot==0)return m;
+        }
         if(o.kind==Kind.ROOT&&(o.source!=null||o.target<0)){
             int count=0;
             for(Mob m:pool)if(m.m_6084_()&&m.m_19879_()!=o.target)count++;
@@ -323,7 +406,12 @@ final class FormationEffects {
         int i=o.lane;
         double dx=to.x-x,dz=to.z-z,r=max(.01,hypot(dx,dz));
         double side=(i%2==0?1:-1)*(.7+.32*(i/2));
-        if(o.pattern!=Pattern.NORMAL){
+        if(o.pattern==Pattern.FAN||o.pattern==Pattern.SCATTER&&o.type!=Missile.FALL){
+            // Arc around the caster, converging on the aimed point. Even counts straddle the centre.
+            double offset=(i-(o.spokes-1)*.5)*(o.spokes<=2?2.15:.83);
+            x-=dz/r*offset;z+=dx/r*offset;
+            y+=.15+.58*(1-Math.abs(offset)/2);
+        }else if(o.pattern!=Pattern.NORMAL&&o.pattern!=Pattern.SCATTER){
             double angle=2*PI*i/o.spokes+PI/4;
             boolean circle=o.pattern==Pattern.CIRCLE;
             double spread=circle?3.35:o.pattern==Pattern.SPIRAL?2.4:1.6;
@@ -355,6 +443,12 @@ final class FormationEffects {
         int bonus=min(6,k.rankBonus());
         double v=o.type.speed*(o.cast==null?1:1+.04*bonus)/length;
         float base=o.cast==null?o.type.power:switch(o.cast){
+            case BRAND -> 7;
+            case PYRE,ORBIT -> 6;
+            case RIFT,GROVE -> 4;
+            case THORN -> 5;
+            case RIME -> 3.5f;
+            case HAIL -> 7.5f;
             case ICE,ARCANE,CHAIN,COMET -> 8;
             case BLOOM -> 4;
             default -> o.type.power;

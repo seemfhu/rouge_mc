@@ -31,10 +31,10 @@ public enum Discipline {
     static Discipline school(Skill s){
         if(s==null)return NONE;
         return switch(s){
-            case FIRE,FLARE -> FIRE;
-            case ARCANE,COMET -> ENDER;
-            case POISON,BLOOM -> NATURE;
-            case ICE,GLACIER -> ICE;
+            case FIRE,FLARE,BRAND,PYRE -> FIRE;
+            case ARCANE,COMET,RIFT,ORBIT -> ENDER;
+            case POISON,BLOOM,THORN,GROVE -> NATURE;
+            case ICE,GLACIER,RIME,HAIL -> ICE;
             default -> NONE;
         };
     }

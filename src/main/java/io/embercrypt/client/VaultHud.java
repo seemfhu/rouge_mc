@@ -47,13 +47,14 @@ final class VaultHud {
     private static int card(int w){return max(70,min(117,(w-24)/3));}
     static boolean fourthChoice(int offer){
         if(offer==VaultNet.PATH)return true;
-        return offer!=VaultNet.STYLE&&!Study.draft(offer)&&!Sigil.draft(offer)
+        return offer!=VaultNet.STYLE&&!Spec.draft(offer)&&!Study.draft(offer)&&!Sigil.draft(offer)
             &&(!Rune.draft(offer)||!Rune.refreshed(offer))&&!Formation.refreshed(offer);
     }
     static int hover(int w,int h){
         if(w<1||h<1)return -1;
         int a=card(w),left=(w-a*3)/2,y=h/2-56;
         int offer=VaultNet.frame()==null?0:VaultNet.frame().offer();
+        if(Spec.draft(offer))return SpecPanel.hover(w,h,offer);
         if(offer==VaultNet.PATH||Study.draft(offer))return PathPanel.hover(w,h,offer==VaultNet.PATH);
         int px=sx(w,VaultView.u),py=sy(h,VaultView.v);
         if(abs(px-w/2)<56&&py>=y+82&&py<y+101)return fourthChoice(offer)?3:-1;
@@ -161,8 +162,12 @@ final class VaultHud {
             box(g,x+4,y-9,b-8,1,hue);
             label(g,x+6,y-4,""+(i+1),hue);
             icon(g,star.icon,c-11,y-6,22);
-            String tag=n>0?"强化":!opens?"新增":recipe.triple()?"三重":"双重";
-            label(g,x+b-23,y-4,tag,n>0?MINT:opens?tint:DIM);
+            var major=f.skills().major();var minor=f.skills().minor();
+            Spec partner=major!=Spec.NONE&&star==major.partner?major:
+                    minor!=Spec.NONE&&star==minor.partner?minor:Spec.NONE;
+            boolean match=partner!=Spec.NONE&&!partner.aligned(ranks,f.relics());
+            String tag=match?"契合":n>0?"强化":!opens?"新增":recipe.triple()?"三重":"双重";
+            label(g,x+b-23,y-4,tag,match?GOLD:n>0?MINT:opens?tint:DIM);
             centered(g,c,y+16,star.title,hue);
             for(int j=0;j<3;j++)box(g,c-17+12*j,y+28,10,2,j<n?hue:j==n?WHITE:0xff40516b);
             centered(g,c,y+34,star==Formation.LANCE?star.trigger:"自动  "+star.interval(n+1),DIM);
@@ -170,7 +175,7 @@ final class VaultHud {
             box(g,x+5,y+58,b-10,1,opens?tint:0xff384860);
             String extra=unlocks.size()>1?" +"+(unlocks.size()-1):"";
             String hint=opens?"解锁 "+recipe.title+extra:(recipe.active(ranks)?"已有 ":"可组 ")+recipe.title;
-            centered(g,c,y+62,hint,opens?tint:DIM);
+            centered(g,c,y+62,match?"激活 "+partner.title:hint,match?GOLD:opens?tint:DIM);
         }
         boolean used=Formation.refreshed(f.offer());
         frame(g,cx-56,y+82,112,19,active==3?0xff334661:0xff121d31,used?0xff47556a:0xffb79361);
@@ -182,6 +187,7 @@ final class VaultHud {
         }else recipePreview(g,cx,y+109,preview,ranks);
     }
     private static void choices(GuiGraphics g,int w,int h,VaultNet.Frame f){
+        if(Spec.draft(f.offer())){SpecPanel.choices(g,w,h,f);return;}
         if(f.offer()==VaultNet.PATH||Study.draft(f.offer())){PathPanel.choices(g,w,h,f);return;}
         if(Formation.draft(f.offer())){formationChoices(g,w,h,f);return;}
         if(Sigil.draft(f.offer())){sigilChoices(g,w,h,f);return;}
@@ -385,7 +391,7 @@ final class VaultHud {
     }
     static int spellHit(int w,int h){
         int dx=sx(w,VaultView.u)-w/2+140,dy=sy(h,VaultView.v)-h/2+66;
-        int step=VaultView.spellPage==0?29:39;
+        int step=VaultView.spellPage==1?39:29;
         var f=VaultNet.frame();
         if(f==null||dx<0||dx>=280||dx%142>=138||dy<0||dy%step>=step-2)return -1;
         Skill s=VaultView.pageSkill(dy/step*2+dx/142,f.skills());
@@ -407,9 +413,14 @@ final class VaultHud {
         if(hot>=0){
             Skill s=Skill.values()[hot];
             if(!slot.allows(s)){
+                Spec spec=Spec.of(s);
+                if(spec!=Spec.NONE){
+                    label(g,x,y,"未学  ·  选择"+spec.title+"专精或兼修获得  ·  "+cooldown(s),DIM);
+                    return;
+                }
                 String reason=lockReason(slot,s);
                 String preview=Discipline.link(a,s);
-                String detail=preview.isEmpty()?"通过成长选择学习":"搭配"+a.title+"   "+preview+"   / 3 秒";
+                String detail=preview.isEmpty()?"通过成长选择学习":"搭配"+a.title+"   "+preview+"   / "+slot.linkSeconds()+" 秒";
                 label(g,x,y,reason+"  ·  "+(unlearned(slot,s)?detail:"/ember status 查看接入状态"),DIM);
                 return;
             }
@@ -428,14 +439,17 @@ final class VaultHud {
             return;
         }
         String link=Discipline.link(a,b);
-        label(g,x,y,a.title+" + "+b.title+"    "+(link.isEmpty()?"无联动":link+"   / 3 秒"),link.isEmpty()?DIM:MINT);
+        label(g,x,y,a.title+" + "+b.title+"    "+(link.isEmpty()?"无联动":link+"   / "+slot.linkSeconds()+" 秒"),link.isEmpty()?DIM:MINT);
+    }
+    private static String cooldown(Skill s){
+        return (s.exclusive()?"独立冷却 ":"基础冷却 ")+s.delay()/20+"."+(s.delay()%20)/2+"s";
     }
     static void spellPicker(GuiGraphics g,int w,int h,Skill.Panel slot){
         int x=w/2-150,y=h/2-99,hot=spellHit(w,h),page=VaultView.spellPage;
         box(g,0,0,w,h,0xac070c18);
         frame(g,x,y,300,198,0xff101625,0xffad8150);
         icon(g,27,x+10,y+7,17);
-        label(g,x+32,y+11,"选择法术",GOLD);
+        label(g,x+32,y+11,page==2?"专属法术":"选择法术",GOLD);
         label(g,x+82,y+11,slot.status().title,slot.status()==Skill.Status.READY?MINT:DIM);
         for(int i=0;i<2;i++){
             int u=x+161+i*53;
@@ -443,10 +457,10 @@ final class VaultHud {
             frame(g,u,y+6,21,19,active?0xff364961:0xff192539,active?WHITE:0xff516074);
             label(g,u+6,y+11,i==0?"←":"→",GOLD);
         }
-        label(g,x+189,y+11,(page+1)+"/2",WHITE);
+        label(g,x+189,y+11,(page+1)+"/3",WHITE);
         label(g,x+251,y+11,"O  关闭",DIM);
         box(g,x+10,y+28,280,1,0xff39455b);
-        int step=page==0?29:39;
+        int step=page==1?39:29;
         for(int n=0;n<8;n++){
             Skill s=VaultView.pageSkill(n,slot);
             if(s==null)break;
@@ -463,16 +477,20 @@ final class VaultHud {
             else if(s==slot.reserve())label(g,tx+107,ty+4,"副",GOLD);
             else if(!on)label(g,tx+98,ty+4,lockReason(slot,s),tint);
             label(g,tx+40,ty+15,s.summary(),on?DIM:tint);
-            if(page==1)label(g,tx+40,ty+26,"基础冷却 "+s.delay()/20+"."+(s.delay()%20)/2+"s",on?MINT:tint);
+            if(page==1)label(g,tx+40,ty+26,cooldown(s),on?MINT:tint);
         }
         box(g,x+10,y+150,280,1,0xff39455b);
         linkPreview(g,x+12,y+156,slot,hot);
         boolean paired=slot.expanded()&&slot.skill()!=Skill.HEAL;
+        Skill exclusive=page==2&&hot>=0?Skill.values()[hot]:null;
+        boolean showDelay=exclusive!=null&&slot.allows(exclusive);
         if(paired){
-            label(g,x+12,y+176,VaultView.secondSlot?"选副法术 · 重选可清空":page==0?"主动 2 槽 · 1–8 选择":"主动 2 槽 · 1–6 选择",DIM);
+            label(g,x+12,y+176,VaultView.secondSlot?"选副法术 · 重选可清空":page==1?"主动 2 槽 · 1–6 选择":"主动 2 槽 · 1–8 选择",DIM);
+            if(showDelay)label(g,x+113,y+176,cooldown(exclusive),MINT);
             frame(g,x+182,y+172,110,17,secondHit(w,h)?0xff38475d:0xff243149,VaultView.secondSlot?MINT:GOLD);
             label(g,x+189,y+176,VaultView.secondSlot?"返回主法术":"副法术  "+(slot.reserve()==null?"＋ 添加":slot.reserve().title),GOLD);
-        }else label(g,x+12,y+176,slot.expanded()?"治疗仅手动施放  ·  右键关闭":"/ember status 查看接入状态  ·  右键关闭",DIM);
+        }else if(showDelay)label(g,x+12,y+176,cooldown(exclusive)+"  ·  右键关闭",MINT);
+        else label(g,x+12,y+176,slot.expanded()?"治疗仅手动施放  ·  右键关闭":"/ember status 查看接入状态  ·  右键关闭",DIM);
     }
     private static void skillPanel(GuiGraphics g,int w,VaultNet.Frame f){
         int x=w-120;var slot=f.skills();Skill s=slot.skill();

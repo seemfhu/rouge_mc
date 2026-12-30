@@ -75,7 +75,12 @@ public class BuildTest {
         world.click(p,1,first);check(Rune.draft(k.offer)&&k.runes==0,"stale study cannot claim rune");
         world.click(p,0,k.offer);
         int learnedRune=k.runes;
-        check(learnedRune!=0&&k.runeRooms==1&&raid.update(p,run,true)&&k.studyRooms==1,"no study after second hall rune");
+        check(learnedRune!=0&&k.runeRooms==1&&!raid.update(p,run,true)&&k.studyRooms==1&&Spec.draft(k.offer),"second hall spec after rune");
+        int choice=k.offer;
+        world.click(p,1,first);world.click(p,2,choice);world.click(p,3,choice);
+        check(k.offer==choice&&k.major==Spec.NONE,"empty, reroll and stale requests rejected");
+        world.click(p,1,choice);
+        check(k.major==Spec.HAIL&&k.reserve==Skill.GLACIER&&raid.update(p,run,true),"select ice caster without displacing reserve");
         world.advance(p,6);
         var other=world.join(6);var teammate=Raid.of(other).kit;
         world.tick();
@@ -199,7 +204,7 @@ public class BuildTest {
                 Discipline.pair(null,Skill.ICE)==Link.NONE,"no invalid pair");
     }
     static void active(){
-        for(var skill:Skill.values())if(skill.direct()){
+        for(var skill:Skill.values())if(skill.direct()&&!skill.exclusive()){
             var s=start(Discipline.FIRE,1);
             check(!s.effects.stars.cast(s.player,s.run,s.kit,skill,s.a),"reject unlearned cast "+skill);
             s.kit.learned|=skill.bit();

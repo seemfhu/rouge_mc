@@ -21,6 +21,10 @@ final class Elements extends DamageSource {
         add(Skill.SHOCK,"shock");add(Skill.FIRE,"flame");add(Skill.ICE,"frost");add(Skill.ARCANE,"arcane");
         add(Skill.BLOOD,"blood");add(Skill.HOLY,"holy");add(Skill.LIGHTNING,"shock");
         add(Skill.POISON,"nature");add(Skill.BLOOM,"nature");add(Skill.FLARE,"flame");
+        add(Skill.BRAND,"flame");add(Skill.PYRE,"flame");
+        add(Skill.RIFT,"arcane");add(Skill.ORBIT,"arcane");
+        add(Skill.THORN,"nature");add(Skill.GROVE,"nature");
+        add(Skill.RIME,"frost");add(Skill.HAIL,"frost");
         add(Skill.COMET,"arcane");add(Skill.GLACIER,"frost");add(Skill.CHAIN,"shock");
     }
     static DamageSource source(ServerPlayer p,Skill s){

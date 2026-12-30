@@ -93,7 +93,7 @@ final class PathPanel {
                 partner=slot.reserve();
                 link=Discipline.link(partner,card.skill);
             }
-            if(!link.isEmpty())label(g,x+12,y+168,"搭配"+partner.title+"   ·   "+link+"   / 3 秒",MINT);
+            if(!link.isEmpty())label(g,x+12,y+168,"搭配"+partner.title+"   ·   "+link+"   / "+slot.linkSeconds()+" 秒",MINT);
             else label(g,x+12,y+168,equip&&(card==null||card.skill!=Skill.HEAL)?"攻击法术可装入空副槽，开启自动施法后轮换":"已装备的法术保持不变，按 O 可替换",DIM);
         }
     }
@@ -112,7 +112,7 @@ final class PathPanel {
         label(g,x,y+73,"主 "+slot.skill().title,slot.skill().color);
         label(g,x+74,y+73,"副 "+(slot.reserve()==null?"空":slot.reserve().title),GOLD);
         String link=Discipline.link(slot.skill(),slot.reserve());
-        label(g,x,y+88,link.isEmpty()?"双槽联动":"双槽联动   ·   每 3 秒",DIM);
+        label(g,x,y+88,link.isEmpty()?"双槽联动":"双槽联动   ·   每 "+slot.linkSeconds()+" 秒",DIM);
         String empty=slot.skill()==Skill.HEAL?"治疗仅限主槽":slot.reserve()==null?"按 O 配置副法术":"当前组合无联动";
         label(g,x,y+101,link.isEmpty()?empty:link,link.isEmpty()?DIM:MINT);
     }

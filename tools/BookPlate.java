@@ -33,6 +33,18 @@ public class BookPlate extends GuiGraphics {
     static VaultNet.Frame example(CombatStats stats,int offer,Skill.Panel slot){
         return new VaultNet.Frame(0,offer==0?1:2,12,3,0,offer,0,0,0,0,0,0,0,0,0,0,0,0,stats,slot);
     }
+    static VaultNet.Frame specRun(CombatStats stats,int offer,Spec major,Spec minor){
+        int learned=Skill.SHOCK.bit()|Skill.FIRE.bit()|Skill.FLARE.bit()|major.spell.bit()|minor.spell.bit();
+        Skill a=major==Spec.NONE?Skill.FIRE:major.spell,b=minor==Spec.NONE?Skill.FLARE:minor.spell;
+        int room=offer==0?15:Spec.room(offer);
+        int charges=offer==0?2|(1<<21):0;
+        var slot=new Skill.Panel(a,learned,1+room/3,-1,0,0,true,false,Skill.Status.READY,b,Discipline.FIRE,
+                major==Spec.NONE?1:2,learned,major,minor,false,charges);
+        int relics=Relics.EDGE.bit()|Relics.EMBER.bit()|Relics.THUNDER.bit();
+        int stars=major==Spec.NONE?0:1<<(2*Formation.WINGS.ordinal());
+        return new VaultNet.Frame(room,offer==0?1:2,32,2,relics,offer,0,0,0,0,0,12,0,0,0,0,0,0,
+                stats,slot,0x159,0,1,0,stars);
+    }
     static void save(String file,VaultNet.Frame f)throws Exception{
         var draw=new BookPlate();
         CollectionBook.render(draw,W,H,f);
@@ -106,5 +118,23 @@ public class BookPlate extends GuiGraphics {
         CollectionBook.open(-1,build);
         CollectionBook.page(1);
         save(args[0]+12,build);
+
+        var primary=specRun(stats,Spec.preview(3,Spec.BRAND,Spec.PYRE,Spec.NONE),Spec.NONE,Spec.NONE);
+        var secondary=specRun(stats,Spec.preview(12,Spec.BRAND,Spec.THORN,Spec.HAIL),Spec.BRAND,Spec.NONE);
+        for(var hand:new VaultNet.Frame[]{primary,secondary}){
+            var menu=new BookPlate();
+            SpecPanel.choices(menu,W,H,hand);
+            ImageIO.write(menu.surface,"png",new File(args[0]+(hand==primary?13:14)+".png"));
+        }
+        var dual=specRun(stats,0,Spec.BRAND,Spec.HAIL);
+        latest.set(null,dual);
+        CollectionBook.open(-1,dual);
+        CollectionBook.page(1);
+        point(165,-44);CollectionBook.click(W,H);VaultView.u=VaultView.v=-1;
+        save(args[0]+15,dual);
+        var exclusive=new BookPlate();
+        VaultView.spellPage=2;
+        VaultHud.spellPicker(exclusive,W,H,dual.skills());
+        ImageIO.write(exclusive.surface,"png",new File(args[0]+16+".png"));
     }
 }

@@ -51,7 +51,7 @@ public class StudyTest {
                     cross.add(last);
                     check(Discipline.school(last)!=Discipline.NONE&&Discipline.school(last)!=k.path,"cross-school");
                 }
-                for(Skill s:Skill.values())if((enabled&~k.learned&s.bit())!=0&&
+                for(Skill s:Skill.values())if(!s.exclusive()&&(enabled&~k.learned&s.bit())!=0&&
                         Discipline.pair(k.skill,s)!=Discipline.Link.NONE){
                     check(Discipline.pair(k.skill,Study.card(hand,0).skill)!=Discipline.Link.NONE,"linked lead");
                     break;
@@ -118,7 +118,11 @@ public class StudyTest {
     public static void main(String[] args){
         var catalog=EnumSet.of(Skill.SHOCK);
         for(Study card:Study.values())if(card!=Study.TALENT)check(catalog.add(card.skill),"one card per skill");
-        check(catalog.size()==Skill.values().length&&Study.values().length<=15,"complete four-bit catalog");
+        for(Spec spec:Spec.values())if(spec!=Spec.NONE){
+            check(spec.spell.exclusive()&&Spec.of(spec.spell)==spec&&catalog.add(spec.spell),"one spell per specialization");
+            check(Discipline.school(spec.spell)==spec.path,"exclusive school identity");
+        }
+        check(catalog.size()==Skill.values().length&&Study.values().length<=15,"full spell catalog and four-bit general hands");
         int fallback=Skill.SHOCK.bit();
         for(int i=0;i<4;i++)fallback|=Discipline.at(i).starter.bit();
         for(Skill s:Skill.values())if(s.direct())fallback|=s.bit();

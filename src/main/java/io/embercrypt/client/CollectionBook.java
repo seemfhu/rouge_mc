@@ -14,9 +14,10 @@ final class CollectionBook {
     private static final String[] NAMES={"遗物","技能","契印"};
     private static final int[] last=new int[NAMES.length];
     private static int tab,recipeIndex=-1;
-    private static boolean recipes;
+    private static boolean recipes,specs;
     private static final int EDGE=0xff49576b,DEEP=0xff101625,SLATE=0xff1b2637,FAINT=0xff77879b;
     static void icon(GuiGraphics g,int id,int x,int y,int size){
+        if(id>=48){Crests.draw(g,Spec.read(id-47),x,y,size);return;}
         g.m_280411_(SHEET,x,y,size,size,(id%8)*16f,(id/8)*16f,16,16,128,96);
     }
     static int spell(Skill s){
@@ -30,6 +31,7 @@ final class CollectionBook {
             case GLACIER -> 46;
             case BLOOM -> 2;
             case CHAIN -> 17;
+            default -> 47+Spec.of(s).ordinal();
         };
     }
     static void frame(GuiGraphics g,int x,int y,int w,int h,int fill,int line){
@@ -46,7 +48,7 @@ final class CollectionBook {
         return x>=65&&x<134&&y>=21&&y<40;
     }
     static void open(int id,VaultNet.Frame f){
-        tab=0;recipes=false;
+        tab=0;recipes=specs=false;
         if(id<0)for(Relics relic:ITEMS)if(relic.owned(f.relics())){id=relic.ordinal();break;}
         last[0]=Math.max(0,id);
         if(f.skills().path()!=Discipline.NONE){last[1]=-1;return;}
@@ -55,14 +57,15 @@ final class CollectionBook {
     }
     static void page(int n){
         if(n<0||n>=NAMES.length)return;
-        tab=n;recipes=false;
+        tab=n;recipes=specs=false;
     }
     static boolean back(){
-        if(!recipes)return false;
-        recipes=false;return true;
+        if(!recipes&&!specs)return false;
+        recipes=specs=false;return true;
     }
     private static Formation selected(){return STARS[last[1]-RUNES.length];}
     static void cycleStar(int direction){
+        if(specs){SpecPanel.turn(direction);return;}
         if(!recipes)return;
         last[1]=RUNES.length+Math.floorMod(selected().ordinal()+direction,STARS.length);
         recipeIndex=-1;
@@ -79,12 +82,19 @@ final class CollectionBook {
         return -1;
     }
     static boolean click(int w,int h){
+        if(specs){
+            if(SpecPanel.backHit(w,h))return back();
+            return SpecPanel.click(w,h);
+        }
         int x=sx(w,VaultView.u)-w/2+151,y=sy(h,VaultView.v)-h/2+94;
         if(x<0||x>=302||y<0||y>=188||x>=274&&y<26)return false;
         if(y>=29&&y<47&&x>=10&&x<292){page((x-10)/94);return true;}
         int dx=x-11,dy=y-56;
         var f=VaultNet.frame();
         if(f==null)return false;
+        if(tab==1&&!recipes&&f.skills().path()!=Discipline.NONE&&specHit(x,y)){
+            specs=true;SpecPanel.open();return true;
+        }
         int slot=hover(dx,dy,f.relics());
         if(recipes){
             if(slot>=0)recipeIndex=slot;
@@ -238,7 +248,9 @@ final class CollectionBook {
         box(g,r,b+92,142,1,active?GOLD:EDGE);
         label(g,r,b+100,recipe.effect,WHITE);
     }
+    private static boolean specHit(int x,int y){return x>=153&&x<222&&y>=5&&y<24;}
     static void render(GuiGraphics g,int w,int h,VaultNet.Frame f){
+        if(specs){SpecPanel.details(g,w,h,f);return;}
         int x=w/2-151,y=h/2-94;
         int mx=sx(w,VaultView.u)-x,my=sy(h,VaultView.v)-y;
         int hot=hover(mx-11,my-56,f.relics()),id=hot>=0?hot:recipes?recipeIndex:last[tab];
@@ -248,7 +260,15 @@ final class CollectionBook {
         box(g,x+6,y+1,290,1,0xffffdc9a);
         icon(g,27,x+10,y+6,18);
         label(g,x+33,y+11,"烬石图鉴",GOLD);
-        label(g,x+106,y+11,"第 "+(1+f.room()/3)+" 层   ·   "+f.stats().style().title,DIM);
+        if(tab==1&&!recipes&&f.skills().path()!=Discipline.NONE){
+            label(g,x+93,y+11,"第 "+(1+f.room()/3)+" 层",DIM);
+            boolean over=specHit(mx,my);
+            frame(g,x+153,y+5,69,19,over?0xff534233:0xff382d29,over?WHITE:GOLD);
+            var major=f.skills().major();
+            if(major==Spec.NONE)icon(g,f.skills().path().icon,x+158,y+7,15);
+            else Crests.draw(g,major,x+158,y+7,15);
+            label(g,x+177,y+10,"专精  ›",GOLD);
+        }else label(g,x+106,y+11,"第 "+(1+f.room()/3)+" 层   ·   "+f.stats().style().title,DIM);
         label(g,x+234,y+11,"I  收起",DIM);label(g,x+282,y+11,"×",WHITE);
         for(int i=0;i<NAMES.length;i++){
             int tx=x+10+94*i,width=92;boolean on=tab==i;

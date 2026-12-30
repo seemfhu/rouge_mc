@@ -66,7 +66,7 @@ final class SkillBook {
                 list.append(" §7").append(s.title).append("(").append(reason==null?"不可用":reason).append(")");
             }
         }
-        EmberCrypt.say(p,"0.17.0  ·  "+status().title+"  "+(Integer.bitCount(mask)-1)+"/7  ·  地牢主动 6  ·  "+
+        EmberCrypt.say(p,"0.18.0  ·  "+status().title+"  "+(Integer.bitCount(mask)-1)+"/7  ·  地牢主动 6 + 专属 8  ·  "+
             (Criticals.present(p)?"神化暴击":"地牢暴击")+"  ·  "+NumberRules.ensure());
         if(Provider.INSTALLED)EmberCrypt.say(p,list.toString());
         EmberCrypt.say(p,"地牢弹体  ·  "+(school==null?"地牢元素":school.formations())+"  ·  I → 2 查看技能与组合");
@@ -76,7 +76,7 @@ final class SkillBook {
     }
     int pool(ServerPlayer p){
         scan(p.m_284548_().m_46467_());
-        return mask|DUNGEON;
+        return (mask|DUNGEON)&~Skill.SPEC_MASK;
     }
     private int usable(Kit kit){
         return kit.path==Discipline.NONE?mask:((mask|DUNGEON)&kit.learned)|Skill.SHOCK.bit();
@@ -136,13 +136,13 @@ final class SkillBook {
     private Skill.Panel inspect(ServerPlayer p,Journey run,Kit kit,long now,Skill requested){
         int wait=now<readyAt?(int)min(8,readyAt-now):0;
         if(direct(requested))return new Skill.Panel(requested,usable(kit),rank(run,kit),-1,0,
-                max(wait,kit.delays[requested.ordinal()]),kit.automatic,false,status(),kit.reserve).loadout(kit);
+                max(wait,kit.delays[requested.ordinal()]),kit.automatic,false,status(),kit.reserve).loadout(kit,effects.stars.charges());
         if(requested!=Skill.SHOCK){
             boolean secondary=requested==kit.reserve;
             try{
                 var info=school.inspect(p,requested,rank(run,kit));
                 if(info!=null)return new Skill.Panel(requested,usable(kit),info.rank(),info.mana(),info.cost(),
-                    max(wait,info.remaining()),kit.automatic,info.casting(),status(),kit.reserve).loadout(kit);
+                    max(wait,info.remaining()),kit.automatic,info.casting(),status(),kit.reserve).loadout(kit,effects.stars.charges());
                 reasons[requested.ordinal()]=school.unavailable(requested);
                 mask&=~requested.bit();
             }catch(LinkageError|RuntimeException ex){failed(requested,now,ex);}
@@ -150,7 +150,7 @@ final class SkillBook {
             if(kit.path!=Discipline.NONE&&direct(requested))return inspect(p,run,kit,now,requested);
             if(secondary)return null;
         }
-        return new Skill.Panel(Skill.SHOCK,usable(kit),1+kit.rankBonus(),-1,0,max(kit.shock,wait),kit.automatic,false,status(),kit.reserve).loadout(kit);
+        return new Skill.Panel(Skill.SHOCK,usable(kit),1+kit.rankBonus(),-1,0,max(kit.shock,wait),kit.automatic,false,status(),kit.reserve).loadout(kit,effects.stars.charges());
     }
     void change(ServerPlayer p,Kit kit,boolean toggle){
         available(p,kit,p.m_284548_().m_46467_());
