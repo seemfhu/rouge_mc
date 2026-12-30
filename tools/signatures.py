@@ -37,6 +37,7 @@ api('org.spongepowered.asm.mixin.Mixin','Class<?>[] value() default {};String[] 
 api('org.spongepowered.asm.mixin.Pseudo','','@java.lang.annotation.Retention(java.lang.annotation.RetentionPolicy.CLASS) public @interface')
 annotation('org.spongepowered.asm.mixin.Shadow','')
 annotation('org.spongepowered.asm.mixin.injection.ModifyVariable','String[] method();At at();boolean argsOnly() default false;int ordinal() default -1;int require() default -1;')
+annotation('org.spongepowered.asm.mixin.injection.ModifyArg','String[] method();At at();int index() default -1;int require() default -1;')
 annotation('org.spongepowered.asm.mixin.injection.At','String value();')
 annotation('org.spongepowered.asm.mixin.injection.Inject','String[] method(); At[] at(); boolean cancellable() default false;int require() default -1;')
 mix('injection.callback.CallbackInfo','public void cancel(){}')

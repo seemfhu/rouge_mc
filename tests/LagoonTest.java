@@ -121,6 +121,11 @@ public final class LagoonTest {
         Lagoon.render(event);FloorTide.logout(null);check(live.isEmpty(),"skip clouds");
         for(int i=0;i<1000&&draws==10;i++){Lagoon.render(event);Thread.sleep(2);}
         check(draws==11,"render in vault");
+        var early=new RenderLevelStageEvent(){public Stage getStage(){return Stage.AFTER_TRIPWIRE_BLOCKS;}};
+        Lagoon.render(early);check(draws==12,"water before particle depth writes");
+        Lagoon.render(event);check(draws==12,"no duplicate late water");
+        glBindFramebuffer(36160,5);Lagoon.render(early);glBindFramebuffer(36160,17);
+        Lagoon.render(event);check(draws==13,"water fallback if early target is foreign");
         world.vault=false;Lagoon.render(event);check(live.isEmpty(),"leave vault");
         Lagoon.logout(null);VaultNet.clear();Files.deleteIfExists(config);
     }

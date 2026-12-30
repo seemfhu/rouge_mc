@@ -23,13 +23,14 @@ import org.lwjgl.opengl.GL;
 import static io.embercrypt.client.LagoonMap.*;
 import static org.lwjgl.opengl.GL33C.*;
 
-/** Depth-tested water, after entities and vanilla translucency, before bloom and HUD. */
+/** Draw after terrain translucency but before spell particles write depth.
+ * Renderers that omit the early hook can still use the final scene target. */
 @Mod.EventBusSubscriber(modid="embercrypt",value=Dist.CLIENT)
 public final class Lagoon implements AutoCloseable {
     private static final System.Logger LOG=System.getLogger("embercrypt.water");
     private static final Lagoon WATER=new Lagoon();
     private static final int TEX=3553;
-    private static boolean failed;
+    private static boolean failed,painted;
     private static Mode mode;
     enum Mode {
         SOFT("柔和",.86f), CLEAR("明澈",1.27f), OFF("关闭",0);
@@ -60,7 +61,12 @@ public final class Lagoon implements AutoCloseable {
     }
     @SubscribeEvent(priority=EventPriority.HIGH)
     public static void render(RenderLevelStageEvent event){
-        if(event.getStage()!=RenderLevelStageEvent.Stage.AFTER_LEVEL)return;
+        var stage=event.getStage();
+        if(stage==RenderLevelStageEvent.Stage.AFTER_CUTOUT_BLOCKS){painted=false;return;}
+        boolean early=stage==RenderLevelStageEvent.Stage.AFTER_TRIPWIRE_BLOCKS;
+        if(!early&&stage!=RenderLevelStageEvent.Stage.AFTER_LEVEL)return;
+        boolean done=painted;painted=false;
+        if(!early&&done)return;
         var mc=Minecraft.m_91087_();
         var f=VaultNet.frame();
         if(!VaultView.active()||mc.f_91074_==null||f==null||f.room()<0||f.room()>=Arena.COUNT||
@@ -68,9 +74,9 @@ public final class Lagoon implements AutoCloseable {
             WATER.close();
             return;
         }
-        if(FloorTide.active()||VaultView.ground()!=Arena.height(f.room())+1)return;
+        if(FloorTide.pauseEffects()||VaultView.ground()!=Arena.height(f.room())+1)return;
         try{
-            WATER.draw(event,f,mode.strength);
+            painted=WATER.draw(event,f,mode.strength)&&early;
         }catch(IOException|RuntimeException|LinkageError ex){
             failed=true;
             WATER.close();
@@ -78,7 +84,7 @@ public final class Lagoon implements AutoCloseable {
         }
     }
     @SubscribeEvent public static void logout(ClientPlayerNetworkEvent.LoggingOut event){
-        WATER.close();failed=false;mode=null;
+        WATER.close();failed=painted=false;mode=null;
     }
 
     private int program,vao,texture,camera,base,tiles,time,gain;

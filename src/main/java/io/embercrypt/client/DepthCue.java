@@ -90,7 +90,7 @@ public final class DepthCue implements AutoCloseable {
         }
         if(!player.m_6084_()||VaultView.ground()!=Arena.height(f.room())+1){SpellLights.clear();return;}
         try{
-            if(FloorTide.active()){
+            if(FloorTide.pauseEffects()){
                 SpellLights.clear();
                 LIVE.schedule(new Plan(Key.from(f),quality().lit()));
                 return;

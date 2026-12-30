@@ -21,6 +21,11 @@ final class PickupHud {
     private static final Relics[] RELICS=Relics.values();
     private static final int LIFE=25;
     private static int tint(int rgb,int alpha){return (rgb&0xffffff)|(alpha<<24);}
+    /** Short ease-out. Never bounce a fading receipt back towards the player. */
+    static int lift(double progress,int height){
+        double t=min(1,max(0,progress));
+        return (int)round(height*t*(2-t));
+    }
     private static void spark(GuiGraphics g,int x,int y,int d,int color){
         box(g,x-d,y,2*d+1,1,color);box(g,x,y-d,1,2*d+1,color);
         box(g,x,y,1,1,tint(0xffffff,color>>>24));
@@ -112,6 +117,7 @@ final class PickupHud {
         Line(Kind kind,int relic){this.kind=kind;this.relic=relic;}
         String text(){
             if(kind==Kind.RELIC)return "+1 "+RELICS[relic-1].name;
+            if(kind==Kind.GOLD||kind==Kind.XP)return "+"+amount;
             return "+"+amount+" "+kind.title;
         }
     }
@@ -182,7 +188,7 @@ final class PickupHud {
         }
         int space=14*lines.size(),row=0;
         double t0=lines.isEmpty()?0:lines.get(0).age+partial;
-        int dy=(int)round((t0<6?4*sin(t0*PI/6):0)+min(10,t0*.42));
+        int dy=lift(t0/LIFE,16);
         int base=max(topEdge+space-14,min(cy-15-dy,buttonTop-15));
         if(base+13>=buttonTop)base=buttonBottom+space-11;
         for(Line l:lines){
@@ -192,8 +198,10 @@ final class PickupHud {
             String text=l.text();
             int width=Minecraft.m_91087_().f_91062_.m_92895_(text)+19;
             int left=max(1,min(right-width,cx-width/2));
-            box(g,left+2,yy,width-4,12,tint(0x0a101b,alpha*3/4));
-            box(g,left,yy+2,width,8,tint(0x101726,alpha*3/4));
+            if(l.kind!=Kind.GOLD&&l.kind!=Kind.XP){
+                box(g,left+2,yy,width-4,12,tint(0x0a101b,alpha*3/4));
+                box(g,left,yy+2,width,8,tint(0x101726,alpha*3/4));
+            }
             icon(g,l.kind,l.relic,left+7,yy+6,0,alpha);
             label(g,left+15,yy+2,text,tint(t<2?0xfffbd5:l.kind.tint,alpha));
             row++;

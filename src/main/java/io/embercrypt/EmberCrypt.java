@@ -50,7 +50,7 @@ public final class EmberCrypt {
             .then(Commands.m_82127_("leave").executes(EmberCrypt::leave))
             .then(Commands.m_82127_("status").executes(ctx->{
                 var p=ctx.getSource().m_81375_();
-                say(p,"2.6.0  ·  无尽潮汐  ·  "+(Criticals.present(p)?"神化暴击":"地牢暴击")+"  ·  "+NumberRules.ensure());
+                say(p,"2.6.1  ·  星灯引渡  ·  "+(Criticals.present(p)?"神化暴击":"地牢暴击")+"  ·  "+NumberRules.ensure());
                 var provider=SkillBook.provider();
                 say(p,provider!=null&&provider.lightningReady()?"铁魔法连锁闪电可用":"连锁闪电使用地牢雷伤");
                 if(vault(p.m_284548_())&&session(p.m_284548_()).modern()){
@@ -92,10 +92,11 @@ public final class EmberCrypt {
         place(p,level,session(level),id,180f,8f);
     }
     private static void place(ServerPlayer p,ServerLevel level,Journey run,int id,float yaw,float pitch){
-        int x=run.x(),z=run.z()+(run.pending()?16:5);
+        int x=run.x(),z=run.z()+(run.atEntry()?MoonCity.ENTRY_Z:run.pending()?16:5);
         new VaultWorld(level,run).ensureLanding(id,x,z);
         var step=Ground.read(level,x,height(id),z+run.origin);
         travel(p,level,x+.5,height(id)+1.08+step.rise(),run.origin+z+.5,yaw,pitch);
+        if(run.atEntry()&&p.m_284548_()==level)run.travel.landed(p);
     }
     /** Preserve the heading at a same-dimension gate. Never carry a fall, dash
      * or uncapped knockback onto a new floor. The destination is always the pad. */

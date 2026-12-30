@@ -15,13 +15,15 @@ abstract class VaultCamera {
     @Shadow protected abstract void m_90581_(Vec3 pos);
     @Inject(method="m_90575_",at=@At("TAIL"))
     private void embercrypt$follow(BlockGetter region,Entity focus,boolean third,boolean inverse,float partial,CallbackInfo callback){
-        if(!VaultView.active()||focus==null)return;
+        if(!VaultView.active()||focus==null){io.embercrypt.client.QuayRise.reset();return;}
         f_90560_=true;
         m_90572_(VaultView.YAW,VaultView.PITCH);
         double dist=26,rad=Math.toRadians(VaultView.PITCH);
         double axis=dist*Math.cos(rad)/Math.sqrt(2);
         Vec3 eye=focus.m_20299_(partial);
         var center=VaultView.follow(focus,eye.f_82479_,eye.f_82480_-.46,eye.f_82481_);
-        m_90581_(new Vec3(center.x()+axis,center.y()+dist*Math.sin(rad),center.z()+axis));
+        var pos=new Vec3(center.x()+axis,center.y()+dist*Math.sin(rad),center.z()+axis);
+        m_90581_(pos);
+        io.embercrypt.client.QuayRise.frame(center,pos.f_82479_,pos.f_82480_,pos.f_82481_);
     }
 }

@@ -74,6 +74,30 @@ public final class Raid {
         if(enable&&!present)attr.m_22118_(new AttributeModifier(id,"EmberCrypt",value,op));
         if(!enable&&present)attr.m_22120_(id);
     }
+    // 2.5 times the ordinary player walking attribute. The effective value
+    // includes equipment, sprinting and effects. Divide out our own transient
+    // multiplier before comparing, or the bonus would flicker every tick.
+    private static final double TRAVEL_MIN=.25;
+    static void travelSpeed(ServerPlayer p,boolean travel){
+        var speed=p.m_21051_(Attributes.f_22279_);
+        if(speed==null)return;
+        var current=speed.m_22111_(SPEED_ID);
+        if(!travel){
+            if(current!=null)speed.m_22120_(SPEED_ID);
+            return;
+        }
+        double effective=p.m_21133_(Attributes.f_22279_);
+        double natural=current==null?effective:effective/(1+current.m_22218_());
+        // A zero multiplier represents immobilization and cannot be scaled.
+        double amount=natural>0&&natural<TRAVEL_MIN?TRAVEL_MIN/natural-1:0;
+        if(!Double.isFinite(amount))amount=0;
+        if(current!=null){
+            if(amount>0&&Math.abs(effective-TRAVEL_MIN)<1e-8)return;
+            speed.m_22120_(SPEED_ID);
+        }
+        if(amount>0)speed.m_22118_(new AttributeModifier(SPEED_ID,"EmberCrypt travel",amount,
+            AttributeModifier.Operation.MULTIPLY_TOTAL));
+    }
     private void apply(ServerPlayer p,boolean active){
         Criticals.apply(p,kit,active);
         if(dive!=null){
@@ -82,8 +106,7 @@ public final class Raid {
             bonus(p,Attributes.f_22276_,HEART_ID,4*hp,AttributeModifier.Operation.ADDITION,active&&hp>0);
             bonus(p,Attributes.f_22283_,HASTE_ID,1/(1-.08*haste)-1,AttributeModifier.Operation.MULTIPLY_TOTAL,active&&haste>0);
             var run=EmberCrypt.current(p.m_284548_());
-            bonus(p,Attributes.f_22279_,SPEED_ID,.32,AttributeModifier.Operation.MULTIPLY_TOTAL,
-                    active&&run!=null&&run.phase()!=Journey.Phase.COMBAT);
+            travelSpeed(p,active&&run!=null&&run.phase()!=Journey.Phase.COMBAT);
             if(!active&&p.m_21223_()>p.m_21233_())p.m_21153_(p.m_21233_());
             return;
         }

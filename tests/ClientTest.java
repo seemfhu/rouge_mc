@@ -17,7 +17,7 @@ import static java.lang.Math.*;
 public class ClientTest {
     static void check(boolean b){if(!b)throw new AssertionError();}
     static class Hero extends RuntimeTest.Local {
-        double x=.5,z=5.5,vx,vz;
+        double x=.5,z=5.5,vx,vz,acceleration=.098;
         public double m_20185_(){return x;}
         public double m_20189_(){return z;}
         public double m_20186_(){return 97;}
@@ -25,8 +25,8 @@ public class ClientTest {
             Input i=new Input();
             VaultView.movement(new MovementInputUpdateEvent(){public Input getInput(){return i;}});
             double a=toRadians(yaw);
-            vx+=.098*(-sin(a)*i.f_108567_+cos(a)*i.f_108566_);
-            vz+=.098*(cos(a)*i.f_108567_+sin(a)*i.f_108566_);
+            vx+=acceleration*(-sin(a)*i.f_108567_+cos(a)*i.f_108566_);
+            vz+=acceleration*(cos(a)*i.f_108567_+sin(a)*i.f_108566_);
             x+=vx;z+=vz;vx*=.546;vz*=.546;
         }
     }
@@ -81,6 +81,23 @@ public class ClientTest {
         check(g.icons==3&&g.labels>=14&&g.boxes>=10);
         VaultNet.clear();
         Class.forName("io.embercrypt.mixin.VaultMouse");
+        var pier=new Hero();pier.z=MoonCity.ENTRY_Z+.5;pier.acceleration=.245;
+        mc.f_91074_=pier;
+        mc.f_91073_=new Terrain(){
+            @Override public BlockState m_8055_(BlockPos pos){
+                return new BlockState(){public boolean m_60795_(){return pos.m_123342_()!=96;}};
+            }
+        };
+        var first=new VaultNet.Frame(0,Journey.Phase.READY.ordinal(),0,0,0,0,0,0,0,0,0,0,0,
+                0,0,0,0,0,CombatStats.EMPTY,Skill.Panel.EMPTY,0,0,0).route(0x82ed6210,Moon.SOUTH,1);
+        field.set(null,first);u=.18;v=.14;
+        for(int i=0;i<80;i++){VaultView.tick(tick);pier.step();}
+        check(first.atEntry()&&first.hunt()==0&&pier.z==14.5);
+        press(pier,.5,5.5,true);
+        VaultView.mouse(new InputEvent.MouseButton.Pre(){public int getAction(){return 0;}});
+        for(int i=0;i<44;i++){VaultView.tick(tick);pier.step();}
+        check(pier.z<7.9&&pier.z>4&&Math.abs(pier.x-.5)<.3);
+        VaultNet.clear();
         System.out.println("Pass (test doubles): pointer to floor, walk around pillar with inertia, reject void, menu pass-through and relic HUD draw calls.");
     }
 }

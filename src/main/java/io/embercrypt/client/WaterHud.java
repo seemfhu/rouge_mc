@@ -182,6 +182,11 @@ final class WaterHud {
         int xp=min(Blessings.GOAL,d.xp());
         for(int i=0;i<Blessings.GOAL;i++)meter(g,53+i*12,28,10,4,i<xp?10:0,0xff319fab,MINT);
         center(g,129,26,xp+"/"+Blessings.GOAL,ICE);
+        if(f.atEntry()){
+            boolean crossed=p!=null&&p.m_20189_()-f.origin()-.5<=7.9;
+            label(g,13,37,crossed?"等队友走进码头":"沿箭头走进码头开战",GOLD);
+            return;
+        }
         label(g,13,37,"第 "+(f.room()/3+1)+"/"+Arena.TIERS+" 层",GOLD);
         center(g,81,37,Moon.name(f.node()),WHITE);
         int gates=Moon.gates(f.visited());
@@ -216,6 +221,17 @@ final class WaterHud {
         return c.rare()?GOLD:switch(c.group()){
             case "近战"->0xffff9c88;case "弓术"->0xffb2e194;case "奥术"->0xffc0aaff;default->ICE;
         };
+    }
+    // Left edge available to a rising pickup. Check the highest point once
+    // for the whole trajectory so the numbers don't jump aside mid-flight.
+    static int pickupMargin(int top){
+        if(top<52)return 155;
+        var d=VaultNet.water();
+        if(d==null)return 3;
+        int count=0;
+        for(int rank:d.ranks())if(rank>0)count++;
+        int columns=min(7,count-7*((top-52)/21));
+        return columns<=0?3:8+columns*21;
     }
     private static Card hoverBlessing(Water d,int px,int py){
         int i=0;

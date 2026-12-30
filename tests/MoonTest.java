@@ -120,6 +120,33 @@ public final class MoonTest {
             check(route(a,WEST,EAST,both).equals(List.of(WEST,MARKET,EAST)),"short loop");
         }
     }
+    private static void landing(){
+        for(int seed:new int[]{0x82ed0000,0x82ed0418,0x82edffff}){
+            Atlas a=Atlas.generate(seed,0);
+            var world=new Quay(a);
+            world.y=height(0);
+            var pad=new Point(.5,MoonCity.ENTRY_Z+.5);
+            var centre=new Point(.5,.5);
+            check(MoonCity.hasEntry(a)&&!within(a.node(SOUTH),0,MoonCity.ENTRY_Z),"arrival outside combat");
+            for(int z=7;z<=MoonCity.ENTRY_Z+1;z++)for(int x=-2;x<=2;x++)
+                check(world.surface(new Tile(x,z))==Surface.FLOOR,"five unobstructed lanes");
+            world.shores(a);
+            world.edits(MoonCity.seal(a,SOUTH,true));
+            check(!Navigation.route(pad,centre,world::surface).isEmpty(),"arrival must reach court");
+            for(int side:new int[]{WALK_E,WALK_W}){
+                var outside=way(a,SOUTH,side).get(1);
+                check(Navigation.route(pad,outside,world::surface).isEmpty(),"no first-fight bypass");
+            }
+            world.edits(MoonCity.entrySeal(a,true));
+            check(Navigation.route(centre,pad,world::surface).isEmpty(),"closed rear gate");
+            world.edits(MoonCity.entrySeal(a,false));
+            check(!Navigation.route(centre,pad,world::surface).isEmpty(),"return to landing");
+            var patch=MoonCity.entry(a);
+            check(!patch.isEmpty()&&new HashSet<>(MoonCity.build(a)).containsAll(patch),"same retrofit and new quay");
+            var old=Atlas.generate(seed,TIER);
+            check(!MoonCity.hasEntry(old)&&MoonCity.entry(old).isEmpty()&&MoonCity.entrySeal(old,true).isEmpty(),"later floors unchanged");
+        }
+    }
     private static Journey saved(Journey old){
         var port=new VaultWorld(RuntimeTest.vault,old);
         port.save(old.id(),old.phase());
@@ -164,6 +191,7 @@ public final class MoonTest {
         check(r.id()==9&&r.node()==0&&r.seed()==131&&!city(r.atlas())&&r.visited()==1,"floor reset");
     }
     public static void main(String[] args){
+        landing();
         int cycles=Integer.getInteger("moon.seeds",16);
         for(int i=1;i<=cycles;i++)verify(i);
         for(int first:new int[]{WEST,EAST})for(boolean both:new boolean[]{true,false})play(first,both);

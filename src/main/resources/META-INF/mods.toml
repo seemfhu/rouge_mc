@@ -3,11 +3,12 @@ loaderVersion="[47,48)"
 license="MIT"
 [[mods]]
 modId="embercrypt"
-version="2.6.0"
-displayName="烬石地牢 · 无尽潮汐 | Emberstone Vault"
+version="2.6.1"
+displayName="烬石地牢 · 星灯引渡 | Emberstone Vault"
 authors="Emberstone"
 description='''
 右键沉月钥匙或输入 /ember enter，确认装备后挑战八层沉月水城。
+沿首层栈桥的灯光箭头走入码头，全员通过后开战。非战斗时以原版步速的 2.5 倍为下限，进入战斗后移除临时加成。
 通关可继续无尽守擂，回城领取水城宝匣。返回主世界可播放 Skywake 星光引航。入场、换层和再战沿用云雾。拾取局内金币刷新祝福，积累奥术祝福将普攻进化为魔法箭和星海落瀑。
 沉月光影按楼层预计算灯光与阴影，飞行法术和命中会短暂照亮周围。Ctrl+F8 切换光影档位。
 近处的金色实线标出障碍，青色虚线标出可穿行的顶棚边界。Shift+F8 切换地形提示，Shift+F9 切换水面倒影。

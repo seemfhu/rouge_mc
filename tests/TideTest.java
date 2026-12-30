@@ -273,6 +273,7 @@ public final class TideTest {
             }else if(path!=-2){
                 var first=(FloorTide.Clip)active.get(null);
                 for(int i=0;i<9;i++){
+                    check(FloorTide.bloomScale(System.nanoTime())==0,"no bloom during cover "+path);
                     first.last=System.nanoTime()-100_000_000L;
                     if(path!=-3)FloorTide.render(event);
                     var canvas=new Canvas();
@@ -287,6 +288,7 @@ public final class TideTest {
             check(playing!=null&&playing.arrived,"arrival retained "+path);
             int frames=0;
             while(FloorTide.active()&&frames<20){
+                check(FloorTide.bloomScale(System.nanoTime())==0,"no bloom during reveal "+path);
                 playing.last=System.nanoTime()-100_000_000L;
                 if(path!=-3)FloorTide.render(event);
                 var canvas=new Canvas();
@@ -298,6 +300,7 @@ public final class TideTest {
                 }
                 frames++;
             }
+            check(FloorTide.bloomScale(System.nanoTime())==0,"clean handoff before lighting "+path);
             check(frames==12&&lastAck()==-token,"full clouds before ACK "+path);
             check(live.isEmpty()&&colourCopies==0&&depthCopies==0,"no leaks or captures "+path);
         }

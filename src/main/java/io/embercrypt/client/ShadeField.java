@@ -28,10 +28,14 @@ final class ShadeField {
     private final int center;
     record Row(int x,int z,float y,int width){}
     record Result(ByteBuffer pixels,List<Row> rows,ByteBuffer lighting,List<Row> walls){}
+    // First-court combat also closes the new rear gate, unlike the arrival lobby.
+    private static final int SOUTH_CLOSED=Moon.BOSS+1;
     record Key(int seed,int tier,int gates,int sealed){
         static Key from(VaultNet.Frame f){
             boolean closed=f.phase()==Journey.Phase.READY.ordinal()||f.phase()==Journey.Phase.COMBAT.ordinal();
-            return new Key(f.seed(),f.room()/3,LagoonMap.gates(f.visited()),closed?f.node():-1);
+            int site=closed?f.node():-1;
+            if(site==Moon.SOUTH&&f.room()==0&&!f.atEntry()&&Moon.series(f.seed()))site=SOUTH_CLOSED;
+            return new Key(f.seed(),f.room()/3,LagoonMap.gates(f.visited()),site);
         }
     }
     private static byte material(String block){
@@ -75,7 +79,10 @@ final class ShadeField {
         load(MoonCity.shutters(atlas,key.gates==0));
         for(int gate:new int[]{Moon.WEST,Moon.EAST})if((key.gates&(1<<gate))!=0)
             for(int i=0;i<MoonCity.span(atlas,gate);i++)load(MoonCity.segment(atlas,gate,i));
-        if(key.sealed>=0&&key.sealed<atlas.nodes().size())load(MoonCity.seal(atlas,key.sealed,true));
+        if(key.sealed==SOUTH_CLOSED&&MoonCity.hasEntry(atlas)){
+            load(MoonCity.seal(atlas,Moon.SOUTH,true));
+            load(MoonCity.entrySeal(atlas,true));
+        }else if(key.sealed>=0&&key.sealed<atlas.nodes().size())load(MoonCity.seal(atlas,key.sealed,true));
         // Conservative footprint of the narrow moon disc, over receiver
         // heights 1..2. Empty courtyards need no rays, and near a post we
         // only visit the few occupied storeys which can cast onto a tile.

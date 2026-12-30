@@ -75,7 +75,9 @@ public final class VaultView {
         manual=false;starting=true;VaultNet.act(VaultNet.HUNT,1);
     }
     private static void pursue(VaultNet.Frame f){
-        if(f==null||f.hunt()<0||manual||f.phase()>1){
+        // Leave the first approach to the player. Never seed a path from
+        // READY until the server confirms the team has entered combat.
+        if(f==null||f.atEntry()||f.hunt()<0||manual||f.phase()>1){
             if(pursuing)stop();
             return;
         }
@@ -309,6 +311,7 @@ public final class VaultView {
         if(e.phase!=TickEvent.Phase.END)return;
         var mc=Minecraft.m_91087_();
         if(previous!=mc.f_91073_){
+            QuayRise.reset();
             arrivedRoom=-1;
             previous=mc.f_91073_;onward=null;stop();camera=steady=null;lastFocus=focusAge=0;sheet=spellMenu=book=guide=manual=starting=false;u=.18;v=.14;
             ImpactShake.clear();
@@ -361,7 +364,7 @@ public final class VaultView {
     }
     private static Surface terrain(Tile t){
         var level=Minecraft.m_91087_().f_91073_;
-        if(level==null||abs(t.x())>56||t.z()>12||t.z()< -29000000-Atlas.EXPEDITION)return VOID;
+        if(level==null||abs(t.x())>56||t.z()>MoonCity.ENTRY_Z+2||t.z()< -29000000-Atlas.EXPEDITION)return VOID;
         return Ground.read(level,t.x(),ground()-1,t.z());
     }
     static Point moveGoal(){return !walking()&&!pursuing&&!choosing()?path.peekLast():null;}
@@ -524,6 +527,7 @@ public final class VaultView {
                 int key=e.getKey();
                 if(key==91)span=min(30f,span+1.5f);
                 else if(key==93)span=max(9f,span-1.5f);
+                else if(key==295&&(e.getModifiers()&2)!=0)QuayRise.toggle(); // Ctrl + F6
                 else if(key==297){
                     if((e.getModifiers()&2)!=0)DepthCue.cycleQuality();
                     else if((e.getModifiers()&1)!=0)DepthCue.toggle();else VaultAir.toggle();

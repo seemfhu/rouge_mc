@@ -33,7 +33,7 @@ public final class MoonVista implements AutoCloseable {
                 !Moon.series(f.seed())||DepthCue.quality()==DepthCue.Quality.OFF){
             LIVE.close();return;
         }
-        if(FloorTide.active()||VaultView.ground()!=Arena.height(f.room())+1)return;
+        if(FloorTide.pauseEffects()||VaultView.ground()!=Arena.height(f.room())+1)return;
         try{
             LIVE.draw(e,f,VaultView.projection(),DepthCue.quality());
         }catch(IOException|RuntimeException|LinkageError ex){

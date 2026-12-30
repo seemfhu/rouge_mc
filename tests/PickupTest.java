@@ -44,11 +44,11 @@ public final class PickupTest {
     record Caption(String text,int x,int y,int color){}
     static final class Screen extends GuiGraphics {
         final List<Caption> labels=new ArrayList<>();
-        int boxes,items,icons;
+        int boxes,items,icons,widest;
         int w=400,h=240;
         public int m_280182_(){return w;}
         public int m_280206_(){return h;}
-        public void m_280509_(int x,int y,int r,int b,int c){check(x<r&&y<b,"empty rect");boxes++;}
+        public void m_280509_(int x,int y,int r,int b,int c){check(x<r&&y<b,"empty rect");boxes++;widest=max(widest,r-x);}
         public void m_280480_(ItemStack stack,int x,int y){items++;}
         public void m_280411_(net.minecraft.resources.ResourceLocation key,int x,int y,int w,int h,float u,float v,int rw,int rh,int tw,int th){icons++;}
         public int m_280488_(Font font,String text,int x,int y,int c){
@@ -92,10 +92,10 @@ public final class PickupTest {
         waitTicks(11);
         check(new Screen().draw().labels.isEmpty()&&hero.sounds==0,"no premature totals");
         waitTicks(1);var popup=new Screen().draw();
-        var text=popup.find("+11 金币");popup.find("+1 药水");popup.find("+9");popup.find("+1");
+        var text=popup.find("+11");popup.find("+1 药水");popup.find("+9");popup.find("+1");
         check(popup.items==2&&hero.sounds==1,"two physical stack types and a single sound");
         waitTicks(21);
-        var rise=new Screen().draw().find("+11 金币");
+        var rise=new Screen().draw().find("+11");
         check(rise.y()<text.y()&&(rise.color()>>>24)<255,"rise and fade");
         waitTicks(12);
         check(new Screen().draw().empty(),"expired");
@@ -106,7 +106,7 @@ public final class PickupTest {
         frame(0,0,2,0);waitTicks(8);VaultView.guide=true;waitTicks(30);
         check(new Screen().draw().empty(),"guide suppresses");
         VaultView.guide=false;waitTicks(12);
-        new Screen().draw().find("+2 金币");
+        new Screen().draw().find("+2");
         waitTicks(30);
         mail.add(reward(12,0));waitTicks(6);frame(-1024,17,1,0);waitTicks(1);
         mail.add(reward(5,0));waitTicks(24);
@@ -128,13 +128,27 @@ public final class PickupTest {
             waitTicks(21);
             check(new Screen().draw().empty()&&hero.sounds==sounds,"wait until uncover");
             FloorTide.receive(new PassageCue(mode,CANCEL,0,0),System.nanoTime());
-            waitTicks(20);new Screen().draw().find("+9 金币");
+            waitTicks(20);new Screen().draw().find("+9");
             waitTicks(30);
             check(hero.sounds==++sounds&&new Screen().draw().empty(),"one sound only");
         }
         for(int i=0;i<32;i++)mail.add(reward(21,0));
-        waitTicks(21);new Screen().draw().find("+672 金币");
+        waitTicks(21);new Screen().draw().find("+672");
         check(hero.sounds==sounds+1,"burst throttle");
+    }
+    static void floatingGold()throws Exception{
+        frame(0,0,1,0);
+        var hud=new PickupHud();
+        hud.gain(reward(17,0));
+        int prev=Integer.MAX_VALUE;
+        for(int t=0;t<25;t++){
+            var g=new Screen();
+            hud.draw(g,cam,.5,97,.5,.5f);
+            int y=g.find("+17").y();
+            check(g.widest<=9&&y<=prev,"coin glyph and rising digits only");
+            prev=y;hud.tick();
+        }
+        check(hud.empty(),"floating amount expires");
     }
     static void layout()throws Exception{
         frame(0,37,2,0);
@@ -145,7 +159,7 @@ public final class PickupTest {
             check(band!=null,"fork buttons");
             for(int i=0;i<23;i++){
                 g.labels.clear();hud.draw(g,cam,.5,97,.5,.5f);
-                g.find("+7 金币");g.find("+1 药水");g.find("+48");
+                g.find("+7");g.find("+1 药水");g.find("+48");
                 for(var c:g.labels)check(c.x()+c.text().length()*9<=band.x()||c.y()+9<=band.y()||c.y()>=band.bottom(),
                         "route and pickup overlap "+height+" "+c);
                 hud.tick();
@@ -158,7 +172,7 @@ public final class PickupTest {
         var drops=VaultNet.class.getDeclaredField("drops");drops.setAccessible(true);
         mail=(ArrayDeque<Burst>)drops.get(null);
         var stage=new Stage();mc.f_91073_=stage;mc.f_91074_=hero;
-        trajectory(stage);chain(stage);blocked();layout();passagesAndCrowds();
+        trajectory(stage);chain(stage);blocked();layout();passagesAndCrowds();floatingGold();
         System.out.println("Pass (client doubles): grounded drops, magnetic tracking, coin rolls, actual stack counts, modal deferral, pickup sound, fade, five route layouts, session cleanup, cloud and lift deferral and 32 simultaneous rewards.");
     }
 }

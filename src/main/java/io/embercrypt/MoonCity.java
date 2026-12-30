@@ -8,6 +8,8 @@ import static java.lang.Math.*;
 /** The flooded ward. Coordinates in the sculptor are relative to the royal
  * court. The world and the offline atlas plate consume precisely the same cells. */
 public final class MoonCity {
+    /** Southward offset from the first court's centre. The last dry row is +16. */
+    public static final int ENTRY_Z=14;
     private static final String JADE="dark_prismarine",TILE="prismarine_bricks",PATINA="waxed_oxidized_cut_copper",
         MINT="waxed_weathered_cut_copper",BRONZE="waxed_cut_copper",PALE="smooth_sandstone",
         RIB="cut_sandstone",GLINT="sea_lantern",INK="deepslate_tiles",BEAM="stripped_dark_oak_log",
@@ -335,6 +337,72 @@ public final class MoonCity {
             }
         }
     }
+    public static boolean hasEntry(Atlas a){
+        return a!=null&&a.tier()==0&&series(a.seed());
+    }
+    // The five walkable lanes run between the old twin jetties. Keep the
+    // centre open to the sky: the camera looks directly over the landing.
+    private void arrival(){
+        var n=map.node(SOUTH);
+        int x=n.x(),z=n.z()-cz;
+        for(int i=-3;i<=3;i++)for(int j=8;j<=ENTRY_Z+2;j++){
+            int d=abs(i),star=d+abs(j-ENTRY_Z);
+            String tile;
+            if(d==3)tile=JADE;
+            else if(j<=12){
+                // Point towards the royal court even when viewed diagonally.
+                tile=(d==0||j<=10&&d<=j-8)?GLINT:INK;
+            }else tile=star==0?GLINT:star==1?MILK:star==2?BRONZE:TILE;
+            if(j>10)put(x+i,-1,z+j,INK);
+            put(x+i,0,z+j,tile);
+            if(j>10&&(d==3||j==ENTRY_Z+2))put(x+i,1,z+j,"prismarine_wall");
+        }
+        for(var cell:entrySeal(map,false))put(cell.x(),cell.y()-Y,cell.z()-cz,"air");
+        for(int s:new int[]{-1,1}){
+            int side=x+3*s;
+            // Two flared gate wings frame the approach without spanning it.
+            put(side,2,z+10,GLINT);
+            pole(side,z+10,3,4,"air");
+            pole(side+s,z+10,1,4,BEAM);
+            for(int i=0;i<=4;i++)for(int j=-1;j<=1;j++){
+                int h=4+(j==0?1:0)+(i==0||i==4?1:0);
+                put(side+s*(i+1),h,z+10+j,j==0?EAVE:i==0||i==4?BRONZE:INK);
+                if(j==0)put(side+s*(i+1),h-1,z+10,JADE);
+            }
+            put(side+s*2,3,z+11,LIGHT);
+            put(side+s*2,3,z+9,LIGHT);
+            put(side,1,z+ENTRY_Z,JADE);
+            put(side,2,z+ENTRY_Z,LIGHT);
+            put(side,1,z+ENTRY_Z+2,BEAM);
+            put(side,2,z+ENTRY_Z+2,PATINA);
+            // Low, persistent cherry boughs replace the innermost old pier lamps.
+            int tree=x+s*6;
+            pole(tree,z+ENTRY_Z,1,2,"cherry_log");
+            for(int i=-1;i<=1;i++)for(int j=-1;j<=1;j++){
+                put(tree+i,4,z+ENTRY_Z+j,abs(i)+abs(j)==2?"air":PINK);
+                put(tree+i,3,z+ENTRY_Z+j,i==-s&&j==1?LEAF:PINK);
+            }
+            put(tree,5,z+ENTRY_Z,PINK);
+            put(tree-s,2,z+ENTRY_Z-1,LEAF);
+        }
+    }
+    /** Patch only the landing on an older unstarted city, never the whole basin. */
+    public static List<Cell> entry(Atlas a){
+        if(!hasEntry(a))return List.of();
+        var city=new MoonCity(a);
+        city.arrival();
+        return List.copyOf(city.blocks.values());
+    }
+    /** Independent of the side gates. The rear gate closes only after the
+     * party has entered the court. Explicit air also opens the former wall. */
+    public static List<Cell> entrySeal(Atlas a,boolean closed){
+        if(!hasEntry(a))return List.of();
+        var n=a.node(SOUTH);
+        var cells=new ArrayList<Cell>(15);
+        for(int i=-2;i<=2;i++)for(int h=1;h<=3;h++)
+            cells.add(new Cell(n.x()+i,Y+h,n.z()+10,closed?"light_blue_stained_glass":"air"));
+        return cells;
+    }
     private boolean deck(int x,int z){
         Cell c=blocks.get(key(x,0,z));
         return c!=null&&!c.block().equals("lily_pad")&&!c.block().equals("water");
@@ -358,6 +426,9 @@ public final class MoonCity {
     public static List<Cell> build(Atlas map){
         var w=new MoonCity(map);
         w.streets();w.water();w.populate();w.railings();
+        // This patch has its own railings. Applying it last keeps a new city
+        // identical to a saved city with only the landing retrofitted.
+        if(hasEntry(map))w.arrival();
         // Place the seabed and quay before source water and surface fittings.
         var result=new ArrayList<>(w.blocks.values());
         result.sort(Comparator.comparingInt(Cell::y));

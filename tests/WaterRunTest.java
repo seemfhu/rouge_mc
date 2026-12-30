@@ -32,7 +32,15 @@ public class WaterRunTest {
         };}
     }
     static final class Hero extends PassageTest.Traveller {
-        final CriticalTest.Value speed=new CriticalTest.Value(0);
+        final CriticalTest.Value speed=new CriticalTest.Value(.1){
+            double total(){
+                double n=base;
+                for(var m:mods.values())if(m.m_22217_()==AttributeModifier.Operation.ADDITION)n+=m.m_22218_();
+                for(var m:mods.values())if(m.m_22217_()==AttributeModifier.Operation.MULTIPLY_TOTAL)n*=1+m.m_22218_();
+                return n;
+            }
+        };
+        public double m_21133_(Attribute a){return a==Attributes.f_22279_?speed.total():super.m_21133_(a);}
         public AttributeInstance m_21051_(Attribute a){return a==Attributes.f_22279_?speed:null;}
     }
     static void death()throws Exception{
@@ -55,10 +63,36 @@ public class WaterRunTest {
         int choice=offer.get(0).id();
         Raid.action(p,new VaultNet.Action(VaultNet.EQUIP,choice));
         check(plan.update(p,run,true)&&plan.kit.offer==0&&plan.dive.gear.weapon()==Weapon.SPELL&&plan.dive.gear.bookSlots()==1&&p.bag.m_7983_(),"loan accepted without inventory items");
-        check(Math.abs(p.speed.total()-.32)<.001,"travel boost");
-        run.tick(new VaultWorld(level,run),true,false);
-        check(run.phase()==COMBAT,"fight after equipment");
-        plan.update(p,run,true);check(p.speed.total()==0,"travel boost removed");
+        check(Math.abs(p.speed.total()-.25)<.00001,"travel speed floor");
+        var initial=p.speed.mods.values().iterator().next();
+        for(int i=0;i<80;i++)Raid.travelSpeed(p,true);
+        check(p.speed.mods.size()==1&&p.speed.mods.containsValue(initial),"stable single transient modifier");
+        var boots=new AttributeModifier(UUID.randomUUID(),"boots",.24,AttributeModifier.Operation.ADDITION);
+        p.speed.m_22118_(boots);Raid.travelSpeed(p,true);
+        check(Math.abs(p.speed.total()-.34)<.00001&&p.speed.mods.size()==1,"faster equipment untouched");
+        p.speed.m_22120_(boots.m_22209_());
+        var sprint=new AttributeModifier(UUID.randomUUID(),"sprint",.30,AttributeModifier.Operation.MULTIPLY_TOTAL);
+        p.speed.m_22118_(sprint);Raid.travelSpeed(p,true);
+        check(Math.abs(p.speed.total()-.25)<.00001,"sprint included without stacking");
+        var port=new VaultWorld(level,run);
+        check(p.z==run.origin+MoonCity.ENTRY_Z+.5,"new first-floor pier");
+        for(int i=0;i<100;i++)run.travel.tick(level,run,port);
+        check(run.atEntry()&&p.z==run.origin+14.5,"no fight from waiting, auto-chase or confinement");
+        var friend=new Hero();friend.place=level;level.players.add(friend);
+        EmberCrypt.land(friend,level,0);
+        var second=Raid.of(friend);
+        second.dive.gear.choose(friend,second.dive.gear.choices(friend).get(0).id());
+        p.z=run.origin+7.5;
+        run.travel.tick(level,run,port);
+        check(run.atEntry()&&friend.z==run.origin+14.5,"never close the gate on a teammate");
+        friend.z=run.origin+8.5;
+        run.travel.tick(level,run,port);check(run.atEntry(),"near the threshold is still safe");
+        friend.z=run.origin+7.5;
+        run.travel.tick(level,run,port);
+        check(run.phase()==COMBAT,"whole party stepped into the court");
+        check(Math.abs(p.speed.total()-.13)<.00001&&p.speed.mods.size()==1&&friend.speed.mods.isEmpty(),"remove only travel bonus on the first combat tick");
+        p.speed.m_22120_(sprint.m_22209_());level.players.remove(friend);
+        plan.update(p,run,true);check(p.speed.mods.isEmpty(),"travel boost removed");
         plan.kit.blessings.add(CHANCE);plan.kit.blessings.kill();
         var death=new LivingDeathEvent(){public LivingEntity getEntity(){return p;}};
         death.setCanceled(true);Raid.defeat(death);check(!run.defeated,"vetoed player death");

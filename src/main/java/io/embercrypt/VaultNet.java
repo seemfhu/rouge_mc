@@ -263,6 +263,7 @@ public final class VaultNet {
     public record Frame(int room,int phase,int coins,int potions,int relics,int offer,
                         int target,int life,int maximum,int dash,int shock,int kills,int origin,int springs,int vaults,int side,int smith,int magic,CombatStats stats,Skill.Panel skills,int runes,int meter,int hunt,int sigils,int formations,Passives passives,int seed,int node,int visited){
         public Atlas atlas(){return seed==0?null:Atlas.generate(seed,room/3);}
+        public boolean atEntry(){return room==0&&node==Moon.SOUTH&&phase==Journey.Phase.READY.ordinal()&&Moon.series(seed);}
         // Consumables were removed in the water campaign. Preserve the
         // original field order for legacy layouts and use the slot for waves.
         public int endless(){return Moon.series(seed)?Math.max(0,potions):0;}
@@ -332,7 +333,7 @@ public final class VaultNet {
         if(channel!=null)channel.sendToServer(new Tactics.Decision(action,token,value));
     }
     static void register(){
-        channel=NetworkRegistry.newSimpleChannel(new ResourceLocation("embercrypt","vault"),()->"32","32"::equals,"32"::equals);
+        channel=NetworkRegistry.newSimpleChannel(new ResourceLocation("embercrypt","vault"),()->"33","33"::equals,"33"::equals);
         channel.registerMessage(11,Lights.class,Lights::encode,Lights::read,(msg,handle)->{
             var ctx=handle.get();
             ctx.enqueueWork(()->{

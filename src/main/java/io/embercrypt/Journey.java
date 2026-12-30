@@ -21,6 +21,7 @@ public final class Journey {
     }
     final Encounter encounter=new Encounter();
     final Endless endurance=new Endless();
+    boolean atEntry(){return room==0&&node==Moon.SOUTH&&phase==Phase.READY&&MoonCity.hasEntry(plan);}
     public int endless(){return endurance.floor();}
     public boolean inEndless(){return endless()>0&&phase!=Phase.COMPLETE;}
     public int endlessCleared(){return Math.max(0,endless()-1);}

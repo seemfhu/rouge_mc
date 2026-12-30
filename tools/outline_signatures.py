@@ -9,6 +9,8 @@ extend("Entity","public boolean m_20145_(){return false;}")
 extend("Matrix4f","public Matrix4f set(Matrix4fc m){return this;}")
 if 'AFTER_ENTITIES' not in classes['RenderLevelStageEvent'][1]:
     outline_edit('RenderLevelStageEvent','class Stage{','class Stage{ public static final Stage AFTER_ENTITIES=new Stage();')
+if 'AFTER_TRIPWIRE_BLOCKS' not in classes['RenderLevelStageEvent'][1]:
+    outline_edit('RenderLevelStageEvent','class Stage{','class Stage{ public static final Stage AFTER_TRIPWIRE_BLOCKS=new Stage();')
 mc('client.player.AbstractClientPlayer','','class',' extends Player')
 extend('LocalPlayer','',' extends AbstractClientPlayer')
 api('com.mojang.blaze3d.vertex.VertexConsumer','''
@@ -39,7 +41,13 @@ extend('Minecraft','public TextureManager m_91097_(){return new TextureManager()
 extend('RenderSystem','public static Matrix4f getProjectionMatrix(){return new Matrix4f();} public static Matrix4f getModelViewMatrix(){return new Matrix4f();}')
 outline_edit('Matrix4f','get(float[] v){return v;}','get(float[] v){v[0]=v[5]=v[10]=v[15]=1;return v;}')
 outline_edit('GL33C','if(w<1||h<1||ptr!=0||f!=35898)', 'if(f==33190&&w==256&&h==256&&c==6402&&p==5125&&ptr==0){maskAllocations++;return;} if(w<1||h<1||ptr!=0||f!=35898)')
+outline_edit('GL33C','draws++;if(failAt', '''if(glIsEnabled(3042)&&glGetInteger(32777)==32776){
+    if(!attachments.containsKey(glGetInteger(36006))||glGetBoolean(2930)||glIsEnabled(2929))throw new AssertionError("invalid peak merge");
+    peakMerges++;
+}
+draws++;if(failAt''')
 extend('GL33C','''
+    public static int peakMerges;
     public static int maskAllocations,contourVertices,contourUV,clears;
     public static void glDrawBuffer(int mode){}
     public static void glReadBuffer(int mode){}

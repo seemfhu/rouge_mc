@@ -31,6 +31,10 @@ public final class FloorTide {
     private static Clip clip;
     // Keep this pending even when F7 skips the visual before the teleport.
     private static int pendingToken,pendingMode;
+    private static long pendingUntil;
+    private static float bloomProgress=1;
+    private static long lastBloom;
+    private static boolean firstWorldFrame;
     private static PassageCue delayedFloor;
 
     static final class Clip {
@@ -111,6 +115,28 @@ public final class FloorTide {
     }
 
     static boolean active(){return clip!=null;}
+    // F7 may drop the curtain well before the server teleports us. Keep the
+    // outgoing floor out of post-processing until ARRIVE, even on that path.
+    // Bound this separately: a lost packet must not disable lighting forever.
+    private static boolean veiled(long now){
+        return active()||pendingToken!=0&&now-pendingUntil<=0||loading(Minecraft.m_91087_());
+    }
+    static boolean pauseEffects(){return veiled(System.nanoTime());}
+    static boolean prefilterAllowed(){return !firstWorldFrame&&!pauseEffects();}
+    private static void suspendBloom(){
+        firstWorldFrame=true;
+        bloomProgress=0;
+    }
+    static float bloomScale(long now){
+        if(veiled(now)){suspendBloom();return 0;}
+        if(bloomProgress>=1)return 1;
+        // Start on a clean scene frame. The cap also avoids a full-strength
+        // flash after a cold shader compile or a slow dimension load.
+        if(firstWorldFrame)firstWorldFrame=false;
+        else bloomProgress=min(1,bloomProgress+max(0,min(50_000_000L,now-lastBloom))/250_000_000f);
+        lastBloom=now;
+        return bloomProgress*bloomProgress*(3-2*bloomProgress);
+    }
     static boolean blocking(){return clip!=null&&(clip.mode==ENTRY||clip.mode==FLOOR||clip.mode==VICTORY);}
     static void receive(PassageCue cue,long now){
         int mode=cue.mode();
@@ -118,6 +144,9 @@ public final class FloorTide {
             if(clip!=null&&cue.token()==clip.token)return;
             finish(false);
             clip=new Clip(cue,now);
+            pendingUntil=clip.expiry;
+            suspendBloom();
+            SpellLights.clear();
             pendingToken=mode==FLOOR||mode==ENTRY||mode==VICTORY?cue.token():0;
             pendingMode=mode;delayedFloor=null;
             if(blocking())VaultView.beginPassage();
@@ -127,6 +156,7 @@ public final class FloorTide {
         if(pendingToken!=0&&cue.token()==pendingToken&&(mode==CANCEL||mode==ARRIVE)){
             pendingToken=0;
             arrival=mode==ARRIVE;
+            if(arrival)suspendBloom();
             if(arrival&&delayedFloor!=null&&clip==null&&delayedFloor.token()==cue.token()){
                 // The server may spend longer generating the next floor than the
                 // source timeout. Resume covered on the destination in this case.
@@ -154,6 +184,9 @@ public final class FloorTide {
     }
     private static void poll(long now){
         for(PassageCue cue;(cue=VaultNet.pollCue())!=null;)receive(cue,now);
+        expire(now);
+    }
+    private static void expire(long now){
         if(clip!=null&&clip.timedOut(now)){
             if(clip.mode==FLOOR&&!clip.arrived&&pendingToken==clip.token)
                 delayedFloor=new PassageCue(clip.token,FLOOR,clip.room,clip.origin);
@@ -248,10 +281,19 @@ public final class FloorTide {
         if(c.reveal>=0&&c.landing==null)c.landing=at;
         return true;
     }
+    // Network work can run between a client tick and this frame. Take the
+    // curtain before lighting, water and bloom choose whether to draw. Keep
+    // the actual film at LOWEST, so no world filter samples a painted film.
+    @SubscribeEvent(priority=EventPriority.HIGHEST)
+    public static void beforeWorldEffects(RenderLevelStageEvent e){
+        if(e.getStage()==RenderLevelStageEvent.Stage.AFTER_CUTOUT_BLOCKS||
+                e.getStage()==RenderLevelStageEvent.Stage.AFTER_TRIPWIRE_BLOCKS||
+                e.getStage()==RenderLevelStageEvent.Stage.AFTER_LEVEL)poll(System.nanoTime());
+    }
     @SubscribeEvent(priority=EventPriority.LOWEST)
     public static void render(RenderLevelStageEvent e){
         if(e.getStage()!=RenderLevelStageEvent.Stage.AFTER_LEVEL)return;
-        long now=System.nanoTime();poll(now);
+        long now=System.nanoTime();expire(now);
         Clip c=clip;
         if(c==null||!advance(c,now))return;
         c.advanced=true;
@@ -293,6 +335,7 @@ public final class FloorTide {
     @SubscribeEvent public static void logout(ClientPlayerNetworkEvent.LoggingOut e){
         TacticalFlow.reset();
         VaultNet.clearCues();pendingToken=0;delayedFloor=null;finish(false);
+        bloomProgress=1;firstWorldFrame=false;
     }
     @SubscribeEvent public static void hand(RenderHandEvent e){if(blocking())e.setCanceled(true);}
     // Some renderers omit the world hook or reject custom shaders. Build a

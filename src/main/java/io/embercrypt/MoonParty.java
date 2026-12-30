@@ -13,10 +13,11 @@ final class MoonParty {
     private static final class Step {
         int last=-1,pending=-1;
         int dryX,dryZ;
-        boolean dry;
+        boolean dry,landed;
     }
     private final Map<ServerPlayer,Step> tracks=new WeakHashMap<>();
     void reset(){tracks.clear();}
+    void landed(ServerPlayer p){tracks.computeIfAbsent(p,k->new Step()).landed=true;}
     private static int at(Atlas a,double x,double z){
         for(var n:a.nodes())if(within(n,x,z))return n.index();
         return -1;
@@ -30,7 +31,9 @@ final class MoonParty {
         return run.phase()!=OPEN||run.node()==BOSS;
     }
     private static boolean guard(Journey r,Step step,ServerPlayer p,ServerLevel level,double x,double z,int deck){
-        boolean escape=confined(r)&&(abs(x-r.x())>9.65||abs(z-r.z())>9.65);
+        double dx=abs(x-r.x()),dz=z-r.z();
+        boolean approach=r.atEntry()&&dx<=3.45&&dz>7.9&&dz<=MoonCity.ENTRY_Z+2.5;
+        boolean escape=confined(r)&&!approach&&(dx>9.65||abs(dz)>9.65);
         boolean wet=p.m_20186_()<deck+.55;
         if(wet||escape||abs(x)>58||abs(z-r.atlas().node(BOSS).z())>57){
             Passage.cancel(p);
@@ -74,6 +77,11 @@ final class MoonParty {
             Step step=tracks.computeIfAbsent(p,k->new Step());
             double x=p.m_20185_()-.5,z=p.m_20189_()-run.origin-.5;
             if(run.inEndless()&&Passage.travelling(p))continue;
+            // A player already in this dimension when upgrading may still be
+            // standing on the old spawn, inside the combat trigger.
+            if(run.atEntry()&&!step.landed){
+                EmberCrypt.land(p,level,id);ready=false;continue;
+            }
             if(guard(run,step,p,level,x,z,deck)){ready=false;continue;}
             double dx=abs(x-run.x()),dz=z-run.z();
             var raid=Raid.of(p);
@@ -107,8 +115,13 @@ final class MoonParty {
             }
         }
         if(!ready&&run.modern()){Passage.cancelFloor(run);return;}
+        // One player cannot lock a teammate outside the southern gate.
+        if(run.atEntry())inside&=gathered(run,Moon.SOUTH,team);
+        boolean fighting=run.phase()==COMBAT;
         run.encounter.tick(level,run,port);
         run.tick(port,inside&&(run.phase()!=READY||ready),Passage.gate(level,run,near&&ready));
+        if(run.modern()&&fighting!=(run.phase()==COMBAT))
+            for(var member:team)Raid.travelSpeed(member,run.phase()!=COMBAT);
         if(id!=run.id()&&id%3==2)Passage.landGroup(level,run);
     }
 }

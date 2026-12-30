@@ -42,12 +42,22 @@ public final class HarvestTest {
         check(view().labels.isEmpty()&&hero.sounds==0,"flight before receipt");
         waitFor(1);
         var gain=view();
-        var coin=gain.find("+2 金币");
-        gain.find("+1 经验");
+        var coin=gain.find("+2");
+        var shard=gain.find("+1");
+        check(coin.color()==PickupHud.Kind.GOLD.tint&&shard.color()==PickupHud.Kind.XP.tint&&
+            coin.x()+mc.f_91062_.m_92895_(coin.text())+12<shard.x(),"compact colour-coded numerical pair");
         check(hero.sounds==1,"one pickup sound");
-        waitFor(21);
-        var last=view().find("+2 金币");
-        check(last.y()<coin.y()&&(last.color()>>>24)<255,"numbers rise and fade");
+        int y=coin.y();
+        for(int i=0;i<21;i++){
+            waitFor(1);
+            var receipt=view();
+            var next=receipt.find("+2");
+            check(receipt.widest<=9&&receipt.labels.size()==2,"no rectangle beyond individual glyphs");
+            check(next.y()<=y&&receipt.find("+1").y()==next.y(),"both amounts rise together without bouncing");
+            y=next.y();
+        }
+        var last=view().find("+2");
+        check(last.y()<=coin.y()-15&&(last.color()>>>24)<255,"numbers rise and fade");
         waitFor(6);check(view().empty(),"expired");
     }
     static void draft()throws Exception{
@@ -57,12 +67,15 @@ public final class HarvestTest {
         for(int[] size:new int[][]{{256,180},{320,240},{427,240},{854,480}}){
             var g=new Screen();g.w=size[0];g.h=size[1];
             Harvest.deal(g);
-            g.find("+3 金币");g.find("+3 经验");
+            check(g.labels.size()==2&&g.labels.stream().allMatch(c->c.text().equals("+3"))&&
+                g.labels.get(0).color()!=g.labels.get(1).color()&&g.widest<=9,"equal amounts stay distinct without a panel");
             for(var label:g.labels)check(label.x()>g.w-127&&label.y()+9<=20,"receipt clear of cards");
         }
         check(hero.sounds==2,"one sound for both receipts");
-        waitFor(2);city(0,0);waitFor(15);
-        view().find("+3 经验");check(hero.sounds==2,"fast pick never replays rewards");
+        waitFor(6);var compact=new Screen();Harvest.deal(compact);
+        check(compact.find("+3").y()<9,"numbers lift inside the card-safe area");
+        city(0,0);waitFor(11);
+        view().find("+3");check(hero.sounds==2,"fast pick never replays rewards");
         waitFor(10);check(view().empty(),"draft cleanup");
     }
     static void sessions()throws Exception{
@@ -72,7 +85,7 @@ public final class HarvestTest {
         mc.f_91080_=null;waitFor(6);
         check(new Project().paint(cam).boxes<1600,"bounded effects");
         waitFor(10);
-        var all=view();all.find("+288 金币");all.find("+48 经验");
+        var all=view();all.find("+288");all.find("+48");
         check(hero.sounds==3,"burst totals and throttled sound");
         city(3,0);cues.add(kill(1,2));waitFor(20);
         check(view().empty()&&hero.sounds==3,"floor change rejects stale cue");
@@ -82,14 +95,28 @@ public final class HarvestTest {
         PickupTest.frame(0,0,1,0);cues.add(kill(2,1));waitFor(18);
         check(view().empty()&&cues.isEmpty(),"legacy vault ignores modern receipts");
     }
+    static void chain()throws Exception{
+        city(0,0);waitFor(1);
+        cues.add(kill(2,0));waitFor(6);
+        cues.add(kill(0,1));waitFor(11);
+        var first=view();
+        check(first.labels.size()==1,"gold alone");
+        waitFor(5);int y=view().find("+2").y();
+        waitFor(1);var merged=view();
+        check(merged.labels.size()==2&&merged.find("+2").y()<=y&&merged.find("+1").y()<=y,
+            "a merged receipt stays in motion");
+        waitFor(26);
+        cues.add(kill(0,6));waitFor(17);
+        var xp=view();check(xp.labels.size()==1&&xp.find("+6").color()==PickupHud.Kind.XP.tint,"XP alone");
+    }
     @SuppressWarnings("unchecked")
     public static void main(String[] args)throws Exception{
         RuntimeTest.main(args);VaultNet.clear();
         var mail=VaultNet.class.getDeclaredField("harvests");mail.setAccessible(true);
         cues=(ArrayDeque<HarvestCue>)mail.get(null);
         var stage=new Stage();mc.f_91073_=stage;mc.f_91074_=hero;
-        battle();draft();sessions();
+        battle();draft();sessions();chain();
         check(stage.spawned==0,"no item or experience-orb entities");
-        System.out.println("Pass: projected gold and XP, absorption, instant draft totals, 48 simultaneous gains, sound throttle, world cleanup and no dropped entities.");
+        System.out.println("Pass: projected gold and XP, transparent rising amounts, absorption, instant draft totals, 48 simultaneous gains, sound throttle, world cleanup and no dropped entities.");
     }
 }

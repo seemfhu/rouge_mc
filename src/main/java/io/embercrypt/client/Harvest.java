@@ -26,7 +26,7 @@ final class Harvest {
     private static final ArrayDeque<Receipt> pending=new ArrayDeque<>();
     private static ClientLevel world;
     private static LocalPlayer hero;
-    private static int origin,seed,tier,clock,age=LIFE,gold,xp;
+    private static int origin,seed,tier,clock,age=LIFE,rising,gold,xp;
     private static double x,y,z,x0,y0,z0;
 
     private static boolean hidden(){
@@ -45,7 +45,7 @@ final class Harvest {
         var f=VaultNet.frame();
         boolean active=inside&&f!=null&&Moon.series(f.seed())&&mc.f_91073_!=null&&mc.f_91074_!=null;
         if(!active||world!=mc.f_91073_||hero!=mc.f_91074_||f.origin()!=origin||f.seed()!=seed||f.room()/3!=tier){
-            motes.clear();pending.clear();age=LIFE;clock=gold=xp=0;
+            motes.clear();pending.clear();age=LIFE;clock=rising=gold=xp=0;
             world=active?mc.f_91073_:null;
             hero=active?mc.f_91074_:null;
             if(!active){
@@ -60,7 +60,7 @@ final class Harvest {
         boolean hold=hidden()||f.offer()<0;
         if(!hold){
             clock++;
-            if(age<LIFE)age++;
+            if(age<LIFE){age++;rising++;}
             if(!motes.isEmpty())motes.removeIf(m->clock-m.born>=FLIGHT);
         }
         int coins=0,experience=0;
@@ -83,7 +83,8 @@ final class Harvest {
         // the cards now, without requiring a card pick or delaying the draft.
         while(!pending.isEmpty()&&(f.offer()>0||pending.getFirst().due<=clock)){
             var hit=pending.removeFirst();
-            if(age>8)gold=xp=0;
+            // A quick succession of kills refreshes the fade, not the upward motion.
+            if(age>8)gold=xp=rising=0;
             if(age>=5)hero.m_5496_(SoundEvents.f_12019_,.22f,hit.gold>0?1.48f:1.87f);
             gold+=hit.gold;xp+=hit.xp;age=0;
         }
@@ -118,37 +119,36 @@ final class Harvest {
             }
         }
         var top=cam.project(px,py+2.15,pz);
-        int y=sy(h,top.z())-19-(int)round(min(11,life*.52)+3*sin(min(PI,life*.52)));
-        note(g,sx(w,top.x()),y,life,false);
+        note(g,sx(w,top.x()),sy(h,top.z())-14,t,false);
     }
-    /** Drawn by the draft itself in its reserved corner, never across a card. */
+    /** The row above the cards has room for a shorter lift, even at 180 GUI pixels. */
     static void deal(GuiGraphics g){
-        if(hero!=null&&age<LIFE&&!hidden())note(g,0,5,age,true);
+        if(hero!=null&&age<LIFE&&!hidden())note(g,0,9,0,true);
     }
     private static int color(int rgb,int alpha){return rgb&0xffffff|alpha<<24;}
-    private static int span(String s){return s.isEmpty()?0:WaterHud.width(s)+17;}
-    private static void note(GuiGraphics g,int cx,int top,double life,boolean draft){
+    private static int span(String number){return number.isEmpty()?0:WaterHud.width(number)+12;}
+    private static void note(GuiGraphics g,int cx,int baseline,double partial,boolean draft){
         int w=g.m_280182_(),h=g.m_280206_();
-        int maxWidth=draft?min(123,h<170?w/2-131:h<224?w-10:w-162):min(146,w-8);
-        String a=gold>0?"+"+gold:"",b=xp>0?"+"+xp:"";
-        String coins=a.isEmpty()?"":a+" 金币",experience=b.isEmpty()?"":b+" 经验";
-        int size=span(coins)+span(experience)+2;
-        if(size>maxWidth){coins=a;experience=b;size=span(a)+span(b)+2;}
-        if(size>maxWidth||h<26)return;
-        int left=draft?w-size-5:max(w>=306?155:3,min(w-size-3,cx-size/2));
-        top=max(4,min(h-18,top));
-        int alpha=(int)min(255,max(8,(LIFE-life)*42));
-        box(g,left+2,top,size-4,14,color(0x081621,alpha*4/5));
-        box(g,left,top+2,size,10,color(0x101f30,alpha*3/4));
-        double spin=min(PI*2,life*.72);
+        String coins=gold>0?"+"+gold:"",experience=xp>0?"+"+xp:"";
+        int first=span(coins),gap=gold>0&&xp>0?6:0;
+        int size=first+gap+span(experience);
+        int available=draft?(h<170?w/2-131:h<224?w-10:w-162):w-8;
+        if(size>available||h<26)return;
+        int height=draft?7:19;
+        int left=draft?w-size-5:min(w-size-3,max(WaterHud.pickupMargin(baseline-height-1),cx-size/2));
+        int rise=PickupHud.lift((rising+partial)/LIFE,height);
+        int y=max(draft?2:30,min(h-11,baseline-rise));
+        int alpha=(int)min(255,max(8,(LIFE-age-partial)*42));
+        // Only the small silhouettes and the game's shadowed digits are drawn.
+        // In particular there is no tinted backing across the space between them.
         if(gold>0){
-            PickupHud.coin(g,left+8,top+7,spin,alpha);
-            label(g,left+15,top+3,coins,color(Kind.GOLD.tint,alpha));
-            left+=span(coins);
+            PickupHud.coin(g,left+4,y+4,.2,alpha);
+            label(g,left+12,y,coins,color(Kind.GOLD.tint,alpha));
+            left+=first+gap;
         }
         if(xp>0){
-            PickupHud.shard(g,left+8,top+7,spin,alpha);
-            label(g,left+15,top+3,experience,color(Kind.XP.tint,alpha));
+            PickupHud.shard(g,left+4,y+4,.2,alpha);
+            label(g,left+12,y,experience,color(Kind.XP.tint,alpha));
         }
     }
 }

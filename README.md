@@ -1,12 +1,29 @@
-# 烬石地牢 2.6.0 · 无尽潮汐
+# 烬石地牢 2.6.1 · 星灯引渡
 
 **Minecraft Java 1.20.1 · Forge 47.x · Java 17**
 
-[下载 2.6.0](dist/EmberCrypt-2.6.0-Forge-1.20.1.jar) · [下载 2.5.0](dist/EmberCrypt-2.5.0-Forge-1.20.1.jar) · [下载 2.4.3](dist/EmberCrypt-2.4.3-Forge-1.20.1.jar) · [下载 2.4.1](https://github.com/seemfhu/rouge_mc/raw/main/dist/EmberCrypt-2.4.1-Forge-1.20.1.jar) · [校验值](dist/SHA256SUMS) · [离线测试记录](offline-test-results.txt) · [历史版本说明](HISTORY.md)
+[下载 2.6.1](dist/EmberCrypt-2.6.1-Forge-1.20.1.jar) · [下载 2.6.0](dist/EmberCrypt-2.6.0-Forge-1.20.1.jar) · [下载 2.5.0](dist/EmberCrypt-2.5.0-Forge-1.20.1.jar) · [下载 2.4.3](dist/EmberCrypt-2.4.3-Forge-1.20.1.jar) · [下载 2.4.1](https://github.com/seemfhu/rouge_mc/raw/main/dist/EmberCrypt-2.4.1-Forge-1.20.1.jar) · [校验值](dist/SHA256SUMS) · [离线测试记录](offline-test-results.txt) · [历史版本说明](HISTORY.md)
 
 在主世界用**铁锭、金粒、紫水晶碎片各 1 个**无序合成一把**沉月钥匙**。对着空气右键，选好装备后按「确认出征」。钥匙可以反复使用，通关、重玩和返回都可以用按钮完成。
 
-## 2.6.0 · 无尽潮汐
+## 2.6.1 · 星灯引渡
+
+![首层南码头安全区](docs/landing-261.jpg)
+
+首层出生点后移 9 格，落在南码头的樱树和灯柱之间。可以先停下来检查构筑，自动战斗不会把你带进第一场。按住左键指向前方，或用 WASD 沿亮色石板穿过门楼，靠近广场中心后开战。联机时等队员一起进场。上图是用首层地形和着色器制作的离线预览，角色与材质为示意。
+
+- **赶路。** 水城脱战时把移动速度属性保底到 0.25，相当于原版基础步速的 2.5 倍。更快的装备不会被降速，完全定身时不强行提速。开战或离开时移除这项临时加成。
+- **拾取。** 金币和经验仍会飞向角色，到账时只浮起金色和青色的图标与数字。连续到账会合并，上浮淡出，无底板。
+- **转场。** 入场、换层、重玩和回城时暂停炫光，过场结束后用约 0.25 秒恢复亮度。保留 F9 选择的档位。
+- **闪电链。** 在粒子绘制前保留场景亮部，然后合并粒子自身的亮部。这样半透明粒子写入深度时，背后的灯光仍能泛光。两步共用一张半分辨率贴图，只模糊一次。已在离屏测试中模拟深度写入和半透明遮罩，铁魔法与第三方渲染器的组合仍需实机验证。
+
+### 可选的远景升起动画
+
+在水城按 **Ctrl + F6** 开关，默认关闭，仅当前客户端会话有效。参考 [Chunk Animator](https://github.com/Harleyoc1/ChunkAnimator/tree/1.20) 的绘制位移思路，使用原版的 16×16 区块网格。探索时首次进入镜头的远景在约 0.42 秒内升起最多 3.5 格。初始画面、脚边 7 格内、战斗和过场期间保持静止。回头看已经出现过的地形不会重复播放。
+
+这一开关只改变地形网格的绘制位置。碰撞、区块加载、实体与方块实体保持原样。检测到 Chunk Animator、Embeddium、Rubidium、Sodium 或 Oculus 时自动停用。其他渲染器改写原版绘制流程时也可能看不到动画。下方 2.6.0 的单柱演示依旧可以在浏览器单独体验。
+
+## 2.6.0 · 无尽潮汐（历史版本）
 
 打通第八层后，按 **1** 留在湖心王庭守下一波，或按 **2** 直接返回结算。联机时，在场队友都选好无尽才开战。想先走的队员可以单独回城。
 
@@ -197,7 +214,7 @@ minIntervalMs=0
 ## 安装与升级
 
 - **整个存档会启用死亡保留物品。** 服务器启动时开启 `keepInventory`。所有维度的玩家死亡都保留原版背包和经验。卸载后若需恢复，执行 `/gamerule keepInventory false`。第三方饰品、墓碑与特殊死亡流程建议先用备份验证。
-- 升级前请回主世界退出并备份存档。移走旧版地牢 JAR，将 2.6.0 放入 `mods`。联机双方都要更新，网络协议为 32。2.2.0 的未完成水城按已有奥术祝福计算形态，金币从 0 开始，已击败的怪物不补发。2.0 的水城祝福保留原有存储编号，部分效果已调整。推荐从新局开始体验，回退时请使用备份。0.21 的旧流派、双槽和遗物不转入水城。
+- 升级前请回主世界退出并备份存档。移走旧版地牢 JAR，将 2.6.1 放入 `mods`。联机双方都要更新，网络协议为 33。2.2.0 的未完成水城按已有奥术祝福计算形态，金币从 0 开始，已击败的怪物不补发。2.0 的水城祝福保留原有存储编号，部分效果已调整。推荐从新局开始体验，回退时请使用备份。0.21 的旧流派、双槽和遗物不转入水城。
 - 铁魔法、神化属性和 ImpactNumbers 均为可选联动。只装地牢即可用局内基础法术书。要带自己的法术书，安装适配 1.20.1 的铁魔法和它所需的依赖。
 - 保留旧版下载 [2.4.0](https://github.com/seemfhu/rouge_mc/raw/main/dist/EmberCrypt-2.4.0-Forge-1.20.1.jar) · [2.3.2](https://github.com/seemfhu/rouge_mc/raw/main/dist/EmberCrypt-2.3.2-Forge-1.20.1.jar) · [2.3.1](https://github.com/seemfhu/rouge_mc/raw/main/dist/EmberCrypt-2.3.1-Forge-1.20.1.jar) · [2.3.0](https://github.com/seemfhu/rouge_mc/raw/main/dist/EmberCrypt-2.3.0-Forge-1.20.1.jar) · [2.2.0](https://github.com/seemfhu/rouge_mc/raw/main/dist/EmberCrypt-2.2.0-Forge-1.20.1.jar) · [2.1.0](https://github.com/seemfhu/rouge_mc/raw/main/dist/EmberCrypt-2.1.0-Forge-1.20.1.jar) · [2.0.0-alpha.3](https://github.com/seemfhu/rouge_mc/raw/main/dist/EmberCrypt-2.0.0-alpha.3-Forge-1.20.1.jar) · [alpha.2](https://github.com/seemfhu/rouge_mc/raw/main/dist/EmberCrypt-2.0.0-alpha.2-Forge-1.20.1.jar) · [alpha.1](https://github.com/seemfhu/rouge_mc/raw/main/dist/EmberCrypt-2.0.0-alpha.1-Forge-1.20.1.jar) · [0.21.0](https://github.com/seemfhu/rouge_mc/raw/main/dist/EmberCrypt-0.21.0-Forge-1.20.1.jar)
 
@@ -268,7 +285,7 @@ minIntervalMs=0
 | `/ember status` · `/ember rescue` | 查看联动状态，或回到当前安全落点 |
 | `/ember leave` · `/ember again` | 离开地牢，或通关后返程结算再重玩 |
 
-地牢里持续补满饥饿和饱和度，隐藏原版快捷栏。左上显示局内生命、经验和金币。自动寻路默认奔跑，脱战再加 32% 移速。躲避会尝试寻找能及时到达的安全地面，时间不足时仍会受伤。
+地牢里持续补满饥饿和饱和度，隐藏原版快捷栏。左上显示局内生命、经验和金币。自动寻路默认奔跑，脱战时移动速度属性保底为 0.25。躲避会尝试寻找能及时到达的安全地面，时间不足时仍会受伤。
 
 ![同一湖心王庭底图，左侧关闭泛光，右侧为炫光](docs/water-glow-compare.jpg)
 

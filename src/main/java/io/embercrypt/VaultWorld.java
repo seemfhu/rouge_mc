@@ -131,6 +131,7 @@ final class VaultWorld implements Journey.Port {
     }
     @Override public void district(Journey run,boolean clear){
         cells(MoonCity.seal(run.atlas(),run.node(),!clear));
+        if(clear&&run.node()==Moon.SOUTH)cells(MoonCity.entrySeal(run.atlas(),false));
         if(clear&&Moon.gate(run.node())){
             if(Moon.gates(run.visited())==1)cells(MoonCity.shutters(run.atlas(),false));
             run.lifting=run.node();run.plank=0;
@@ -162,6 +163,12 @@ final class VaultWorld implements Journey.Port {
         for(int n:new int[]{Moon.SOUTH,Moon.WEST,Moon.EAST,Moon.BOSS})
             cells(MoonCity.seal(a,n,n==session.node()&&session.phase()!=Journey.Phase.OPEN&&session.phase()!=Journey.Phase.COMPLETE));
         if(Moon.gates(session.visited())==0)cells(MoonCity.shutters(a,true));
+        if(MoonCity.hasEntry(a)){
+            // Repair only the small extension in an existing first-floor save.
+            cells(MoonCity.entry(a));
+            if(session.node()==Moon.SOUTH&&session.phase()==Journey.Phase.COMBAT)
+                cells(MoonCity.entrySeal(a,true));
+        }
     }
     private void completeFloor(int built){
         for(int n=built;n%3!=2;n++){
@@ -215,6 +222,7 @@ final class VaultWorld implements Journey.Port {
         if(support.walkable())run(Visitor.at(role).placed(id,origin,x,z,support.rise()));
     }
     public void spawn(int id){
+        if(mapped()&&session.atEntry())cells(MoonCity.entrySeal(session.atlas(),true));
         int slot=0;
         if(mapped()){
             for(var kind:Bestiary.party(session)){

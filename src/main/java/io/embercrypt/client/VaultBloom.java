@@ -11,8 +11,9 @@ import org.lwjgl.opengl.GL;
 import java.io.IOException;
 import static org.lwjgl.opengl.GL33C.*;
 
-/** Selective, screen-space radiance. The level is complete here, but the HUD
- * has not yet been drawn. No world queries, readback, or per-lamp emitters. */
+/** Keep the scene highlights from before spell particles, then combine them
+ * with the final bright pixels in the same first mip. One shared blur chain,
+ * no readback and no extra colour or depth attachments. */
 @Mod.EventBusSubscriber(modid="embercrypt",value=Dist.CLIENT)
 public final class VaultBloom implements AutoCloseable {
     private static final System.Logger LOG=System.getLogger("embercrypt.bloom");
@@ -24,9 +25,10 @@ public final class VaultBloom implements AutoCloseable {
     private static boolean unavailable;
     private final int[] textures=new int[6],targets=new int[6],viewport=new int[4];
     private int program,vao,stage,gain,width,height,levels;
+    private int earlyScene,earlyTarget;
 
     @SubscribeEvent public static void key(InputEvent.Key e){
-        if(e.getKey()!=298||e.getAction()!=1||!VaultView.active()||FloorTide.active())return;
+        if(e.getKey()!=298||e.getAction()!=1||!VaultView.active()||FloorTide.pauseEffects())return;
         var mc=Minecraft.m_91087_();
         if(mc.f_91080_!=null||mc.f_91074_==null)return;
         if((e.getModifiers()&1)!=0){Lagoon.toggle();return;} // Shift+F9
@@ -35,15 +37,22 @@ public final class VaultBloom implements AutoCloseable {
         mc.f_91074_.m_5661_(Component.m_237113_("地牢泛光 · "+LABEL[preset]),true);
     }
     @SubscribeEvent public static void render(RenderLevelStageEvent event){
-        if(event.getStage()!=RenderLevelStageEvent.Stage.AFTER_LEVEL)return;
+        var stage=event.getStage();
+        if(stage==RenderLevelStageEvent.Stage.AFTER_CUTOUT_BLOCKS){WORLD.earlyScene=0;return;}
+        boolean early=stage==RenderLevelStageEvent.Stage.AFTER_TRIPWIRE_BLOCKS;
+        if(!early&&stage!=RenderLevelStageEvent.Stage.AFTER_LEVEL)return;
         var mc=Minecraft.m_91087_();
         if(preset==0||!VaultView.active()||mc.f_91074_==null){
             WORLD.close();
             return;
         }
-        if(unavailable||FloorTide.active())return;
+        if(unavailable)return;
+        if(early)WORLD.earlyScene=0;
+        // Advance the transfer fade only once, in the final world pass.
+        float level=early?(FloorTide.prefilterAllowed()?1:0):FloorTide.bloomScale(System.nanoTime());
+        if(level<=0){WORLD.earlyScene=0;return;}
         try{
-            WORLD.draw(mc.m_91385_(),GAIN[preset]);
+            WORLD.filter(mc.m_91385_(),GAIN[preset]*level,early);
         }catch(IOException|RuntimeException|LinkageError ex){
             unavailable=true;
             WORLD.close();
@@ -100,16 +109,20 @@ public final class VaultBloom implements AutoCloseable {
         glDrawArrays(4,0,3);
     }
 
-    void draw(RenderTarget rt,float strength)throws IOException{
+    void draw(RenderTarget rt,float strength)throws IOException{filter(rt,strength,false);}
+    private void filter(RenderTarget rt,float strength,boolean early)throws IOException{
+        int preparedScene=earlyScene;
+        earlyScene=0; // consume once, even on unsupported alternate targets
         int w=rt.f_83915_,h=rt.f_83916_,main=rt.f_83920_;
         if(strength<=0||w<32||h<32||main<=0||!PortalSurface.mainTarget(rt))return;
         // Don't take over an auxiliary render, stencil clip, or another mod's upload.
-        if(glIsEnabled(3089)||glIsEnabled(2960)||glGetInteger(35055)!=0)return;
+        if(glIsEnabled(3089)||glIsEnabled(2960)||glGetInteger(34854)!=0||glGetInteger(35055)!=0)return;
         glGetIntegerv(2978,viewport);
         if(viewport[0]!=0||viewport[1]!=0||viewport[2]!=w||viewport[3]!=h)return;
         if(glGetFramebufferAttachmentParameteri(FBO,COLOR,36048)!=5890)return;
         int scene=glGetFramebufferAttachmentParameteri(FBO,COLOR,36049);
         if(scene<=0)return;
+        boolean combine=!early&&preparedScene==scene&&earlyTarget==main&&width==w&&height==h;
         try(var state=new PortalSurface.State()){
             glActiveTexture(33984);
             int sampler=GL.getCapabilities().OpenGL33?glGetInteger(35097):0;
@@ -119,9 +132,22 @@ public final class VaultBloom implements AutoCloseable {
                 glUseProgram(program);glBindVertexArray(vao);
                 glDisable(2929);glDepthMask(false);glDisable(2884);glDisable(BLEND);
                 glUniform1f(gain,strength);
+                // Zap-like particles may write depth or tint the colour beneath
+                // their transparent quad. Keep the brighter contribution per
+                // RGB channel without double-counting steady lamps.
+                if(combine){
+                    glEnable(BLEND);glBlendEquationSeparate(32776,32776); // GL_MAX
+                    glBlendFuncSeparate(1,1,1,1);
+                }
+                pass(0,scene,targets[0],size(w,0),size(h,0));
+                if(early){
+                    earlyScene=scene;earlyTarget=main;
+                    return;
+                }
+                glDisable(BLEND);
                 // Each pass samples only the preceding texture, never the active attachment.
-                for(int i=0;i<levels;i++)
-                    pass(i==0?0:1,i==0?scene:textures[i-1],targets[i],size(w,i),size(h,i));
+                for(int i=1;i<levels;i++)
+                    pass(1,textures[i-1],targets[i],size(w,i),size(h,i));
                 glEnable(BLEND);glBlendEquationSeparate(32774,32774);
                 glBlendFuncSeparate(1,1,0,1);
                 for(int i=levels-2;i>=0;i--)
@@ -142,7 +168,7 @@ public final class VaultBloom implements AutoCloseable {
             if(textures[i]!=0)glDeleteTextures(textures[i]);
             textures[i]=targets[i]=0;
         }
-        levels=width=height=0;
+        levels=width=height=earlyScene=earlyTarget=0;
     }
     @Override public void close(){
         releaseLayers();
