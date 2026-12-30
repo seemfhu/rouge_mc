@@ -5,6 +5,7 @@ import java.util.*;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.Holder;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.server.MinecraftServer;
@@ -37,12 +38,31 @@ public final class EncounterTest {
         List<String> commands=new ArrayList<>();
         static final BlockState FLOOR=new BlockState();
         static final BlockState AIR=new BlockState(){public boolean m_60795_(){return true;}};
-        int height;
+        int height,offset,particles,raised;
+        TierTest.Floor terrain;
+        void build(int room,int origin){
+            terrain=new TierTest.Floor();terrain.y=height;offset=origin;
+            room(room,origin).forEach(terrain::build);
+        }
         World(int room){
             id=RuntimeTest.vault.id;height=Arena.height(room);
         }
         public long m_46467_(){return time;}
-        public BlockState m_8055_(BlockPos pos){return pos.m_123342_()==height?FLOOR:AIR;}
+        public BlockState m_8055_(BlockPos pos){
+            return terrain==null?(pos.m_123342_()==height?FLOOR:AIR)
+                :terrain.m_8055_(new BlockPos(pos.m_123341_(),pos.m_123342_(),pos.m_123343_()-offset));
+        }
+        public <T extends ParticleOptions> int m_8767_(T type,double x,double y,double z,int n,double a,double b,double c,double d){
+            if(terrain!=null){
+                var t=new Navigation.Tile((int)floor(x),(int)floor(z)-offset);
+                var col=terrain.columns.get(t);
+                check(col!=null&&col.walkable(),"no outline in the void or a wall");
+                check(abs(y-(height+1.14+col.halfSteps()*.5))<1e-6,"outline follows step");
+                particles++;
+                if(col.halfSteps()>0)raised++;
+            }
+            return 1;
+        }
         public List<ServerPlayer> m_6907_(){return players;}
         public <T extends Entity> List<T> m_45976_(Class<T> type,AABB box){return mobs.stream().map(type::cast).toList();}
         public MinecraftServer m_7654_(){return new RuntimeTest.Server(){
@@ -126,11 +146,31 @@ public final class EncounterTest {
             DamageRules.punish(hurt);return hurt.getAmount();
         }
     }
+    static void hills(){
+        var fight=new Fight(14,Bestiary.CORE);
+        var w=fight.w;
+        w.build(14,fight.r.origin);
+        var p=fight.player;
+        double x=p.x,z=p.z;
+        p.x=x+10;p.z=z+4;
+        check(!Encounter.inCourt(fight.r,p),"actual side bridge is outside combat");
+        p.x=x+11;p.z=z-4;p.y=w.height+4.2;
+        check(Encounter.inCourt(fight.r,p),"jumping on raised bastion stays in court");
+        p.x=x;p.z=z;p.y=w.height+2;
+        double start=FoeMotion.spawnY(w,14,0,(int)floor(fight.boss.z),true);
+        fight.port.spawn(14);
+        check(start>w.height+1&&Double.parseDouble(w.commands.get(0).split(" ")[3])==start,
+            "ravager summoned on upper step");
+        fight.boss.y=start;
+        var cast=fight.windup();
+        fight.advance(cast.left());
+        check(w.particles>0&&w.raised>0,"telegraphs on terraces");
+    }
     static void duel(){
         var f=new Fight(2,Bestiary.GARDEN);
         var ally=new Hero(f.w,f.r);var spectator=new Hero(f.w,f.r);spectator.spectator=true;
         var creative=new Hero(f.w,f.r);creative.creative=true;
-        var elsewhere=new Hero(f.w,f.r);elsewhere.x+=13;
+        var elsewhere=new Hero(f.w,f.r);elsewhere.x+=14;
         var cast=f.windup();
         check(cast.move()==Move.CLEAVE&&f.deal()==8,"first attack and no early bonus");
         f.player.z-=5;
@@ -153,11 +193,11 @@ public final class EncounterTest {
     }
     static void cancel(){
         var f=new Fight(23,Bestiary.KING);var a=f.windup();
-        f.player.x+=13;
+        f.player.x+=14;
         var event=new LivingAttackEvent(f.boss,new DamageSource(null,f.player),5);
         DamageRules.protect(event);check(event.isCanceled(),"cannot snipe from bridge");
         f.step();check(f.r.encounter.view().casts().isEmpty(),"empty room clears cast");
-        f.player.x-=13;
+        f.player.x-=14;
         f.w.time+=200;f.advance(10);
         check(f.player.hits==0,"no attack backlog on return");
         f.boss.hp*=.6f;
@@ -250,7 +290,7 @@ public final class EncounterTest {
     }
     public static void main(String[] args)throws Exception{
         RuntimeTest.main(args);new EmberCrypt();
-        rosters();duel();cancel();practice();profiles();
+        rosters();duel();cancel();practice();profiles();hills();
         System.out.println("Pass (test doubles): 40 routes with four distinct hunts each, eight boss scripts, overlapping hits, pause, reload, cover, co-op, locked telegraphs, stagger and punish windows.");
     }
 }

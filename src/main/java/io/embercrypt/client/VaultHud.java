@@ -26,7 +26,7 @@ final class VaultHud {
         }
     }
     static void mark(GuiGraphics g,Camera camera,Point p,int color){
-        Point q=camera.project(p.x(),VaultView.ground(),p.z());
+        Point q=camera.project(p.x(),VaultView.markerHeight(p),p.z());
         int x=sx(g.m_280182_(),q.x()),y=sy(g.m_280206_(),q.z());
         for(int i=-3;i<=3;i++){
             int d=6-2*abs(i);box(g,x-d-1,y+i,3,1,color);box(g,x+d-1,y+i,3,1,color);
@@ -224,6 +224,25 @@ final class VaultHud {
             box(g,mx(x,a,d),my(y,a,d),2,2,color);
         }
     }
+    // Probe just the centre of each possible crossing. Old tiers keep their straight
+    // causeways, and an unloaded span is not advertised as a safe shortcut.
+    private static void span(GuiGraphics g,int x,int y,int from,int origin,int side,int color){
+        var level=Minecraft.m_91087_().f_91073_;
+        if(level==null)return;
+        int z=origin+Arena.center(from)-16,deck=Arena.height(from);
+        track(g,x,y,0,16,side*4,16,color);
+        track(g,x,y,side*8,16,side*16,16,color);
+        if(Ground.read(level,side*6,deck,z).walkable()){
+            track(g,x,y,side*4,16,side*8,16,color);
+            return;
+        }
+        for(int delta=-4;delta<=4;delta+=8){
+            if(!Ground.read(level,side*6,deck,z-delta).walkable())continue;
+            track(g,x,y,side*4,16,side*4,16+delta,color);
+            track(g,x,y,side*4,16+delta,side*8,16+delta,color);
+            track(g,x,y,side*8,16+delta,side*8,16,color);
+        }
+    }
     private static void map(GuiGraphics g,int w,VaultNet.Frame f){
         int from=f.phase()==0?f.room()-1:f.room();
         if(from<0||from%3==2||from>=Arena.COUNT-1||f.phase()==1||f.offer()!=0)return;
@@ -236,7 +255,7 @@ final class VaultHud {
         boolean fork=from%3==0;
         int hub=fork?0:32,bend=fork?4:28,end=32-hub;
         track(g,x,y,0,hub,0,16,road);
-        track(g,x,y,-16,16,16,16,road);
+        for(int side:new int[]{-1,1})span(g,x,y,from,f.origin(),side,road);
         gem(g,mx(x,0,hub),my(y,0,hub),4,road);
         for(int s:new int[]{-1,1}){
             int color=s<0?MINT:GOLD;

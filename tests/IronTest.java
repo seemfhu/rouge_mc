@@ -146,7 +146,14 @@ public class IronTest {
         MinecraftForge.EVENT_BUS=listener->school=(IronSchoolHooks)listener;
         RuntimeTest.main(args);new EmberCrypt();
         check(VaultKeys.CAMERA==295&&VaultKeys.DASH==88&&VaultKeys.REROLL==89,"avoid native spell bindings");
-        var world=new CombatTest.Field();world.id=RuntimeTest.vault.id;
+        // Give the tremor eight grounded impact points, with air above the deck.
+        var world=new CombatTest.Field(){
+            public net.minecraft.world.level.block.state.BlockState m_8055_(net.minecraft.core.BlockPos pos){
+                return new net.minecraft.world.level.block.state.BlockState(){
+                    public boolean m_60795_(){return pos.m_123342_()!=Arena.Y;}
+                };
+            }
+        };world.id=RuntimeTest.vault.id;
         var p=new Caster();p.place=world;p.x=.5;p.y=97;p.z=.5;
         var raid=Raid.of(p);var k=raid.kit;var book=raid.skills;var combat=raid.combat;
         var run=EmberCrypt.session(world);run.tick(new VaultWorld(world),true,false);

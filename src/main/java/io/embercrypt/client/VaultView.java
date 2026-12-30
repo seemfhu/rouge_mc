@@ -8,9 +8,6 @@ import static java.lang.Math.*;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.Input;
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.core.BlockPos;
-import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.phys.AABB;
@@ -76,9 +73,9 @@ public final class VaultView {
             boolean weapon=stats.weapon().enabled()&&!stats.emptyBow();
             double range=weapon?stats.radius():f.skills().canAim()&&!f.skills().low()?Skill.RANGE:
                     f.skills().skill()==Skill.SHOCK||f.skills().reserve()==Skill.SHOCK?4:f.formations()!=0?Skill.RANGE:0;
-            boolean insideCourt=abs(at.x()-f.side()*Arena.ISLE-.5)<(f.room()%3==1?11.5:9.5)
-                &&abs(at.z()-f.origin()-Arena.center(f.room())-.5)<9.5;
-            if(range<=0||insideCourt&&at.distance(goal)<Math.max(1.4,range-.5)&&mc.f_91074_.m_142582_(foe)){
+            boolean insideCourt=Arena.inCourt(f.room(),at.x()-f.side()*Arena.ISLE-.5,
+                    at.z()-f.origin()-Arena.center(f.room())-.5);
+            if(range<=0||insideCourt&&mc.f_91074_.m_20280_(foe)<pow(Math.max(1.4,range-.5),2)&&mc.f_91074_.m_142582_(foe)){
                 if(pursuing)stop();return;
             }
         }
@@ -151,7 +148,7 @@ public final class VaultView {
         if(goal.equals(planned)&&!path.isEmpty())return;
         if(at.distance(goal)<.20)return;
         var next=Navigation.route(at,goal,VaultView::terrain);
-        if(next.isEmpty())return; // Incomplete or unloaded bridge. Never skip a gap.
+        if(next.isEmpty()){path.clear();planned=null;return;} // Retry as chunks arrive.
         if(!next.get(0).equals(path.peekFirst())){stalled=0;best=Double.MAX_VALUE;}
         planned=goal;path.clear();path.addAll(next);
     }
@@ -160,7 +157,6 @@ public final class VaultView {
         held=false;holdTicks=0;lastGoal=null;path.clear();miss=0;
     }
     private static int width,height;
-    private static final ResourceLocation CARPET=new ResourceLocation("minecraft","moss_carpet");
     private VaultView(){}
     public static boolean inside(){
         var world=Minecraft.m_91087_().f_91073_;
@@ -227,23 +223,20 @@ public final class VaultView {
     private static Surface terrain(Tile t){
         var level=Minecraft.m_91087_().f_91073_;
         if(level==null||abs(t.x())>Arena.WIDTH||t.z()>12||t.z()< -29000000-Arena.COUNT*Arena.GAP)return VOID;
-        if(level.m_8055_(new BlockPos(t.x(),ground()-1,t.z())).m_60795_())return VOID;
-        var feet=level.m_8055_(new BlockPos(t.x(),ground(),t.z()));
-        if(!feet.m_60795_()&&!feet.m_60713_(BuiltInRegistries.f_256975_.m_7745_(CARPET)))return BLOCKED;
-        return level.m_8055_(new BlockPos(t.x(),ground()+1,t.z())).m_60795_()?FLOOR:BLOCKED;
+        return Ground.read(level,t.x(),ground()-1,t.z());
     }
+    static double markerHeight(Point p){return ground()+terrain(p.tile()).rise();}
     private static Point hit(){
-        var level=Minecraft.m_91087_().f_91073_;
-        // Intersect the visible sides and tops, not the floor hidden behind a pillar.
-        for(int i=64;i>0;i--){
-            double dy=i/8d-.001;
-            Point pt=camera.ray(u,v,ground()+dy);
-            Tile t=pt.tile();
-            if(abs(t.x())>Arena.WIDTH)continue;
-            var b=level.m_8055_(new BlockPos(t.x(),ground()+(int)dy,t.z()));
-            if(!b.m_60795_()&&terrain(t)==BLOCKED)return pt;
+        // Intersect the five possible walking planes front to back. On an orthographic
+        // view a lamp in the foreground can cover an entire landing behind it. Only
+        // the top of a walkable tile owns a click, not the decoration over it.
+        int base=ground();
+        for(int step=Surface.SUMMIT.steps;step>0;step--){
+            Point p=camera.ray(u,v,base+step*.5);
+            if(terrain(p.tile()).steps==step)return p;
         }
-        return camera.ray(u,v,ground());
+        // Flat decks, wall/chest approaches and empty space use the original fallback.
+        return camera.ray(u,v,base);
     }
     private static void steer(boolean follow){
         if(camera==null)return;
@@ -270,7 +263,7 @@ public final class VaultView {
         var next=Navigation.route(from,goal,VaultView::terrain);
         path.clear();path.addAll(next);lastGoal=goal;miss=0;
         if(prior==null||!prior.equals(path.peekFirst())){stalled=0;best=Double.MAX_VALUE;}
-        if(path.isEmpty()){miss=8;rejected=camera.ray(u,v,ground());}
+        if(path.isEmpty()){miss=8;rejected=goal;}
     }
     private static boolean choosing(){
         return book||spellMenu||reward();
@@ -402,7 +395,7 @@ public final class VaultView {
         if(key==90)skill(VaultNet.CYCLE);
         if(key==71)skill(VaultNet.AUTO);
         if(key==VaultKeys.DASH&&camera!=null){
-            Point aim=camera.ray(u,v,ground());
+            Point aim=hit();
             int yaw=(int)round(toDegrees(atan2(camera.x()-aim.x(),aim.z()-camera.z())));
             // Manual dash should not be immediately undone by automatic pursuit.
             var state=VaultNet.frame();var fight=VaultNet.battle();
@@ -420,7 +413,9 @@ public final class VaultView {
             Point node=path.getFirst();
             double d=node.distance(at);
             if(d<(path.size()==1?.14:.23)){path.remove();best=Double.MAX_VALUE;stalled=0;continue;}
-            if(d>3.8||terrain(node.tile())!=FLOOR||stalled>15){path.clear();break;}
+            if(d>3.8||!Navigation.permitted(at.tile(),node.tile(),VaultView::terrain)||stalled>15){
+                path.clear();planned=null;stalled=0;best=Double.MAX_VALUE;break;
+            }
             if(d<best-.018){best=d;stalled=0;}else stalled++;
             double speed=path.size()==1?min(1,d*2.3):1;
             return new Point((node.x()-at.x())*speed/d,(node.z()-at.z())*speed/d);

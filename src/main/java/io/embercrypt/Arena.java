@@ -10,6 +10,16 @@ public final class Arena {
     public record Cell(int x,int y,int z,String block){}
     public record Column(int x,int z,List<Cell> blocks){
         public Cell top(){return blocks.get(1);}
+        public int halfSteps(){
+            int steps=2*(top().y()-Y);
+            for(Cell b:blocks)if(b.y()==top().y()+1&&b.block().endsWith("_slab"))return steps+1;
+            return steps;
+        }
+        public boolean walkable(){
+            int y=top().y(),ceiling=y+2+(halfSteps()&1);
+            for(Cell b:blocks)if(b.y()>y&&b.y()<=ceiling&&!b.block().endsWith("_slab"))return false;
+            return true;
+        }
     }
     record Palette(String title,String base,String stone,String tile,String tarnish,String trim,
                    String light,String gem,String glass,String crest,String roof){}
@@ -38,6 +48,13 @@ public final class Arena {
     public static int atZ(int z){return max(0,min(COUNT-1,Math.round(-z/(float)GAP)));}
     static int arch(int side){return side==0?-9:-4;}
     static String hue(int side){return side<0?"emerald_block":side==0?"sea_lantern":"gold_block";}
+    /** Relative to the centre of the selected room. Preserve old-world limits
+     * and include the new balconies, excluding the lanes beyond the side gates. */
+    public static boolean inCourt(int room,double x,double z){
+        if(abs(z)>=9.5||abs(x)>=13.5)return false;
+        return abs(x)<(room%3==1?11.5:9.5)
+                ||Contours.contains(room/3,room%3,(int)floor(x+.5),(int)floor(z+.5));
+    }
     public static boolean atExit(double x,double z){
         return (abs(x)<=2.9&&z<=-4.5&&z>=-10.5)||(abs(x)>=6.1&&abs(x)<=10.6&&abs(z+4)<=2.35);
     }
@@ -67,22 +84,7 @@ public final class Arena {
     // The central combat court and three-wide doorways are invariant. The outer
     // terraces vary by biome, with room for service stalls on the branch balconies.
     private static boolean footprint(int tier,int stage,int x,int z){
-        int a=abs(x),b=abs(z),r=max(a,b),d=a+b;
-        if(a>9)return stage==1&&a<=11&&b<=3-(a-10);
-        if(b>9)return false;
-        if(stage!=1&&a==9&&abs(z-(stage==0?-4:4))<=2)return true;
-        if(r<=6||min(a,b)<=3||r==8&&d<=13)return true;
-        int extra=stage==2?1:0;
-        return switch(tier){
-            case 0 -> d<=14+extra||min(a,b)==6&&r==7;            // chamfered pavilion
-            case 1 -> d<=13+extra||d==14&&r==7;                 // facets
-            case 2 -> r<=8||min(a,b)<=5;                        // foundry bays
-            case 3 -> a*a+b*b<=90+extra*10;                     // circular nave
-            case 4 -> d<=14||min(a,b)>=6&&r<=8;                // corner bastions
-            case 5 -> d<=13+extra||a<=5||b<=5;                  // four projecting piers
-            case 6 -> r<=7||min(a,b)<=6;                        // stepped terrace
-            default -> d<=14+extra||a==b&&r==8||d==15&&r==8;   // diagonal rays
-        };
+        return Contours.contains(tier,stage,x,z);
     }
     private static boolean edge(int t,int s,int x,int z){
         return !footprint(t,s,x+1,z)||!footprint(t,s,x-1,z)
@@ -162,7 +164,7 @@ public final class Arena {
         Branch role=Branch.at(i,direction,origin);
         Palette p=THEMES[tier];
         List<Column> cols=new ArrayList<>();
-        for(int x=-11;x<=11;x++)for(int z=-9;z<=9;z++){
+        for(int x=-13;x<=13;x++)for(int z=-9;z<=9;z++){
             if(!footprint(tier,stage,x,z))continue;
             int a=abs(x),b=abs(z),d=a+b;
             int gateZ=stage==0?-4:4;
@@ -222,7 +224,7 @@ public final class Arena {
             }
             cols.add(col.build());
         }
-        return Scenery.dress(cols,i,direction,role,p);
+        return Terraces.room(Scenery.dress(cols,i,direction,role,p),i,direction);
     }
 
     // Measure longitudinal distance away from the central hall on either side
@@ -332,7 +334,7 @@ public final class Arena {
             }
             result.add(col.build());
         }
-        return List.copyOf(result);
+        return Terraces.bridge(Spans.reshape(from,result,p),from);
     }
     public static List<Column> transition(int from){return transition(from,0);}
     public static List<Column> transition(int from,int origin){

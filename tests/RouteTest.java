@@ -44,11 +44,11 @@ public final class RouteTest implements Journey.Port {
     }
     public void settle(Column c){
         columns++;
-        check(c.top().y()==Y&&Math.abs(c.x())<=WIDTH);
+        check(c.top().y()==Y+c.halfSteps()/2&&c.halfSteps()>=0&&c.halfSteps()<=4&&Math.abs(c.x())<=WIDTH);
         int base=height(atZ(c.z()));
         check(base==Y+(tiers-1)*12);
         for(Cell b:c.blocks()){
-            check(b.y()>=Y-9&&b.y()<=Y+10&&b.block()!=null);
+            check(b.y()>=Y-9&&b.y()<=Y+12&&b.block()!=null);
             if(terrain.put(new Pos(b.x(),base+b.y()-Y,b.z()),b.block())!=null)throw new AssertionError("overlap "+b);
         }
     }

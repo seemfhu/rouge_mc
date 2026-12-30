@@ -104,7 +104,7 @@ enum Bestiary {
         }
         return null;
     }
-    String summon(int room,int origin,int side,int slot){
+    String summon(int room,int origin,int side,int slot,net.minecraft.server.level.ServerLevel level){
         int x=room%3==1?side*Arena.ISLE:0,z=origin+Arena.center(room);
         if(leader())z-=2;
         else{x+=slot==0?-3:slot==1?3:0;z-=slot==2?6:3;}
@@ -112,7 +112,7 @@ enum Bestiary {
         String color=leader()?"gold":this==ARCHER||this==SEER?"aqua":"white";
         String gear=weapon.isEmpty()?"":",HandItems:[{id:\"minecraft:"+weapon+"\",Count:1b},{}],HandDropChances:[0f,0f]";
         // Scripted movement and attacks replace native contact damage and random projectiles.
-        return "summon minecraft:"+body+" "+(x+.5)+" "+(Arena.height(room)+1)+" "+(z+.5)+
+        return "summon minecraft:"+body+" "+(x+.5)+" "+FoeMotion.spawnY(level,room,x,z,wide())+" "+(z+.5)+
             " {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,CanPickUpLoot:0b,"+
             "Tags:[\"ec_guard_"+room+"\",\"ec_duel_"+ordinal()+"\",\"ec_run_"+origin+"\"],"+
             "CustomName:'{\"text\":\""+title()+"\",\"color\":\""+color+"\"}',CustomNameVisible:"+(leader()?0:1)+"b,"+

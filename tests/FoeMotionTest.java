@@ -15,18 +15,34 @@ public final class FoeMotionTest {
     private static final BlockState SOLID=new BlockState();
     private static final BlockState AIR=new BlockState(){public boolean m_60795_(){return true;}};
     private static final class World extends ServerLevel {
-        final Set<BlockPos> blocks=new HashSet<>();
+        final Map<BlockPos,BlockState> blocks=new HashMap<>();
+        final Map<Navigation.Tile,Double> feet=new HashMap<>();
+        final int deck;
         int reads;
         World(Journey run){
-            for (var c:room(run.id(),run.origin)) for (var b:c.blocks())
-                blocks.add(new BlockPos(b.x(),b.y()-Y+height(run.id()),b.z()+run.origin));
-        }
-        public BlockState m_8055_(BlockPos pos){reads++; return blocks.contains(pos)?SOLID:AIR;}
-        boolean supports(double x,double y,double z,double r){
-            for(int i=(int)floor(x-r);i<=floor(x+r);i++) for(int j=(int)floor(z-r);j<=floor(z+r);j++){
-                if (!blocks.contains(new BlockPos(i,(int)y-1,j))) return false;
-                for(int h=0;h<3;h++) if (blocks.contains(new BlockPos(i,(int)y+h,j))) return false;
+            var names=new TierTest.Floor();
+            deck=height(run.id());
+            for (var c:room(run.id(),run.origin)){
+                for (var b:c.blocks())
+                    blocks.put(new BlockPos(b.x(),b.y()-Y+deck,b.z()+run.origin),names.state(b.block()));
+                if(c.walkable())feet.put(new Navigation.Tile(c.x(),c.z()+run.origin),deck+1+c.halfSteps()*.5);
             }
+        }
+        public BlockState m_8055_(BlockPos pos){reads++; return blocks.getOrDefault(pos,AIR);}
+        // Independent oracle based on the authored column heights, including slab tops.
+        double support(double x,double z,double r){
+            double y=0;
+            for(int i=(int)floor(x-r);i<=floor(x+r);i++)for(int j=(int)floor(z-r);j<=floor(z+r);j++){
+                var h=feet.get(new Navigation.Tile(i,j));
+                if(h==null||!blocks.containsKey(new BlockPos(i,deck,j)))return -1;
+                y=max(y,h);
+            }
+            return y;
+        }
+        boolean supports(double x,double y,double z,double r){
+            if(y<0||support(x,z,r)!=y)return false;
+            for(int i=(int)floor(x-r);i<=floor(x+r);i++)for(int j=(int)floor(z-r);j<=floor(z+r);j++)
+                for(int h=(int)ceil(y);h<y+2.4;h++)if(blocks.containsKey(new BlockPos(i,h,j)))return false;
             return true;
         }
     }
@@ -50,21 +66,28 @@ public final class FoeMotionTest {
         public boolean m_142582_(Entity e){
             double dx=e.m_20185_()-x,dz=e.m_20189_()-z;
             int n=(int)ceil(hypot(dx,dz)*8);
-            for(int i=1;i<n;i++) if(level.blocks.contains(new BlockPos((int)floor(x+dx*i/n),(int)y+1,(int)floor(z+dz*i/n)))) return false;
+            for(int i=1;i<n;i++) if(level.blocks.containsKey(new BlockPos((int)floor(x+dx*i/n),(int)floor(y+1.6+(e.m_20186_()-y)*i/n),(int)floor(z+dz*i/n)))) return false;
             return true;
         }
         double distance(Hero h){return hypot(x-h.x,z-h.z);}
     }
-    private static int simulations;
+    private static int simulations,stairs;
     private static void chase(World level,Journey run,Guard m,Hero p,boolean wide,double stop){
-        double stride=.182,r=wide?.975:.35;
+        double stride=.182,r=wide?.99:.37;
         FoeMotion ai=new FoeMotion();
         for(int tick=0;tick<250;tick++){
-            double x=m.x,z=m.z;
+            double x=m.x,z=m.z,y=m.y;
             boolean stopNow=m.distance(p)<=stop&&m.m_142582_(p);
             ai.tick(level,run,m,p,stride,stop,wide);
             check(hypot(m.x-x,m.z-z)<=stride+1e-8,"speed cap");
-            for (int sub=1;sub<=4;sub++) check(level.supports(x+(m.x-x)*sub/4,m.y,z+(m.z-z)*sub/4,r),"swept collision");
+            check(abs(m.y-y)<=.5,"skipped stair");
+            if(m.y!=y)stairs++;
+            for (int sub=1;sub<=4;sub++) {
+                double a=x+(m.x-x)*sub/4,b=z+(m.z-z)*sub/4;
+                double top=level.support(a,b,r);
+                check(level.supports(a,top,b,r)&&abs(top-y)<=.5,"swept collision");
+                if(sub==4)check(top==m.y,"foe not resting on its highest support");
+            }
             if(stopNow){
                 check(x==m.x&&z==m.z,"hold when in range");
                 simulations++;
@@ -81,14 +104,16 @@ public final class FoeMotionTest {
         for (var pad:pads) for(boolean wide:new boolean[]{false,true}){
             if (wide && run.id()%3!=2) continue;
             double a=x+pad[0], b=z+pad[1];
-            check(w.supports(a,y,b,wide?.975:.35),"clear spawn");
-            // Check every single boss floor tile for 1.95-wide mobs, including
-            // corners where the centre of the targeted tile is unreachable.
-            int step=wide?1:4, edge=wide?9:8;
+            double spawn=FoeMotion.spawnY(w,run.id(),(int)floor(a),(int)floor(b),wide);
+            check(w.supports(a,spawn,b,wide?.99:.37),"clear spawn");
+            // Full boss floor including all outer balconies for every real profile.
+            // Also stress-test the inner court with a ravager on the other six tiers.
+            boolean boss=run.id()%3==2;
+            int step=boss?1:4, edge=wide&&!Bestiary.values()[run.id()/3].wide()?8:12;
             for (int i=-edge;i<=edge;i+=step) for (int j=-edge;j<=edge;j+=step) {
-                p.x=x+i;p.z=z+j;
-                if(!w.supports(p.x,y,p.z,.3))continue;
-                chase(w,run,new Guard(w,a,y,b),p,wide,wide?4.5:1.7);
+                p.x=x+i;p.z=z+j;p.y=w.support(p.x,p.z,.3);
+                if(!w.supports(p.x,p.y,p.z,.3))continue;
+                chase(w,run,new Guard(w,a,spawn,b),p,wide,wide?4.5:1.7);
             }
         }
     }
@@ -96,18 +121,18 @@ public final class FoeMotionTest {
         Journey run=new Journey(0,Journey.Phase.COMBAT);
         World w=new World(run);
         Hero p=new Hero(w,Y+1);
-        Guard m=new Guard(w,.5,Y+1,.5);
+        Guard m=new Guard(w,.5,Y+2,.5);
         FoeMotion ai=new FoeMotion();
-        p.x=7.5;p.z=.5;
+        p.x=7.5;p.z=.5;p.y=w.support(p.x,p.z,.3);
         ai.tick(w,run,m,p,.15,1,false);
         double step=m.x;
         w.reads=0;
         for(int j=0;j<4;j++)ai.tick(w,run,m,p,.15,1,false);
         check(step>.5 && m.x>step && w.reads<100,"route cache and heading");
-        p.x=-6.5;
+        p.x=-6.5;p.y=w.support(p.x,p.z,.3);
         for(int j=0;j<12;j++)ai.tick(w,run,m,p,.15,1,false);
         check(m.x<.5,"changes course after player crosses the room");
-        w.blocks.add(new BlockPos(-3,Y+1,0));
+        w.blocks.put(new BlockPos(-3,Y+2,0),SOLID);
         for(int j=0;j<100;j++){
             ai.tick(w,run,m,p,.15,1,false);
             check(w.supports(m.x,m.y,m.z,.35),"new obstacle on old route");
@@ -123,13 +148,14 @@ public final class FoeMotionTest {
         Journey run=new Journey(0,Journey.Phase.COMBAT);
         World w=new World(run);
         Hero p=new Hero(w,Y+1);
-        Guard m=new Guard(w,.5,Y+1,-1.5);
-        p.x=.5;p.z=1.5;
+        Guard m=new Guard(w,.5,Y+2,-1.5);
+        p.x=.5;p.z=1.5;p.y=w.support(p.x,p.z,.3);
         // Close enough to attack through a wall but no line of sight.
-        w.blocks.add(new BlockPos(0,Y+2,0));
+        w.blocks.put(new BlockPos(0,Y+2,0),SOLID);
+        w.blocks.put(new BlockPos(0,Y+3,0),SOLID);
         chase(w,run,m,p,false,4);
         FoeMotion ai=new FoeMotion();
-        m.m_6034_(.5,Y+1,-1.5);
+        m.m_6034_(.5,Y+2,-1.5);
         ai.tick(w,run,m,p,0,1,false);
         ai.tick(w,run,m,null,.2,1,false);
         p.z=10.5;
@@ -137,10 +163,11 @@ public final class FoeMotionTest {
         check(m.x==.5&&m.z==-1.5,"wind-up, absent or outside player");
         m.m_6034_(14.5,Y-3,2);
         ai.tick(w,run,m,null,0,1,false);
-        check(m.x==.5&&m.z==-1.5&&m.y==Y+1,"return to safe waypoint");
+        check(m.x==.5&&m.z==-1.5&&m.y==Y+2,"return to safe waypoint");
         w.blocks.remove(new BlockPos(0,Y,-2));
         ai.tick(w,run,m,null,0,1,false);
         check(w.supports(m.x,m.y,m.z,.35),"unsafe last waypoint rejected");
-        System.out.println("Pass (test doubles): "+simulations+" guard chases across 32 arenas, broad footprints, cover, braking, boundary and void recovery.");
+        check(stairs>100,"exercise the terraces");
+        System.out.println("Pass (test doubles): "+simulations+" guard chases across 32 arenas, "+stairs+" half-block steps, broad footprints, cover, braking, boundary and void recovery.");
     }
 }

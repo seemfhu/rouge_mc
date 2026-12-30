@@ -35,14 +35,14 @@ probe.write_text(source.replace('class DamageSource {','class DamageSource exten
 compile_dir('tests','tests',os.pathsep.join(['build/classes','build/api','build/iron-mock']),[str(probe)])
 probe.unlink()
 subprocess.run(['java','-Xverify:all','-cp',os.pathsep.join(['build/tests','build/classes','build/api']),'io.embercrypt.RouteTest'],check=True)
-for t in ['io.embercrypt.EncounterTest','io.embercrypt.ThreatHudTest','io.embercrypt.FoeMotionTest','io.embercrypt.ArtTest','io.embercrypt.NavigationTest','io.embercrypt.RaidTest','io.embercrypt.ClientTest','io.embercrypt.ReplayTest','io.embercrypt.ExpansionTest','io.embercrypt.TierTest','io.embercrypt.CombatTest','io.embercrypt.AimTest','io.embercrypt.SkillTest','io.embercrypt.RuneTest','io.embercrypt.CriticalTest','io.embercrypt.PickerTest','io.embercrypt.BookTest','io.embercrypt.RapidTest','io.embercrypt.SigilTest','io.embercrypt.FormationTest','io.embercrypt.FusionTest','io.embercrypt.PassiveTest','io.embercrypt.FormationBookTest']:
+for t in ['io.embercrypt.EncounterTest','io.embercrypt.ThreatHudTest','io.embercrypt.FoeMotionTest','io.embercrypt.ArtTest','io.embercrypt.NavigationTest','io.embercrypt.RaidTest','io.embercrypt.ClientTest','io.embercrypt.ReplayTest','io.embercrypt.ExpansionTest','io.embercrypt.TierTest','io.embercrypt.ReliefTest','io.embercrypt.CombatTest','io.embercrypt.AimTest','io.embercrypt.SkillTest','io.embercrypt.RuneTest','io.embercrypt.CriticalTest','io.embercrypt.PickerTest','io.embercrypt.BookTest','io.embercrypt.RapidTest','io.embercrypt.SigilTest','io.embercrypt.FormationTest','io.embercrypt.FusionTest','io.embercrypt.PassiveTest','io.embercrypt.FormationBookTest']:
     subprocess.run(['java','-Xverify:all','-cp',os.pathsep.join(['build/tests','build/classes','build/api','src/main/resources']),t],check=True)
 for t in ['io.embercrypt.IronTest','io.embercrypt.FormationIronTest']:
     subprocess.run(['java','-Dtest.iron=true','-Xverify:all','-cp',
         os.pathsep.join(['build/tests','build/classes','build/api','build/iron-mock']),t],check=True)
-artifact=out/'EmberCrypt-0.12.1-Forge-1.20.1.jar'
+artifact=out/'EmberCrypt-0.13.0-Forge-1.20.1.jar'
 with ZipFile(artifact,'w',ZIP_DEFLATED,compresslevel=9) as z:
-    z.writestr('META-INF/MANIFEST.MF','Manifest-Version: 1.0\r\nImplementation-Title: EmberCrypt\r\nImplementation-Version: 0.12.1\r\nMixinConfigs: embercrypt.mixins.json\r\n\r\n')
+    z.writestr('META-INF/MANIFEST.MF','Manifest-Version: 1.0\r\nImplementation-Title: EmberCrypt\r\nImplementation-Version: 0.13.0\r\nMixinConfigs: embercrypt.mixins.json\r\n\r\n')
     for folder in [out/'classes',Path('src/main/resources'),out/'art']:
         for p in sorted(folder.rglob('*')):
             if p.is_file():z.write(p,p.relative_to(folder).as_posix())
@@ -52,9 +52,9 @@ with ZipFile(artifact) as z:
     import art
     assert z.testzip()==None
     art.audit(z)
-    assert b'version="0.12.1"' in z.read('META-INF/mods.toml')
-    assert b'Implementation-Version: 0.12.1' in z.read('META-INF/MANIFEST.MF')
-    for name in ['Encounter','client/ThreatHud','Battle','Patterns','FoeMotion','Bestiary','Atelier','VaultBlocks','VaultBlocks$Mosaic','client/VaultAir','Combat','Weapon','Fusion','Formation','FormationEffects','IronSchoolEntities','Sigil','IronSchoolTremor','DungeonHit','DamageRules','CombatStats','Doctrine','EmberCrypt','SkillBook','IronSchool','IronSchoolHooks','Criticals','Skill','Rune','RuneEffects','NumberRules','Elements','RelicSet','client/RelicPanel','client/CollectionBook']:
+    assert b'version="0.13.0"' in z.read('META-INF/mods.toml')
+    assert b'Implementation-Version: 0.13.0' in z.read('META-INF/MANIFEST.MF')
+    for name in ['Terraces','Ground','Spans','Contours','Encounter','client/ThreatHud','Battle','Patterns','FoeMotion','Bestiary','Atelier','VaultBlocks','VaultBlocks$Mosaic','client/VaultAir','Combat','Weapon','Fusion','Formation','FormationEffects','IronSchoolEntities','Sigil','IronSchoolTremor','DungeonHit','DamageRules','CombatStats','Doctrine','EmberCrypt','SkillBook','IronSchool','IronSchoolHooks','Criticals','Skill','Rune','RuneEffects','NumberRules','Elements','RelicSet','client/RelicPanel','client/CollectionBook']:
         assert 'io/embercrypt/'+name+'.class' in z.namelist()
     rules=json.loads(z.read('embercrypt-elements.json'))
     keys=[s for row in rules.values() for s in row]

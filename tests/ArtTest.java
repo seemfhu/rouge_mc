@@ -40,7 +40,7 @@ public class ArtTest {
                 if(key.contains("#")){
                     seals++;
                     int id=Integer.parseInt(key.split("#")[1]);
-                    check(state.light==9&&state.panel==id&&b.y()==Y,"panel state");
+                    check(state.light==9&&state.panel==id&&b.y()==c.top().y()&&c.halfSteps()%2==0,"panel state");
                     int x=b.x(),z=b.z()-center(i);
                     if(i%3==1){
                         int side=Integer.signum(x);

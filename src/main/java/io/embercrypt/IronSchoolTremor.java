@@ -15,8 +15,9 @@ final class IronSchoolTremor {
         int deck=Arena.height(EmberCrypt.session(world).id());
         for(int i=0;i<8;i++){
             double a=i*PI/4;
-            var pos=new BlockPos((int)floor(x+.72*radius*cos(a)),deck,(int)floor(z+.72*radius*sin(a)));
-            if(!world.m_8055_(pos).m_60795_())Utils.createTremorBlock(world,pos,.20f);
+            int bx=(int)floor(x+.72*radius*cos(a)),bz=(int)floor(z+.72*radius*sin(a));
+            var tile=Ground.read(world,bx,deck,bz);
+            if(tile.walkable())Utils.createTremorBlock(world,new BlockPos(bx,deck+(tile.steps+1)/2,bz),.20f);
         }
     }
 }

@@ -20,6 +20,7 @@ public class ExpansionTest {
     static void check(boolean ok,String s){if(!ok)throw new AssertionError(s);}
     static void connected(){
         HashSet<Tile> ground=new HashSet<>();
+        var surfaces=new HashMap<Tile,Surface>();
         for(int i=0;i<COUNT;i++){
             ArrayList<Column> joins=new ArrayList<>(room(i));
             if(i<COUNT-1)joins.addAll(bridge(i));
@@ -27,7 +28,9 @@ public class ExpansionTest {
                 int dx=abs(c.x()),z=c.z()-center(i);
                 boolean exit=i%3==0&&(z==arch(0)&&dx<=1||dx==9&&abs(z-arch(1))<=1)
                         ||i%3==1&&z==arch(0)&&abs(dx-ISLE)<=1;
-                if(exit||!NavigationTest.blocked(c))ground.add(new Tile(c.x(),c.z()));
+                if(exit||c.walkable()){
+                    var k=new Tile(c.x(),c.z());ground.add(k);surfaces.put(k,Surface.level(c.halfSteps()));
+                }
             }
         }
         int n=ground.size();

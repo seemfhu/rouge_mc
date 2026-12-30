@@ -66,7 +66,7 @@ public final class LumenPlate {
         return RoutePlate.clamp((int)r)<<16|RoutePlate.clamp((int)g)<<8|RoutePlate.clamp((int)b);
     }
     static boolean small(String s){return s.equals("lantern")||s.equals("soul_lantern")||s.equals("pendant");}
-    static boolean translucent(String s){return small(s)||s.contains("glass")||s.endsWith("wall")||s.equals("chain")||s.endsWith("azalea");}
+    static boolean translucent(String s){return small(s)||s.contains("glass")||s.endsWith("wall")||s.equals("chain")||s.endsWith("azalea")||s.endsWith("_slab");}
     static double light(String s){
         if(s.startsWith("embercrypt:lamp"))return 1;
         if(s.startsWith("embercrypt:gem"))return .74;
@@ -78,6 +78,12 @@ public final class LumenPlate {
     int glowColor(String s){
         if(s.startsWith("embercrypt:"))return hue;
         if(s.equals("pendant")||s.equals("lantern"))return 0xffb65e;
+        if(s.endsWith("_slab")){
+            String base=s.substring(0,s.length()-5);
+            if(base.equals("purpur"))base="purpur_block";
+            if(base.endsWith("_brick")||base.endsWith("_tile"))base+="s";
+            return RoutePlate.material(base);
+        }
         return RoutePlate.material(s);
     }
     // Java2D maps local U to +X and local V to +Z on top faces, matching the Forge model.
@@ -180,6 +186,7 @@ public final class LumenPlate {
         String s=c.block();
         int a=c.x(),b=c.z(),t=c.y();
         double x=ox+scale*(a-b),r=.5,height=1,dy=0;
+        if(s.endsWith("_slab")){height=.5;dy=.5;}
         if(s.equals("chain"))r=.082;
         if(s.endsWith("wall"))r=.337;
         if(small(s)){

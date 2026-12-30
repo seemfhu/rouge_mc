@@ -119,7 +119,7 @@ final class VaultWorld implements Journey.Port {
     }
     public void spawn(int id){
         int slot=0;
-        for(var kind:Bestiary.party(id,origin,side))run(kind.summon(id,origin,side,slot++));
+        for(var kind:Bestiary.party(id,origin,side))run(kind.summon(id,origin,side,slot++,level));
     }
     void cue(net.minecraft.world.entity.Mob m,String sound,double pitch){
         run("execute positioned "+m.m_20185_()+" "+m.m_20186_()+" "+m.m_20189_()

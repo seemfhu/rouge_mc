@@ -9,6 +9,8 @@ import io.embercrypt.client.*;
 import io.embercrypt.Navigation.Tile;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraftforge.client.event.*;
 import net.minecraftforge.event.TickEvent;
@@ -16,27 +18,48 @@ import net.minecraftforge.event.TickEvent;
 public final class TierTest {
     static void check(boolean v,String what){if(!v)throw new AssertionError(what);}
     static class Floor extends ClientTest.Terrain {
-        Set<Tile> floors=new HashSet<>(),obstacles=new HashSet<>();
+        Map<Tile,Column> columns=new HashMap<>();
+        static final Map<String,Block> ids=new HashMap<>();
+        Map<String,BlockState> states=new HashMap<>();
+        Set<Tile> opened=new HashSet<>();
         int y;
+        Floor(){BuiltInRegistries.f_256975_=id->ids.computeIfAbsent(id.toString(),k->new Block());}
         void build(Column c){
-            Tile t=new Tile(c.x(),c.z());floors.add(t);
-            if(NavigationTest.blocked(c))obstacles.add(t);
+            Tile t=new Tile(c.x(),c.z());
+            Column other=columns.put(t,c);
+            if(other!=null&&!other.equals(c))throw new AssertionError("overlap "+t);
         }
         void open(int id,int x){
             for(int j=-1;j<=1;j++){
-                obstacles.remove(new Tile(x+j,center(id)-9));
-                if(id%3==0)for(int s:new int[]{-1,1})obstacles.remove(new Tile(9*s,center(id)-4+j));
+                opened.add(new Tile(x+j,center(id)-9));
+                if(id%3==0)for(int s:new int[]{-1,1})opened.add(new Tile(9*s,center(id)-4+j));
             }
+        }
+        BlockState state(String name){
+            return states.computeIfAbsent(name,id->new BlockState(){
+                final Block block=ids.computeIfAbsent(id.contains(":")?id:"minecraft:"+id,k->new Block());
+                public boolean m_60795_(){return id.equals("air");}
+                public boolean m_60713_(Block b){return block==b;}
+            });
         }
         public BlockState m_8055_(BlockPos pos){
             var t=new Tile(pos.m_123341_(),pos.m_123343_());
-            boolean solid=pos.m_123342_()==y?floors.contains(t):pos.m_123342_()==y+1&&obstacles.contains(t);
-            return new BlockState(){public boolean m_60795_(){return !solid;}};
+            int dy=pos.m_123342_()-y;
+            var col=columns.get(t);
+            if(col!=null&&!(dy>=1&&dy<=3&&opened.contains(t)))
+                for(Cell b:col.blocks())if(b.y()==Y+dy)return state(b.block());
+            return state("air");
+        }
+        Navigation.Surface surface(Tile t){return Ground.read(this,t.x(),y,t.z());}
+        ClientTest.Hero hero(){
+            return new ClientTest.Hero(){
+                public double m_20186_(){return Floor.this.y+1+surface(new Tile((int)floor(x),(int)floor(z))).rise();}
+            };
         }
         void safe(ClientTest.Hero p,int tick){
             for(double dx:new double[]{-.27,.27})for(double dz:new double[]{-.27,.27}){
                 Tile t=new Tile((int)floor(p.x+dx),(int)floor(p.z+dz));
-                check(floors.contains(t)&&!obstacles.contains(t),"collision at "+p.x+","+p.z+" tile "+t+" tick "+tick);
+                check(surface(t).walkable(),"collision at "+p.x+","+p.z+" tile "+t+" tick "+tick);
             }
         }
     }
@@ -47,15 +70,15 @@ public final class TierTest {
     static TickEvent.ClientTickEvent tick=new TickEvent.ClientTickEvent();
     static void walk(int id,int side,boolean gui)throws Exception{
         var mc=Minecraft.m_91087_();
-        var p=new ClientTest.Hero();
         Floor level=new Floor();level.y=height(id);
+        var p=level.hero();
         int dx=id%3==1?side*ISLE:0;
         p.x=dx+.5;p.z=center(id)+1.5;
         room(id).forEach(level::build);
         if(id%3!=2)transition(id).forEach(level::build);
         mc.f_91073_=level;mc.f_91074_=p;VaultView.tick(tick);
         var f=frame(id,OPEN,id%3==1?side:0,0);state.set(null,f);
-        VaultView.anchor(p.x,level.y+2.16,p.z);
+        VaultView.anchor(p.x,p.m_20186_()+1.16,p.z);
         var canvas=new ClientTest.Canvas();
         VaultView.draw(new RenderGuiEvent.Post(){public ClientTest.Canvas getGuiGraphics(){return canvas;}});
         if(gui){
@@ -73,20 +96,22 @@ public final class TierTest {
                 crossed=true;
                 if(id%3!=2)level.open(id,dx);
                 else{
-                    level.floors.clear();level.obstacles.clear();
+                    level.columns.clear();level.opened.clear();
                     room(to).forEach(level::build);
                     p.x=.5;p.z=center(to)+5.5;p.vx=p.vz=0;level.y=height(to);
                 }
                 state.set(null,frame(to,READY,0,0));
             }
-            VaultView.anchor(p.x,level.y+2.16,p.z);
+            VaultView.anchor(p.x,p.m_20186_()+1.16,p.z);
+            double oldY=p.m_20186_();
             VaultView.tick(tick);p.step();level.safe(p,i);
+            check(abs(p.m_20186_()-oldY)<=.5,"step too high at "+p.x+", "+p.z);
             if(crossed&&to%3==1&&p.z-center(to)-.5<=7.7){
                 check(abs(p.x-.5-side*ISLE)<=7.9,"wrong doorway");
                 state.set(null,frame(to,READY,side,0));
             }
-            if(crossed&&p.z-center(to)-.5<=3.6){
-                check(abs(p.x-.5-(to%3==1?side*ISLE:0))<=8.4,"not in room");
+            if(crossed&&p.z-center(to)-.5<=3.6&&abs(p.x-.5-(to%3==1?side*ISLE:0))<=8.4){
+                check(p.z-center(to)-.5>=-8.8&&p.m_20186_()<height(to)+9,"walked past room");
                 arrived=true;break;
             }
         }

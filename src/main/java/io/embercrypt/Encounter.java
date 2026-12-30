@@ -40,9 +40,9 @@ final class Encounter {
         actors.clear();room=-1;spacing=0;previous=null;lastTick=Long.MIN_VALUE;
     }
     static boolean inCourt(Journey r,ServerPlayer p){
-        return abs(p.m_20185_()-r.x()-.5)<(r.id()%3==1?11.5:9.5)
-            &&abs(p.m_20189_()-r.origin-center(r.id())-.5)<9.5
-            &&abs(p.m_20186_()-height(r.id())-1)<3.05;
+        double dy=p.m_20186_()-height(r.id())-1;
+        return dy> -3.05&&dy<5.05
+            &&Arena.inCourt(r.id(),p.m_20185_()-r.x()-.5,p.m_20189_()-r.origin-center(r.id())-.5);
     }
     static boolean tagged(Mob m,Journey r){
         var tags=m.m_19880_();
@@ -213,8 +213,10 @@ final class Encounter {
                     }
                     default -> {u=cos(angle)*r;v=sin(angle)*r;}
                 }
-                level.m_8767_(hit?ParticleTypes.f_123797_:ParticleTypes.f_123744_,
-                    c.x()+u*c.dx()-v*c.dz(),deck+.14,c.z()+u*c.dz()+v*c.dx(),1,.01,.01,.01,hit?.06:0);
+                double x=c.x()+u*c.dx()-v*c.dz(),z=c.z()+u*c.dz()+v*c.dx();
+                var floor=Ground.read(level,(int)floor(x),deck-1,(int)floor(z));
+                if(floor.walkable())level.m_8767_(hit?ParticleTypes.f_123797_:ParticleTypes.f_123744_,
+                    x,deck+floor.rise()+.14,z,1,.01,.01,.01,hit?.06:0);
             }
         }
     }

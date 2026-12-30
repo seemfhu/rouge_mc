@@ -2,14 +2,18 @@ package io.embercrypt.client;
 
 import io.embercrypt.Battle;
 import io.embercrypt.Battle.Cast;
+import io.embercrypt.Ground;
 import io.embercrypt.Journey;
 import io.embercrypt.Navigation.Camera;
+import io.embercrypt.Navigation.Surface;
 import io.embercrypt.VaultNet;
+import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.world.level.Level;
 import static io.embercrypt.client.CollectionBook.frame;
 import static io.embercrypt.client.VaultHud.*;
 import static java.lang.Math.*;
@@ -27,12 +31,46 @@ final class ThreatHud {
         var p=Minecraft.m_91087_().f_91074_;
         return p!=null&&c.contains(p.m_20185_(),p.m_20189_());
     }
-    // A cast is locked in world space. Translation only moves the centre on screen,
-    // so the mask is shared by simultaneous strikes, moving cameras and later frames.
-    private record Key(Battle.Move move,double dx,double dz,double span,double aspect,int w,int h){}
+    // Camera translation and countdown do not change the footprint. A different
+    // world position, floor or level can have completely different terrain.
+    private record Key(Battle.Move move,double x,double z,double dx,double dz,int deck,
+                       double span,double aspect,int w,int h){}
     private record Strip(int x,int y,int right,int bottom,boolean edge){}
     private static final LinkedHashMap<Key,List<Strip>> CACHE=new LinkedHashMap<>();
-    private static List<Strip> mask(Key k,Cast c){
+    private static WeakReference<Level> world=new WeakReference<>(null);
+
+    /** A tile is read at most once while rasterizing a cast. Only strips survive the draw. */
+    private static final class Heights {
+        final int x0,z0,size,deck;
+        final Surface[] tiles;
+        Heights(Key k,double radius){
+            int reach=(int)ceil(radius)+1;
+            size=2*reach+1;
+            x0=(int)floor(k.x)-reach;z0=(int)floor(k.z)-reach;deck=k.deck;
+            tiles=new Surface[size*size];
+        }
+        boolean covered(Level level,Cast cast,double x,double z,double shift){
+            if(level==null)return cast.contains(x,z); // Flat schematic in the offline plate.
+            // A long, narrow lane occupies very little of its bounding box. Reject
+            // empty rays before reading any world blocks, even on a cache miss.
+            int first=0;
+            while(first<=Surface.SUMMIT.steps&&!cast.contains(x+shift*first,z+shift*first))first++;
+            // Test the near, high steps first. One half block shifts a ray equally
+            // along X and Z in the vault's diagonal orthographic projection.
+            for(int step=Surface.SUMMIT.steps;step>=first;step--){
+                double px=x+shift*step,pz=z+shift*step;
+                int tx=(int)floor(px),tz=(int)floor(pz);
+                if(tx<x0||tz<z0||tx>=x0+size||tz>=z0+size)continue;
+                int index=(tz-z0)*size+tx-x0;
+                Surface tile=tiles[index];
+                if(tile==null)tile=tiles[index]=Ground.read(level,tx,deck,tz);
+                if(tile.steps==step)return step==first||cast.contains(px,pz);
+                if(tile.steps>step)return false; // Vertical riser, not a floor.
+            }
+            return false;
+        }
+    }
+    private static List<Strip> mask(Key k,Cast c,Level level){
         var hit=CACHE.get(k);
         if(hit!=null)return hit;
         // Sample the same containment predicate used to inflict damage. The raster
@@ -41,21 +79,25 @@ final class ThreatHud {
         double rx=radius*k.w/(2*k.span*k.aspect);
         double ry=radius*k.h*sin(toRadians(io.embercrypt.Navigation.PITCH))/(2*k.span);
         int step=max(1,(int)ceil(max(rx/144,ry/80)));
-        int cols=2*(int)ceil(rx/step)+3,rows=2*(int)ceil(ry/step)+3;
         Camera local=new Camera(c.x(),0,c.z(),k.span,k.aspect);
+        var heights=new Heights(k,radius);
+        double shift=local.ray(0,0,.5).x()-c.x();
+        int lift=(int)ceil(-local.project(c.x(),Surface.SUMMIT.rise(),c.z()).z()*k.h/(2*step));
+        int below=(int)ceil(ry/step)+1,baseRow=below+lift;
+        int cols=2*(int)ceil(rx/step)+3,rows=baseRow+below+1;
         boolean[] inside=new boolean[rows*cols];
         var across=local.ray(2d*step/k.w,0,0);
         double dx=across.x()-c.x(),dz=across.z()-c.z();
         for(int j=1;j<rows-1;j++){
-            var mid=local.ray(0,(j-rows/2)*2d*step/k.h,0);
+            var mid=local.ray(0,(j-baseRow)*2d*step/k.h,0);
             for(int i=1;i<cols-1;i++){
                 int u=i-cols/2;
-                inside[j*cols+i]=c.contains(mid.x()+u*dx,mid.z()+u*dz);
+                inside[j*cols+i]=heights.covered(level,c,mid.x()+u*dx,mid.z()+u*dz,shift);
             }
         }
         var strips=new ArrayList<Strip>();
         for(int j=1;j<rows-1;j++){
-            int start=0,run=0,y=(j-rows/2)*step-step/2;
+            int start=0,run=0,y=(j-baseRow)*step-step/2;
             for(int i=1;i<cols;i++){
                 int p=j*cols+i;
                 int color=!inside[p]?0:inside[p-1]&&inside[p+1]&&inside[p-cols]&&inside[p+cols]?1:2;
@@ -71,20 +113,23 @@ final class ThreatHud {
     }
     static void ground(GuiGraphics g,Camera camera,VaultNet.Frame f){
         Battle b=current(f);
-        if(b==null||b.casts().isEmpty())return;
+        if(b==null||b.casts().isEmpty()){CACHE.clear();return;}
+        Level level=Minecraft.m_91087_().f_91073_;
+        if(level!=world.get()){CACHE.clear();world=new WeakReference<>(level);}
+        int deck=VaultView.ground()-1;
         int w=g.m_280182_(),h=g.m_280206_();
         if(w<1||h<1)return;
         // GuiGraphics.drawManaged batches all strips, including multi-zone attacks.
         g.m_286007_(() -> {
             for(Cast c:b.casts()){
-                var p=camera.project(c.x(),VaultView.ground(),c.z());
+                var p=camera.project(c.x(),deck+1,c.z());
                 int cx=sx(w,p.x()),cy=sy(h,p.z());
-                var key=new Key(c.move(),c.dx(),c.dz(),camera.halfHeight(),camera.aspect(),w,h);
+                var key=new Key(c.move(),c.x(),c.z(),c.dx(),c.dz(),deck,camera.halfHeight(),camera.aspect(),w,h);
                 boolean risk=danger(c);
                 int alpha=42+38*charge(c,100)/100+(risk?16:0);
                 int fill=(alpha<<24)|(risk?0xff3029:0xff8d23);
                 int edge=c.left()<=4?0xfffff2c7:risk?0xf5ff5847:0xeaffbe61;
-                for(Strip s:mask(key,c)){
+                for(Strip s:mask(key,c,level)){
                     int x=max(0,cx+s.x),y=max(0,cy+s.y);
                     box(g,x,y,min(w,cx+s.right)-x,min(h,cy+s.bottom)-y,s.edge?edge:fill);
                 }

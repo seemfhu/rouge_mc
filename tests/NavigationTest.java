@@ -31,23 +31,23 @@ public class NavigationTest {
     static Grid map=t->tiles.getOrDefault(t,VOID);
     // Both the feet and head must clear the floor, as in VaultView.terrain.
     static boolean blocked(Column c){
-        return c.blocks().stream().anyMatch(b->b.y()==Y+2||b.y()==Y+1&&!b.block().equals("moss_carpet"));
+        return !c.walkable();
     }
     static void install(List<Column> cols){
-        for(var c:cols)tiles.put(new Tile(c.x(),c.z()),blocked(c)?BLOCKED:FLOOR);
+        for(var c:cols)tiles.put(new Tile(c.x(),c.z()),blocked(c)?BLOCKED:Surface.level(c.halfSteps()));
     }
     static void checkPath(Point a,Point b){
         var path=Navigation.route(a,b,map);
         if(path.isEmpty())throw new AssertionError("no route from "+a+" to "+b+" surface "+map.at(b.tile()));
         for(Point q:path){
-            check(map.at(q.tile())==FLOOR&&q.distance(a)<2.3);
+            check(Navigation.permitted(a.tile(),q.tile(),map)&&q.distance(a)<2.3);
             if(q.tile().x()!=a.tile().x()&&q.tile().z()!=a.tile().z()){
-                check(map.at(new Tile(a.tile().x(),q.tile().z()))==FLOOR);
-                check(map.at(new Tile(q.tile().x(),a.tile().z()))==FLOOR);
+                check(map.at(new Tile(a.tile().x(),q.tile().z())).walkable());
+                check(map.at(new Tile(q.tile().x(),a.tile().z())).walkable());
             }
             a=q;
         }
-        check(a.distance(b)<(map.at(b.tile())==FLOOR?.51:1.51));
+        check(a.distance(b)<(map.at(b.tile()).walkable()?.51:1.51));
     }
     public static void main(String[] args){
         projection();
@@ -60,7 +60,7 @@ public class NavigationTest {
             install(bridge(id));install(bridge(id+1));
             var a=new Point(.5,center(id)+5.5);
             var b=new Point(.5,center(id+2)+2.5);
-            check(map.at(a.tile())==FLOOR&&map.at(b.tile())==FLOOR);
+            check(map.at(a.tile()).walkable()&&map.at(b.tile()).walkable());
             checkPath(a,new Point(-2.5,center(id)+5.5));
             checkPath(b,new Point(-2.5,center(id+2)+5.5));
             checkPath(a,new Point(.5,center(id)-7.5));
@@ -72,7 +72,7 @@ public class NavigationTest {
             }
             for(int dir:new int[]{-1,1}){
                 var mid=new Point(dir*ISLE+.5,center(id+1)+2.5);
-                check(map.at(mid.tile())==FLOOR);
+                check(map.at(mid.tile()).walkable());
                 checkPath(a,mid);
                 checkPath(mid,new Point(dir*ISLE-2.5,center(id+1)+5.5));
                 checkPath(a,new Point(dir*ISLE+.5,center(id)-GAP/2+.5));
@@ -84,7 +84,7 @@ public class NavigationTest {
                 for(int j=-8;j<=8;j+=2)for(int x=-8;x<=8;x+=2){
                     for(var start:List.of(a,mid,b)){
                         var target=new Point((start==mid?dir*ISLE:0)+x+.5,center(id+(start==a?0:start==mid?1:2))+j+.5);
-                        if(map.at(target.tile())==FLOOR){checkPath(start,target);paths++;}
+                        if(map.at(target.tile()).walkable()){checkPath(start,target);paths++;}
                     }
                 }
             }

@@ -107,7 +107,9 @@ final class Scenery {
             case 4 -> {
                 crystal(-6,-6,9,"obsidian",p.glass(),p.gem());
                 crystal(6,-6,6,"polished_blackstone","red_stained_glass","shroomlight");
-                plinth(-8,0,p.base(),p.crest(),p.trim(),"soul_lantern");
+                // Leave two lanes through the west bastion for the stone king.
+                if(boss)plinth(-8,0);
+                else plinth(-8,0,p.base(),p.crest(),p.trim(),"soul_lantern");
             }
             case 5 -> {
                 coral(-6,-6);coral(6,-6);

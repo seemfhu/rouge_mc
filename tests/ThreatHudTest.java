@@ -4,6 +4,8 @@ import java.util.*;
 import io.embercrypt.client.VaultView;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraftforge.client.event.RenderGuiEvent;
 import static io.embercrypt.CombatTest.check;
 import static io.embercrypt.Battle.*;
@@ -48,6 +50,49 @@ public class ThreatHudTest {
     static Battle state(List<Cast> attacks,int recovery){
         return new Battle(ROOM,ORIGIN,0,7,80,260,3,recovery,attacks);
     }
+    static boolean painted(Canvas canvas,Navigation.Camera cam,double x,double rise,double z){
+        var p=cam.project(x,FLOOR+rise,z);
+        int col=(int)Math.round((1+p.x())*canvas.width/2),row=(int)Math.round((1+p.z())*120);
+        return canvas.filled.get(row*canvas.width+col);
+    }
+    static void raised(Canvas canvas)throws Exception{
+        var mc=Minecraft.m_91087_();
+        var stage=new TierTest.Floor(){
+            int reads;
+            public BlockState m_8055_(BlockPos pos){reads++;return super.m_8055_(pos);}
+        };
+        stage.y=FLOOR-1;mc.f_91073_=stage;
+        // Place one real column at each height on a screen-horizontal line, with
+        // a wall at the left end and a void at the right end.
+        var columns=Arena.room(ROOM);
+        for(int x=-3;x<=2;x++){
+            int step=x+2;
+            var column=columns.stream().filter(c->step<0?!c.walkable():c.walkable()&&c.halfSteps()==step)
+                .findFirst().orElseThrow();
+            stage.build(new Arena.Column(x,(int)Math.floor(Z)-x,column.blocks()));
+        }
+        var cam=new Navigation.Camera(X,FLOOR+1.16,Z,VaultView.halfHeight(),VaultView.aspect());
+        VaultView.anchor(X,cam.y(),Z);
+        var strike=new Cast(41,Move.QUAKE,X,Z,1,0,9,24);
+        canvas.draw(state(List.of(strike),0));
+        for(int i=-3;i<=3;i++){
+            boolean floor=i>=-2&&i<=2;
+            check(painted(canvas,cam,X+i,floor?(i+2)*.5:0,Z-i)==floor,"wall/step/void "+i);
+            if(i>=0&&i<=2)check(!painted(canvas,cam,X+i,0,Z-i),"no duplicate at old height "+i);
+        }
+        int reads=stage.reads;
+        check(reads>0&&reads<400,"bounded column queries "+reads);
+        canvas.draw(state(List.of(strike.countdown(5)),0));
+        check(stage.reads==reads,"countdown reuses footprint");
+        canvas.draw(state(List.of(new Cast(41,Move.QUAKE,X+9,Z,1,0,9,24)),0));
+        check(canvas.filled.isEmpty(),"same shape at different position");
+        stage.reads=0;
+        canvas.draw(state(List.of(new Cast(41,Move.SHARD,X,Z,1,0,9,24)),0));
+        check(stage.reads>0&&stage.reads<400,"narrow lane skips empty regions "+stage.reads);
+        mc.f_91073_=new TierTest.Floor();
+        canvas.draw(state(List.of(strike),0));
+        check(canvas.filled.isEmpty(),"no previous-level mask");
+    }
     static boolean hit(Cast cast,Navigation.Camera camera,int w,int x,int y){
         var p=camera.ray(2d*x/w-1,y/120d-1,FLOOR);
         return cast.contains(p.x(),p.z());
@@ -74,7 +119,9 @@ public class ThreatHudTest {
     public static void main(String[] args)throws Exception{
         RuntimeTest.main(args);new EmberCrypt();
         var mc=Minecraft.m_91087_();var hero=new ClientTest.Hero();
-        hero.x=X;hero.z=Z;mc.f_91074_=hero;mc.f_91073_=new AimTest.Ground();
+        hero.x=X;hero.z=Z;mc.f_91074_=hero;mc.f_91073_=new TierTest.Floor(){
+            public BlockState m_8055_(BlockPos pos){return state(pos.m_123342_()==FLOOR-1?"stone":"air");}
+        };
         frame(1,0);
         var hud=new Canvas(400);
         var small=new Canvas(320);
@@ -83,6 +130,7 @@ public class ThreatHudTest {
             checkRegion(hud,cast,X,Z);
             checkRegion(small,cast,X+.73,Z-.61);
         }
+        raised(hud);
         var near=new Cast(41,Move.RUNE,X,Z,1,0,12,24);
         var far=new Cast(42,Move.WARD,X+5,Z,1,0,5,24);
         var focus=state(List.of(far,near),0);
@@ -106,6 +154,6 @@ public class ThreatHudTest {
         var delay=VaultView.class.getDeclaredField("evadeTicks");delay.setAccessible(true);
         check(delay.getInt(null)==13,"manual dash suspends pursuit through impact");
         VaultNet.clear();check(VaultNet.battle()==null,"world unload");
-        System.out.println("Pass (HUD doubles): "+Move.values().length+" threat masks at two widths, warning priority, stagger, clipping, stale packets and choice screens.");
+        System.out.println("Pass (HUD doubles): "+Move.values().length+" threat masks at two widths, 5 elevations, walls, voids, cache lifetime, priority, stagger, clipping and stale packets.");
     }
 }

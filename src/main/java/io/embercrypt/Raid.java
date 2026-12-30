@@ -5,7 +5,6 @@ import static io.embercrypt.Relics.*;
 import static java.lang.Math.*;
 import java.util.*;
 import java.util.concurrent.ThreadLocalRandom;
-import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerPlayer;
@@ -246,10 +245,13 @@ public final class Raid {
                 double a=toRadians(msg.argument()),x=-sin(a),z=cos(a);
                 int deck=height(EmberCrypt.session(level).id());
                 // A physical impulse, never a teleport. Require a solid approach.
-                for(double d=.3;d<=2.7;d+=.3){
-                    int bx=(int)floor(p.m_20185_()+x*d),bz=(int)floor(p.m_20189_()+z*d);
-                    if(level.m_8055_(new BlockPos(bx,deck,bz)).m_60795_()
-                      ||!level.m_8055_(new BlockPos(bx,deck+1,bz)).m_60795_())return;
+                var start=new Navigation.Point(p.m_20185_(),p.m_20189_()).tile();
+                var cache=new HashMap<Navigation.Tile,Navigation.Surface>();
+                Navigation.Grid grid=q->cache.computeIfAbsent(q,k0->Ground.read(level,k0.x(),deck,k0.z()));
+                for(int j=1;j<=10;j++){
+                    var next=new Navigation.Point(p.m_20185_()+x*j*.3,p.m_20189_()+z*j*.3).tile();
+                    if(!Navigation.permitted(start,next,grid))return;
+                    start=next;
                 }
                 k.dash=k.dashTime();
                 if(k.has(Sigil.GALE))r.skills.effects.step(p,EmberCrypt.session(level),k.shockPower()*.7f);
