@@ -9,6 +9,9 @@ import static java.lang.Math.*;
 /** Water-city floor receivers and their static lighting, in court-local coordinates.
  * The worker reads only the immutable plan. No game or OpenGL objects cross threads. */
 final class ShadeField {
+    // A single low moon over the northwest bank. Keep its direction fixed
+    // across floor receivers and water, independent of camera translation.
+    static final float MOON_X=1.10f,MOON_Z=.48f,SPREAD=.0125f;
     static final int HALF=64, SIDE=128, SCALE=8, SIZE=SIDE*SCALE;
     static final int LIGHT_SCALE=4, LIGHT_SIZE=SIDE*LIGHT_SCALE;
     private static final int PLANE=SIDE*SIDE, HEIGHT=20;
@@ -73,14 +76,14 @@ final class ShadeField {
         for(int gate:new int[]{Moon.WEST,Moon.EAST})if((key.gates&(1<<gate))!=0)
             for(int i=0;i<MoonCity.span(atlas,gate);i++)load(MoonCity.segment(atlas,gate,i));
         if(key.sealed>=0&&key.sealed<atlas.nodes().size())load(MoonCity.seal(atlas,key.sealed,true));
-        // Conservative footprint of all five moon directions, over receiver
+        // Conservative footprint of the narrow moon disc, over receiver
         // heights 1..2. Empty courtyards need no rays, and near a post we
         // only visit the few occupied storeys which can cast onto a tile.
         for(int q=PLANE;q<ceiling;q++){
             if(volume[q]==EMPTY)continue;
             int h=q/PLANE,x=q%SIDE,z=q/SIDE%SIDE;
-            int x0=x+(int)(max(0,h-2)*.59f),x1=min(SIDE-1,x+(int)ceil(h*.73f));
-            int z0=max(0,z-(int)ceil(h*.32f)),z1=z-(int)(max(0,h-2)*.18f);
+            int x0=x+(int)(max(0,h-2)*(MOON_X-SPREAD)),x1=min(SIDE-1,x+(int)ceil(h*(MOON_X+SPREAD)));
+            int z0=max(0,z-(int)ceil(h*(MOON_Z+SPREAD))),z1=z-(int)(max(0,h-2)*(MOON_Z-SPREAD));
             for(int j=z0;j<=z1;j++)for(int i=x0;i<=x1;i++)casters[j*SIDE+i]|=1<<h;
         }
         // Mirror Ground.read's full-block risers, lower slabs and two cells of headroom.
@@ -97,7 +100,7 @@ final class ShadeField {
     }
     // All receivers share one of three elevations. Walk each moon ray once
     // per subtexel and reuse its ordered voxel offsets at every matching tile.
-    // The five directions diverge with height, keeping contact shadows sharp.
+    // One dominant ray, with two close edge taps for a sub-block penumbra.
     private static final class Ray {
         private final int[] cells=new int[HEIGHT*3];
         private final float[] weights=new float[cells.length];
@@ -108,7 +111,7 @@ final class ShadeField {
             while(h<HEIGHT){
                 cells[count]=h*PLANE+z*SIDE+x;
                 // Negative weight skips lower slabs when entering above half height.
-                weights[count++]=max(.44f,1-.042f*time)*(height+time<h+.5f?1:-1);
+                weights[count++]=max(.76f,1-.017f*time)*(height+time<h+.5f?1:-1);
                 if(ty<=tx&&ty<=tz){first[++h]=count;time=ty;ty++;}
                 else if(tx<tz){x--;time=tx;tx+=1/dx;}
                 else{z++;time=tz;tz+=1/dz;}
@@ -121,7 +124,7 @@ final class ShadeField {
                 int type=volume[q];
                 if(type==EMPTY||type==SLAB&&weights[i]<0)continue;
                 if(q%SIDE>p%SIDE)break; // left edge
-                float density=type==GLASS?.24f:type>=LIGHT?.48f:1;
+                float density=type==GLASS?.16f:type>=LIGHT?.53f:type==PARTIAL?.65f:1;
                 if(type==LEAVES){
                     // Stable, clustered gaps in the canopy, shared by neighbouring taps.
                     int n=(sample^q*31)*0x9e3779b9;
@@ -137,8 +140,9 @@ final class ShadeField {
         var beams=new Ray[3*SCALE*SCALE][];
         for(int k=0;k<beams.length;k++){
             float u=(k%SCALE+.5f)/SCALE,v=(k/SCALE%SCALE+.5f)/SCALE,y=1+(k/(SCALE*SCALE))*.5f;
-            beams[k]=new Ray[]{new Ray(u,v,y,.66f,.25f),new Ray(u,v,y,.59f,.22f),
-                new Ray(u,v,y,.73f,.28f),new Ray(u,v,y,.63f,.32f),new Ray(u,v,y,.69f,.18f)};
+            beams[k]=new Ray[]{new Ray(u,v,y,MOON_X,MOON_Z),
+                new Ray(u,v,y,MOON_X+SPREAD,MOON_Z-SPREAD),
+                new Ray(u,v,y,MOON_X-SPREAD,MOON_Z+SPREAD)};
         }
         return beams;
     }
@@ -166,8 +170,8 @@ final class ShadeField {
             if(mask!=0){
                 Ray[] rays=BEAMS[((int)(y*2)-2)*SCALE*SCALE+j*SCALE+i];
                 int sample=(p*4+(j>>1))*4+(i>>1);
-                for(var ray:rays)cast+=ray.cast(volume,low,high,p,sample);
-                cast/=rays.length;
+                cast=.66f*rays[0].cast(volume,low,high,p,sample)
+                    +.17f*(rays[1].cast(volume,low,high,p,sample)+rays[2].cast(volume,low,high,p,sample));
             }
             float edge=1,contact=1,entry=1;
             for(int k=0;k<8;k++){
@@ -217,8 +221,8 @@ final class ShadeField {
     private void lamp(float[] light,int p,int h,int type){
         boolean flush=floors[p]==h+1&&h>=0;
         float y=h<0?.04f:flush?h+1.04f:h+.5f;
-        float radius=h<0?3.2f:flush?2.7f:4.8f;
-        float power=h<0?.52f:flush?.48f:1.05f;
+        float radius=h<0?3.2f:flush?2.35f:5.75f;
+        float power=h<0?.48f:flush?.36f:1.44f;
         int colour=COLOUR[type-LIGHT];
         float r=(colour>>16)/255f,g=((colour>>8)&255)/255f,b=(colour&255)/255f;
         int cx=p%SIDE,cz=p/SIDE,reach=(int)(radius+.5f);

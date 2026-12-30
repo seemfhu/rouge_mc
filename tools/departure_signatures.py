@@ -20,3 +20,8 @@ classes["AttributeModifier"]=(path,"private Operation op;"+body.replace('ADDITIO
 extend("AttributeInstance","public double m_22115_(){return 1;} public java.util.Set<AttributeModifier> m_22122_(){return java.util.Set.of();}")
 api('com.google.common.collect.Multimap','java.util.Collection<V> get(K key); default java.util.Collection<V> values(){return java.util.List.of();}default java.util.Collection<java.util.Map.Entry<K,V>> entries(){return java.util.List.of();}','interface','<K,V>')
 extend('ItemStack','public Multimap<Attribute,AttributeModifier> m_41638_(EquipmentSlot slot){return a->java.util.List.of();}')
+extend("TickEvent","public static class PlayerTickEvent extends TickEvent{public Player player;}")
+extend("Item","public ItemStack m_7968_(){Item owner=this;return new ItemStack(117,1,64){public Item m_41720_(){return owner;}};}")
+extend("Inventory",'''public boolean m_36054_(ItemStack s){
+ for(int i=0;i<36;i++)if(items[i].m_41619_()){items[i]=s.m_41777_();s.m_41774_(s.m_41613_());return true;}return false;
+}''')

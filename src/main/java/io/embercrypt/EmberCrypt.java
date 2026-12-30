@@ -50,7 +50,7 @@ public final class EmberCrypt {
             .then(Commands.m_82127_("leave").executes(EmberCrypt::leave))
             .then(Commands.m_82127_("status").executes(ctx->{
                 var p=ctx.getSource().m_81375_();
-                say(p,"2.5.0  ·  沉月光影  ·  "+(Criticals.present(p)?"神化暴击":"地牢暴击")+"  ·  "+NumberRules.ensure());
+                say(p,"2.6.0  ·  无尽潮汐  ·  "+(Criticals.present(p)?"神化暴击":"地牢暴击")+"  ·  "+NumberRules.ensure());
                 var provider=SkillBook.provider();
                 say(p,provider!=null&&provider.lightningReady()?"铁魔法连锁闪电可用":"连锁闪电使用地牢雷伤");
                 if(vault(p.m_284548_())&&session(p.m_284548_()).modern()){
@@ -130,7 +130,7 @@ public final class EmberCrypt {
             say(p,"维度未加载，请确认安装版本并用新世界测试。");return 0;
         }
         if(VaultNet.online()){
-            if(Passage.travelling(p))return 0;
+            if(Passage.travelling(p)||TidePrize.pending(p))return 0;
             return Departure.request(p,dest)?1:0;
         }
         return finishEntry(p)==null?0:1;
@@ -142,7 +142,7 @@ public final class EmberCrypt {
         if(dest==null)return null;
         NumberRules.ensure();
         var run=session(dest);
-        if(run.modern()&&(run.defeated||run.phase()==Journey.Phase.COMPLETE)){
+        if(run.modern()&&(run.defeated||run.inEndless()||run.phase()==Journey.Phase.COMPLETE)){
             if(dest.m_6907_().stream().anyMatch(Raid::valid)){
                 say(p,"队友仍在挑战，待本局结束后重新进入。");return null;
             }
@@ -170,7 +170,7 @@ public final class EmberCrypt {
         if(!Raid.valid(p)||Passage.travelling(p))return 0;
         var old=session(level);
         if(VaultNet.online()&&old.modern()&&old.phase()==Journey.Phase.COMPLETE)
-            return Departure.replay(p,old)?1:0;
+            return leave(p);
         if(old.phase()!=Journey.Phase.COMPLETE||level.m_6907_().size()!=1||p.f_36096_!=p.f_36095_){
             say(p,"通关后，独自在地牢内并关闭物品栏才能开始下一局。");return 0;
         }
@@ -191,7 +191,8 @@ public final class EmberCrypt {
         var server=p.m_284548_().m_7654_();
         if(!VaultNet.online()||p.m_284548_()!=server.m_129783_())return;
         var run=current(server.m_129880_(VAULT));
-        if(run==null||!run.modern()||run.origin!=cue.origin()||!run.defeated)return;
+        // The personal failure cue can outlive a teammate's final boss kill.
+        if(run==null||!run.modern()||run.origin!=cue.origin())return;
         VaultNet.present(p,new Tactics.Sheet(cue.room()/3+1,Tactics.FALLEN,run.origin,List.of(),List.of(),
                 Collections.nCopies(5,net.minecraft.world.item.ItemStack.f_41583_),List.of(),0));
     }
@@ -217,7 +218,7 @@ public final class EmberCrypt {
         if(!vault(p.m_284548_())||!p.m_6084_()||Passage.travelling(p))return 0;
         Passage.cancel(p);
         var run=session(p.m_284548_());
-        if(VaultNet.online()&&run.phase()==Journey.Phase.COMPLETE)
+        if(VaultNet.online()&&(run.inEndless()||run.phase()==Journey.Phase.COMPLETE))
             return Passage.victory(p,run)?1:0;
         return finishExit(p)?1:0;
     }

@@ -105,7 +105,7 @@ public final class WaterHudTest {
         WaterHud.key(50,start);check(SimpleChannel.last==null,"blank choice ignored");
         WaterHud.key(49,start);sent(VaultNet.EQUIP,27);
         set("water",new Water(ORIGIN,-1,0,1,false,List.of(),List.of(),ranks));
-        canvas.paint();check(canvas.labels.containsKey("没有可用武器"),"empty hand");
+        canvas.paint();check(canvas.labels.containsKey("请装备法术书"),"empty hand");
         var draft=frame(29,2,0);set("latest",draft);
         set("water",new Water(ORIGIN,29,5,3,true,List.of(),List.of(Card.CHANCE,Card.CRIT,Card.ECLIPSE),ranks));
         canvas.paint();check(canvas.labels.containsKey(Card.ECLIPSE.requires()),"evolution recipe");
@@ -140,7 +140,7 @@ public final class WaterHudTest {
         WaterHud.key(66,manual);sent(VaultNet.HUNT,1);
         canvas.point(w/2,h/2);check(!WaterHud.click(w,h,manual),"playfield remains clickable");
         set("latest",frame(0,Journey.Phase.COMPLETE.ordinal(),0));canvas.paint();
-        check(canvas.labels.keySet().stream().anyMatch(s->s.contains("再战")&&s.contains("返回")),"finish");
+        check(canvas.labels.keySet().stream().anyMatch(s->s.contains("挑战完成")&&s.contains("结算")),"finish");
     }
     public static void main(String[] args)throws Exception{
         Minecraft.m_91087_().f_91074_=new LocalPlayer();

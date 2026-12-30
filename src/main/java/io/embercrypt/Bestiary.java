@@ -251,6 +251,7 @@ enum Bestiary {
         };
     }
     static List<Bestiary> party(Journey run){
+        if(run.inEndless())return run.endurance.party(run);
         if(Moon.city(run.atlas())&&Moon.gate(run.node())&&Moon.gates(run.visited())>0
                 &&Moon.first(run.visited())!=run.node()){
             if(!run.modern())return List.of(LOCKKEEPER);
@@ -273,6 +274,9 @@ enum Bestiary {
         return placed(room,origin,room%3==1?side*Arena.ISLE:0,origin+Arena.center(room),slot,level);
     }
     String placed(int room,int origin,int x,int z,int slot,net.minecraft.server.level.ServerLevel level){
+        return placed(room,origin,x,z,slot,level,health(room/3),false);
+    }
+    String placed(int room,int origin,int x,int z,int slot,net.minecraft.server.level.ServerLevel level,int hp,boolean endless){
         if(leader())z-=2;
         // The gate mouths at z = +/-6 must be clear for either approach.
         // Original hall slots and every legacy formation keep their offsets.
@@ -284,7 +288,7 @@ enum Bestiary {
             case 4 -> {x+=5;z++;}
             default -> throw new IllegalArgumentException("Unexpected guard slot "+slot);
         }
-        int hp=health(room/3);
+        String mode=endless?"\"ec_endless\",":"";
         String color=leader()?"gold":stop>=5?"aqua":"white";
         String gear=weapon.isEmpty()?"":",HandItems:[{id:\"minecraft:"+weapon+"\",Count:1b},{}],HandDropChances:[0f,0f]";
         String extra=switch(body){
@@ -295,7 +299,7 @@ enum Bestiary {
         // Live vanilla mobs supply the models. All voluntary attacks are telegraphed.
         return "summon minecraft:"+body+" "+(x+.5)+" "+FoeMotion.spawnY(level,room,x,z,wide())+" "+(z+.5)+
             " {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,CanPickUpLoot:0b,DeathLootTable:\"minecraft:empty\","+
-            "Tags:[\"ec_guard_"+room+"\",\"ec_duel_"+ordinal()+"\",\"ec_run_"+origin+"\"],"+
+            "Tags:["+mode+"\"ec_guard_"+room+"\",\"ec_duel_"+ordinal()+"\",\"ec_run_"+origin+"\"],"+
             "CustomName:'{\"text\":\""+title()+"\",\"color\":\""+color+"\"}',CustomNameVisible:"+(leader()?0:1)+"b,"+
             "Attributes:[{Name:\"minecraft:generic.max_health\",Base:"+hp+"d},"+
             "{Name:\"minecraft:generic.knockback_resistance\",Base:1d}],Health:"+hp+"f"+gear+extra+"}";

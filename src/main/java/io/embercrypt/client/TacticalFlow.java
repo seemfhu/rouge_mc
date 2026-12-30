@@ -16,7 +16,7 @@ final class TacticalFlow {
         pending=null;retry=request=grace=0;VaultNet.resetSheets();
     }
     private static boolean victory(VaultNet.Frame f){
-        return f!=null&&Moon.series(f.seed())&&f.phase()==Journey.Phase.COMPLETE.ordinal();
+        return f!=null&&Moon.series(f.seed())&&f.endless()==0&&f.phase()==Journey.Phase.COMPLETE.ordinal();
     }
     static boolean intercept(ScreenEvent.Opening e){
         if(!VaultView.inside()||!(e.getNewScreen() instanceof InventoryScreen||
@@ -46,7 +46,7 @@ final class TacticalFlow {
                 mc.f_91080_!=null&&!(mc.f_91080_ instanceof TacticalScreen))return;
         if(pending!=null){
             var s=pending;pending=null;
-            if(s.mode()==Tactics.PREP||s.mode()==Tactics.FALLEN){
+            if(s.mode()==Tactics.PREP||s.mode()==Tactics.FALLEN||s.mode()==Tactics.WON||s.mode()==Tactics.END_WIN){
                 if(!inside)TacticalScreen.open(s);
                 return;
             }

@@ -104,7 +104,13 @@ public final class Raid {
         if(e.isCanceled()||!(e.getEntity() instanceof ServerPlayer p)||!EmberCrypt.vault(p.m_284548_()))return;
         var level=p.m_284548_();
         var run=EmberCrypt.session(level);
-        if(!run.modern())return;
+        if(!run.modern()&&!Passage.extracting(p))return;
+        if(Passage.extracting(p)||run.inEndless()||run.phase()==Journey.Phase.COMPLETE){
+            e.setCanceled(true);
+            p.m_21153_(p.m_21233_());
+            if(run.inEndless())Endless.withdraw(p,run);
+            return;
+        }
         reset(p);
         p.getPersistentData().m_128469_(PERSIST).m_128473_(CAMPAIGN);
         // Keep the shared floor for surviving teammates. Once empty, the next
@@ -125,7 +131,10 @@ public final class Raid {
             // earned this defeat if and only if the guard belongs to its live court.
             if(run.phase()!=Journey.Phase.COMBAT||!Encounter.tagged(m,run))return;
             var foe=Bestiary.identify(m.m_19880_());
-            for(var member:level.m_6907_())if(valid(member))of(member).dive.kill(member,run,m,foe);
+            if(run.inEndless()&&m.m_19880_().contains("ec_endless")&&foe!=null)
+                run.endurance.killed(run,new VaultWorld(level,run));
+            for(var member:level.m_6907_())
+                if(valid(member)&&!Passage.travelling(member))of(member).dive.kill(member,run,m,foe);
             return;
         }
         if(!(e.getSource().m_7639_() instanceof ServerPlayer p)||p.m_284548_()!=level)return;
@@ -147,7 +156,7 @@ public final class Raid {
         }
     }
     static boolean valid(ServerPlayer p){
-        return p.m_6084_()&&!p.m_5833_()&&!p.m_20159_()&&EmberCrypt.vault(p.m_284548_());
+        return p.m_6084_()&&!p.m_5833_()&&!p.m_20159_()&&EmberCrypt.vault(p.m_284548_())&&!Passage.foreignReturn(p);
     }
     static List<Mob> guards(ServerPlayer p,int room,double range){
         double x=p.m_20185_(),y=p.m_20186_(),z=p.m_20189_();
@@ -186,7 +195,8 @@ public final class Raid {
         return prey;
     }
     void water(ServerPlayer p,Journey run,boolean ready){
-        apply(p,run.phase()!=Journey.Phase.COMPLETE);dive.tick(p,run,this,ready);
+        // The victory choice may continue this exact build into the arena.
+        apply(p,true);dive.tick(p,run,this,ready);
     }
     boolean update(ServerPlayer p,Journey run,boolean nearby){
         if(dive!=null){
@@ -253,7 +263,7 @@ public final class Raid {
         return kit.offer==0;
     }
     static void action(ServerPlayer p,VaultNet.Action msg){
-        if(!valid(p)||p.f_36096_!=p.f_36095_)return;
+        if(!valid(p)||Passage.travelling(p)||p.f_36096_!=p.f_36095_)return;
         var level=p.m_284548_();
         Raid r=of(p);Kit k=r.kit;
         long now=level.m_46467_();

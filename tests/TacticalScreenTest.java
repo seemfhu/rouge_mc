@@ -55,7 +55,7 @@ public final class TacticalScreenTest {
         void key(int n){MC.f_91080_.m_7933_(n,0,0);}
     }
     static Sheet sheet(int mode,int flags){
-        var options=List.of(item(6),item(7,Weapon.AXE),item(8,Weapon.BOW),item(9,Weapon.SPELL));
+        var options=List.of(item(6),item(7,Weapon.AXE),item(8,Weapon.BOW),item(9,Weapon.SPELL),item(10,Weapon.SPELL));
         if(mode==Tactics.BOOK)options=options.subList(2,3);
         return new Sheet(77,mode,ORIGIN,options,options.stream().map(c->new Stats(2400,1800,c.id()*100,168,2600,20500,10650)).toList(),
             List.of(item(13).icon(),item(14).icon(),item(15).icon(),item(16).icon(),ItemStack.f_41583_),
@@ -73,19 +73,22 @@ public final class TacticalScreenTest {
         g.show();g.at("星海落瀑");g.key(69);
         TacticalScreen.open(preparation);g.show();
         g.key(51);g.show();g.at("奥术祝福总等级 2 → 魔法箭 · 5 → 星海落瀑");g.key(49);g.show();
-        g.at("出征准备");g.at("6");
-        g.click("→");g.show();g.at("7");int[] place=g.at("#7");
-        g.show(place[0],place[1]);check(g.hover!=null&&g.hover.type==7,"real item tooltip");
-        g.key(50);g.show();g.at("8");
+        g.at("出征准备");g.at("9");g.at("弓  ·  敬请期待");g.at("剑与斧  ·  敬请期待");
+        g.click("→");g.show();g.at("10");int[] place=g.at("#10");
+        g.show(place[0],place[1]);check(g.hover!=null&&g.hover.type==10,"real item tooltip");
+        g.key(50);g.show();g.at("10");
         check(SimpleChannel.last==null,"preview is local");
-        g.click("确认出征");sentDecision(Tactics.CONFIRM,77,8);
+        g.click("确认出征");sentDecision(Tactics.CONFIRM,77,10);
         TacticalScreen.open(sheet(Tactics.REPLAY,15));g.show();g.at("返回结算");
         g.key(256);sentDecision(Tactics.CANCEL,77,0);
         TacticalScreen.open(sheet(Tactics.PREP,Tactics.RESUME));g.show();
-        g.key(262);g.key(257);sentDecision(Tactics.CONFIRM,77,7);
+        g.key(262);g.key(257);sentDecision(Tactics.CONFIRM,77,10);
+        TacticalScreen.open(new Sheet(78,Tactics.PREP,ORIGIN,List.of(new Loadout.Choice(15,Weapon.SPELL,ItemStack.f_41583_)),
+            preparation.stats().subList(3,4),preparation.gear(),List.of(),0));
+        g.show();g.at("基础法术书");g.at("仅本局生效");g.key(257);sentDecision(Tactics.CONFIRM,78,15);
         TacticalScreen.open(new Sheet(79,Tactics.PREP,ORIGIN,List.of(),List.of(),
             Collections.nCopies(5,ItemStack.f_41583_),List.of(),Tactics.NO_SPACE));
-        g.show();g.at("没有可用武器");g.key(257);check(SimpleChannel.last==null,"cannot confirm empty loadout");
+        g.show();g.at("没有可用法术书");g.key(257);check(SimpleChannel.last==null,"cannot confirm empty loadout");
         g.click("返回整理");sentDecision(Tactics.CANCEL,79,0);
         TacticalScreen.open(sheet(Tactics.BOOK,0));g.show();
         g.key(264);g.show();check(!g.labels.containsKey("#20"),"next charm page");
@@ -98,7 +101,10 @@ public final class TacticalScreenTest {
         check(SimpleChannel.last==null,"two-step leave");g.click("取消");g.show();g.click("退出地牢");g.show();
         g.click("确认离开");sentDecision(Tactics.LEAVE,ORIGIN,0);
         Frame done=frame(0,Journey.Phase.COMPLETE.ordinal(),0);
-        TacticalScreen.victory(done);g.show();g.click("1  再战一局");sentDecision(Tactics.AGAIN,ORIGIN,0);
+        TacticalScreen.victory(done);g.show();g.click("1  无尽挑战");sentDecision(Tactics.ENDLESS,ORIGIN,0);
+        TacticalScreen.open(new Sheet(4,Tactics.END_WIN,ORIGIN,List.of(),List.of(),preparation.gear(),List.of(),0));
+        g.show();g.at("水城宝匣  ×  4");g.at("八层通关   ·   无尽守住 3 层");
+        g.click("1  再战一局");sentDecision(Tactics.REENTER,ORIGIN,0);
         TacticalScreen.victory(done);g.show();g.key(50);sentDecision(Tactics.LEAVE,ORIGIN,0);
     }
     public static void main(String[] args)throws Exception{

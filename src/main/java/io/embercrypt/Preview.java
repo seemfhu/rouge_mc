@@ -88,7 +88,13 @@ final class Preview {
             if(slot<0)return;
             var inventory=p.m_150109_();
             var before=inventory.m_8020_(inventory.f_35977_);
-            var after=slot==41?ItemStack.f_41583_:inventory.m_8020_(slot);
+            if(slot==Loadout.LOAN){
+                // With a full bag the basic book overlays the selected slot.
+                boolean room=false;
+                for(int i=0;i<36;i++)if(inventory.m_8020_(i).m_41619_()){room=true;break;}
+                if(!room)return;
+            }
+            var after=slot==41||slot==Loadout.LOAN?ItemStack.f_41583_:inventory.m_8020_(slot);
             if(before==after)return;
             change(before,after,EquipmentSlot.MAINHAND);
             if(slot==40)change(after,before,EquipmentSlot.OFFHAND);
@@ -122,7 +128,7 @@ final class Preview {
         if(active==null){
             b.activate(w);
             if(w==Weapon.SPELL){
-                var view=Weapon.book(c.icon());
+                var view=c.view();
                 b.book(view.slots());
                 String kind=switch(view.affinity()){
                     case FIRE->"fire";case ICE->"ice";case LIGHTNING->"lightning";default->"ender";

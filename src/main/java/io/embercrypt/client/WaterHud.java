@@ -42,7 +42,7 @@ final class WaterHud {
         boolean multiple(){return items.size()>1;}
         void turn(int by){
             index=floorMod(index+by,items.size());
-            if(family==Family.BOOK)book=Weapon.book(choice().icon());
+            if(family==Family.BOOK)book=choice().view();
         }
     }
     private static Water current(Frame f){
@@ -173,6 +173,11 @@ final class WaterHud {
         icon(g,1,11,11,14);
         meter(g,28,15,73,6,round(73*min(1f,(float)hp/cap)),0xffdc5268,0xffffa590);
         center(g,126,14,fit(hp+"/"+cap,46),WHITE);
+        if(f.endless()>0){
+            label(g,13,26,"无尽挑战  ·  第 "+f.endless()+" 层",GOLD);
+            label(g,13,37,"构筑锁定  ·  已守住 "+(f.endless()-1)+" 层",MINT);
+            return;
+        }
         label(g,13,26,"Lv."+d.level(),MINT);
         int xp=min(Blessings.GOAL,d.xp());
         for(int i=0;i<Blessings.GOAL;i++)meter(g,53+i*12,28,10,4,i<xp?10:0,0xff319fab,MINT);
@@ -310,6 +315,7 @@ final class WaterHud {
         };
     }
     private static String hint(Rack r){
+        if(r.choice().loan())return "仅本局生效 · 追踪飞弹 · 奥术共鸣";
         return switch(r.choice().weapon()){
             case SPELL->"追踪飞弹 · "+element(r.book.affinity())+"共鸣 · 书内法术加成 +"+r.book.bonus()+"%";
             case BOW->"自动拉开距离 · 继承力量、冲击和火矢";
@@ -317,6 +323,17 @@ final class WaterHud {
             case SWORD->"贴身连击 · 近战减伤 12%";
             default->"空手出战 · 使用近战祝福";
         };
+    }
+    // A HUD-only grimoire, never an inventory item.
+    static void basicBook(GuiGraphics g,int x,int y){
+        box(g,x+1,y+3,14,12,0xff192441);
+        box(g,x+2,y+2,12,12,0xfff8d490);
+        box(g,x+2,y+1,12,11,0xff453890);
+        box(g,x+3,y+1,2,11,0xff897aea);
+        box(g,x+6,y+5,7,3,0xff68cbea);
+        box(g,x+8,y+3,3,7,0xff68cbea);
+        box(g,x+8,y+5,3,3,0xfff1fffe);
+        box(g,x+5,y+12,2,4,0xffd27155);
     }
     private static void equipment(GuiGraphics g,Deck deck,int i,boolean hot,int turn){
         Rack rack=racks.get(i);
@@ -340,10 +357,11 @@ final class WaterHud {
         box(g,cx-15,y+20,30,21,rgb|0x0d000000);
         box(g,cx-12,y+19,24,23,rgb|0x14000000);
         box(g,cx-9,y+21,18,19,rgb|0x15000000);
-        if(item.m_41619_())icon(g,28,cx-8,y+22,16);
+        if(choice.loan())basicBook(g,cx-8,y+22);
+        else if(item.m_41619_())icon(g,28,cx-8,y+22,16);
         else g.m_280480_(item,cx-8,y+22);
         var name=item.m_41619_()?null:item.m_41786_();
-        center(g,cx,y+45,fit(name==null?weapon.title:name.getString(),w-8),WHITE);
+        center(g,cx,y+45,fit(choice.loan()?"基础法术书":name==null?weapon.title:name.getString(),w-8),WHITE);
         box(g,x+8,y+58,w-16,1,EDGE);
         box(g,cx-2,y+57,4,3,tone);
         center(g,cx,y+65,passive(weapon),tone);
@@ -454,8 +472,8 @@ final class WaterHud {
         int hot=deck.hover(px,py),cx=w/2,y=deck.top;
         if(deck.size==0){
             frame(g,cx-109,y+10,218,60,DEEP,EDGE);
-            center(g,cx,y+20,"没有可用武器",GOLD);
-            center(g,cx,y+35,"腾出一格可选佩戴的法术书或徒手",WHITE);
+            center(g,cx,y+20,"请装备法术书",GOLD);
+            center(g,cx,y+35,"使用佩戴的法术书请预留一个空位",WHITE);
             center(g,cx,y+49,"/ember leave 离开地牢",DIM);
             return;
         }
@@ -466,7 +484,7 @@ final class WaterHud {
         List<List<Resonance>> links=equip?List.of():d.cards().stream().map(c->unlocks(d,c)).toList();
         if(equip){
             frame(g,cx-68,y-24,136,18,DEEP,EDGE);
-            center(g,cx,y-19,"武器觉醒",MINT);
+            center(g,cx,y-19,"法术书觉醒",MINT);
         }else draftHeader(g,deck,d,hot,links);
         for(int i=0;i<deck.size;i++){
             if(equip)equipment(g,deck,i,i==hot,deck.turn(i,px,py));
@@ -475,6 +493,7 @@ final class WaterHud {
         if(!equip){draftFooter(g,f,deck,d,px,py);return;}
         String note;
         if(hot>=0)note=hint(racks.get(hot));
+        else if(racks.get(0).choice().loan())note="基础法术书仅本局生效";
         else if(packed())note="佩戴的法术书需要背包留一格";
         else if(racks.stream().anyMatch(Rack::multiple))note="← → 切换同类  ·  悬停图标查看属性";
         else note="悬停图标查看属性";
@@ -500,9 +519,9 @@ final class WaterHud {
         if(complete){
             frame(g,w/2-111,h-53,222,45,DEEP,GOLD);
             center(g,w/2,h-44,"沉月水城 · 通关",GOLD);
-            center(g,w/2,h-27,"挑战完成 · 选择再战或返回",WHITE);
+            center(g,w/2,h-27,"挑战完成 · 等待结算",WHITE);
         }else if(d.offer()!=0)deal(g,w,h,f,d,x,y);
-        else{wallet(g,w,f);mode(g,w,f,x,y);}
+        else{if(f.endless()==0)wallet(g,w,f);mode(g,w,f,x,y);}
         if(d.offer()>0)Harvest.deal(g);
         if(d.offer()==0){
             blessings(g,w,d,x,y);

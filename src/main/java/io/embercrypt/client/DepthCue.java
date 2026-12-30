@@ -79,12 +79,14 @@ public final class DepthCue implements AutoCloseable {
     }
     @SubscribeEvent(priority=EventPriority.HIGH)
     public static void render(RenderLevelStageEvent e){
+        if(e.getStage()==RenderLevelStageEvent.Stage.AFTER_ENTITIES){PlayerContour.finish();return;}
         if(e.getStage()!=RenderLevelStageEvent.Stage.AFTER_CUTOUT_BLOCKS)return;
+        PlayerContour.begin(null);
         var f=VaultNet.frame();
         var player=Minecraft.m_91087_().f_91074_;
         if(failed||!VaultView.active()||player==null||f==null||f.room()<0||f.room()>=Arena.COUNT||
                 !Moon.series(f.seed())||setting()==Mode.OFF){
-            LIVE.close();SpellLights.clear();return;
+            LIVE.close();SpellLights.clear();PlayerContour.release();return;
         }
         if(!player.m_6084_()||VaultView.ground()!=Arena.height(f.room())+1){SpellLights.clear();return;}
         try{
@@ -93,6 +95,7 @@ public final class DepthCue implements AutoCloseable {
                 LIVE.schedule(new Plan(Key.from(f),quality().lit()));
                 return;
             }
+            if(mode==Mode.GUIDE)PlayerContour.begin(player);else PlayerContour.release();
             LIVE.draw(e,f,mode);
         }catch(IOException|RuntimeException|LinkageError ex){
             failed=true;LIVE.close();
@@ -100,7 +103,7 @@ public final class DepthCue implements AutoCloseable {
         }
     }
     @SubscribeEvent public static void logout(ClientPlayerNetworkEvent.LoggingOut event){
-        LIVE.close();SpellLights.clear();failed=false;mode=null;quality=null;
+        LIVE.close();SpellLights.clear();PlayerContour.reset();failed=false;mode=null;quality=null;
     }
 
     private record Section(BlockPos probe,List<Row> rows){}
@@ -285,9 +288,6 @@ public final class DepthCue implements AutoCloseable {
                 if(lights>0){glUniform4fv(sources,points);glUniform4fv(radiance,colors);}
                 surfaces(mc,sections,selected==Mode.GUIDE&&key.equals(installed.key)?0:2);
                 if(lit&&key.equals(installed.key))surfaces(mc,facades,3);
-                if(selected==Mode.GUIDE){
-                    glDepthFunc(516);glUniform1i(kind,1);glDrawArrays(4,0,6);
-                }
             }finally{
                 glDepthFunc(depth);
                 if(sampler!=0)glBindSampler(0,sampler);

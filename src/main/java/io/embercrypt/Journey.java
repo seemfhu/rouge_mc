@@ -20,6 +20,10 @@ public final class Journey {
         default void district(Journey run,boolean clear){}
     }
     final Encounter encounter=new Encounter();
+    final Endless endurance=new Endless();
+    public int endless(){return endurance.floor();}
+    public boolean inEndless(){return endless()>0&&phase!=Phase.COMPLETE;}
+    public int endlessCleared(){return Math.max(0,endless()-1);}
     private int room,age,side;
     private Atlas plan;
     private int node,visited;
@@ -102,6 +106,7 @@ public final class Journey {
     public boolean pending(){return plan==null&&room%3==1&&side==0;}
     public Branch role(){return plan==null?Branch.at(room,side,origin):current().role();}
     public String title(){
+        if(endless()>0)return "无尽挑战  ·  第 "+endless()+" 层  ·  湖心王庭";
         if(Moon.city(plan))return "第 "+(plan.tier()+1)+" 层  ·  沉月水城  ·  "+Moon.name(node);
         return plan==null?Arena.title(room):"第 "+(plan.tier()+1)+" 层  ·  "+theme(plan.tier())+
                 "  ·  "+(current().row()+1)+" / "+plan.rows();
@@ -114,10 +119,14 @@ public final class Journey {
         port.message("§6"+role().title+"  §f"+role().info);
         return true;
     }
-    private void switchTo(Phase p,Port world){
+    void switchTo(Phase p,Port world){
         encounter.reset();age=0;phase=p;world.save(room,p);
     }
     public void tick(Port world,boolean inside,boolean atDoor){
+        if(inEndless()){
+            endurance.tick(this,world,inside,age++);
+            return;
+        }
         switch(phase){
             case READY -> {
                 if(inside&&!pending()){
@@ -137,6 +146,8 @@ public final class Journey {
                     if(Moon.city(plan)){
                         visited=Moon.mark(visited,node);
                         if(modern()&&room==COUNT-1){
+                            // A fallen member blocks new entries, not the survivors' victory.
+                            defeated=false;
                             switchTo(Phase.COMPLETE,world);world.district(this,true);return;
                         }
                         switchTo(Phase.OPEN,world);

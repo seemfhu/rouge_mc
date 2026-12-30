@@ -32,12 +32,14 @@ public final class LagoonTest {
             for(var c:raw)if(c.y()==Arena.Y&&!c.block().equals("air"))mask.remove(new Navigation.Tile(c.x(),c.z()-center));
             var data=bake(a,0);
             check(data.remaining()==1048576&&data.isDirect(),"one 1 MiB atlas");
-            int lights=0;
+            int lights=0,moon=0,lake=0;
             for(int z=-HALF;z<HALF;z++)for(int x=-HALF;x<HALF;x++){
                 int alpha=rgba(data,x,z)&255;
                 check((alpha!=0)==mask.contains(new Navigation.Tile(x,z)),"dry land or water mask, tier "+tier);
                 if(alpha>200)lights++;
+                if(alpha!=0){if((rgba(data,x,z)&256)!=0)moon++;else lake++;}
             }
+            check(moon>10&&lake>10,"both shaded water and open water");
             check(lights>=10,"missing lamp reflections");
             if(tier==2){
                 check(bake(a,0).equals(data),"reproducible field");

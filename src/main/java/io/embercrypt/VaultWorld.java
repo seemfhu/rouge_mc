@@ -160,7 +160,7 @@ final class VaultWorld implements Journey.Port {
         for(int g:new int[]{Moon.WEST,Moon.EAST})if(Moon.cleared(session.visited(),g))
             for(int i=0;i<MoonCity.span(a,g);i++)cells(MoonCity.segment(a,g,i));
         for(int n:new int[]{Moon.SOUTH,Moon.WEST,Moon.EAST,Moon.BOSS})
-            cells(MoonCity.seal(a,n,n==session.node()&&session.phase()!=Journey.Phase.OPEN));
+            cells(MoonCity.seal(a,n,n==session.node()&&session.phase()!=Journey.Phase.OPEN&&session.phase()!=Journey.Phase.COMPLETE));
         if(Moon.gates(session.visited())==0)cells(MoonCity.shutters(a,true));
     }
     private void completeFloor(int built){
@@ -218,7 +218,9 @@ final class VaultWorld implements Journey.Port {
         int slot=0;
         if(mapped()){
             for(var kind:Bestiary.party(session)){
-                String cmd=kind.placed(id,origin,session.x(),origin+session.z(),slot++,level);
+                String cmd=session.inEndless()
+                    ?kind.placed(id,origin,session.x(),origin+session.z(),slot++,level,session.endurance.base(kind),true)
+                    :kind.placed(id,origin,session.x(),origin+session.z(),slot++,level);
                 if(Moon.city(session.atlas()))cmd=cmd.replace("Tags:[","Tags:[\"ec_node_"+session.node()+"\",");
                 run(cmd);
             }
@@ -252,6 +254,7 @@ final class VaultWorld implements Journey.Port {
         if(water){
             tag.m_128405_("layout",9);
             tag.m_128405_("defeated",session.defeated?1:0);
+            session.endurance.save(tag);
         }
         level.m_7654_().m_129897_().m_78046_(water?WATER:STORE,tag);
     }
@@ -275,7 +278,8 @@ final class VaultWorld implements Journey.Port {
             if((layout>=8)!=Moon.city(graph)||layout==9&&!Moon.series(seed)||seed==0||at<0||at>=graph.nodes().size()||graph.node(at).room()!=id)
                 throw new IllegalStateException("EmberCrypt: invalid expedition map. Restore the saved world backup.");
             session=Journey.mapped(origin,seed,id/3,at,seen,mode);
-            session.defeated=layout==9&&tag.m_128451_("defeated")==1;
+            if(layout==9)session.endurance.restore(session,tag);
+            session.defeated=layout==9&&mode!=Journey.Phase.COMPLETE&&session.endless()==0&&tag.m_128451_("defeated")==1;
             if(layout>=8&&!session.defeated)restoreCity();
             return session;
         }

@@ -7,11 +7,10 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Mob;
 import static io.embercrypt.Blessings.Card.*;
 import static io.embercrypt.Journey.Phase.*;
-import static java.lang.Math.*;
 
 /** Per-player controller for the water campaign. No client action can set a hit or grant a rank. */
 final class Dive {
-    final Loadout gear=new Loadout();
+    final Loadout gear=Loadout.spells();
     private final Kit kit;
     private final Blessings build;
     private final CompoundTag data;
@@ -34,6 +33,8 @@ final class Dive {
         return true;
     }
     void action(ServerPlayer p,VaultNet.Action msg){
+        var run=EmberCrypt.current(p.m_284548_());
+        if(run!=null&&run.endless()>0&&msg.key()!=VaultNet.HUNT)return;
         if(msg.key()==VaultNet.EQUIP){
             if(kit.offer==-1&&gear.choose(p,msg.argument())){
                 equipped();
@@ -52,11 +53,13 @@ final class Dive {
         }
     }
     void kill(ServerPlayer p,Journey run,Mob defeated,Bestiary foe){
-        int coins=build.kill(foe);
         kit.kills++;data.m_128405_("defeats",kit.kills);
+        // Existing on-kill recovery still works. No XP, currency or draft debt.
+        if(build.rank(MEND)>0)p.m_5634_(build.rank(MEND));
+        if(run.endless()>0)return;
+        int coins=build.kill(foe);
         VaultNet.harvest(p,new VaultNet.HarvestCue(defeated.m_20185_(),defeated.m_20186_(),defeated.m_20189_(),
             run.origin,run.seed(),run.id()/3,coins,1));
-        if(build.rank(MEND)>0)p.m_5634_(build.rank(MEND));
     }
     private void settle(ServerPlayer p,Journey run){
         int floor=run.id()/3,n=run.node();
@@ -83,9 +86,18 @@ final class Dive {
         }
         boolean ready=gear.maintain(p);
         if(!ready){
+            if(run.inEndless()){
+                Endless.withdraw(p,run);
+                kit.offer=0;style.reset();return false;
+            }
             kit.offer=-1;build.activate(Weapon.OTHER);style.reset();return false;
         }
         equipped();
+        if(run.inEndless()){
+            if(run.phase()!=COMBAT)style.reset();
+            kit.offer=0;
+            return true;
+        }
         if(run.phase()!=COMBAT){
             style.reset();
             if(run.phase()==OPEN)settle(p,run);
@@ -102,9 +114,9 @@ final class Dive {
         var target=state.target();
         // Keep an already-ready teammate at the checkpoint while a draft is open.
         int hunt=ready?raid.pursuit(p,run,target):kit.offer!=0&&kit.hunt?0:-1;
-        var frame=new VaultNet.Frame(run.id(),run.phase().ordinal(),build.coins(),0,0,kit.offer,
-            target==null?0:target.m_19879_(),target==null?0:(int)ceil(target.m_21223_()),
-            target==null?0:(int)ceil(target.m_21233_()),0,0,kit.kills,run.origin,0,0,0,0,0,
+        var frame=new VaultNet.Frame(run.id(),run.phase().ordinal(),build.coins(),run.endless(),0,kit.offer,
+            target==null?0:target.m_19879_(),target==null?0:Endless.display(run,target,target.m_21223_()),
+            target==null?0:Endless.display(run,target,target.m_21233_()),0,0,kit.kills,run.origin,0,0,0,0,0,
             state.stats(),Skill.Panel.EMPTY,0,0,hunt,0,0,VaultNet.Passives.EMPTY,run.seed(),run.node(),run.visited());
         boolean refresh=p.m_284548_().m_46467_()%60==0;
         if(!frame.equals(last)||refresh){VaultNet.sync(p,frame);last=frame;}

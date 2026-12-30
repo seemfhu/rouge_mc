@@ -95,9 +95,9 @@ public final class DepthCueTest {
             rt.f_83919_=false;check(!pass.draw(early,f,GUIDE),"missing depth");rt.f_83919_=true;
             long limit=System.nanoTime()+8_000_000_000L;
             while(!pass.draw(early,f,GUIDE)&&System.nanoTime()<limit)Thread.sleep(2);
-            check(groundBatches>=1&&draws==groundBatches+1&&waterUploads==2,"shadows then occlusion");
+            check(groundBatches>=1&&draws==groundBatches&&waterUploads==2,"terrain never draws a placeholder player");
             int before=draws;pass.draw(early,f,SHADOW);
-            check(draws==before*2-1&&waterUploads==2,"shadow only and reuse");
+            check(draws==before*2&&waterUploads==2,"shadow only and reuse");
             before=draws;level.loaded=false;pass.draw(early,f,SHADOW);
             check(draws==before,"skip unloaded sections");level.loaded=true;
             check(saved.equals(state)&&flags.equals(enabled)&&depthCopies==0&&colourCopies==0,"no screen capture, depth state restored");
@@ -136,9 +136,8 @@ public final class DepthCueTest {
             before=draws;
             int inputs=groundBatches;
             pass.draw(early,combat,GUIDE);
-            // The fixture counts each vec4 array submission. The locator draws
-            // once without one. Positions and colors contribute two more.
-            check(inbox.isEmpty()&&groundBatches-inputs==baseDraws+1,"spell data reaches shader");
+            // Only terrain is submitted here. Positions and colors contribute two more arrays.
+            check(inbox.isEmpty()&&groundBatches-inputs==baseDraws+2,"spell data reaches shader");
             check(draws-before==baseDraws&&waterUploads==7,"no per-spell draw or texture upload");
             check(saved.equals(state)&&flags.equals(enabled),"illuminated frame rollback");
             failAt=5;boolean caught=false;

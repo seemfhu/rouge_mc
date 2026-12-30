@@ -54,8 +54,8 @@ public final class TacticalFlowTest {
         var dialog=mc.f_91080_;
         for(int i=0;i<30;i++)TacticalFlow.tick(done,true);
         check(dialog!=null&&dialog==mc.f_91080_,"victory only once");
-        dialog.m_7933_(49,0,0);sentDecision(Tactics.AGAIN,ORIGIN,0);
-        set("readySheet",sheet(Tactics.REPLAY,0));TacticalFlow.tick(done,true);
+        dialog.m_7933_(49,0,0);sentDecision(Tactics.ENDLESS,ORIGIN,0);
+        set("readySheet",sheet(Tactics.WAIT,0));TacticalFlow.tick(done,true);
         check(mc.f_91080_ instanceof TacticalScreen,"vote loadout");
         TacticalFlow.tick(battle,true);
         check(mc.f_91080_==null,"new run closes the old victory UI");

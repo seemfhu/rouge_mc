@@ -50,6 +50,7 @@ final class Encounter {
         return city?abs(x)<9.5&&abs(z)<9.5:Arena.inCourt(room,x,z);
     }
     static boolean inCourt(Journey r,ServerPlayer p){
+        if(r.inEndless()&&Passage.travelling(p))return false;
         double dy=p.m_20186_()-height(r.id())-1;
         return dy> -3.05&&dy<5.05
             &&onDeck(r.id(),Moon.city(r.atlas()),p.m_20185_()-r.x()-.5,p.m_20189_()-r.origin-r.z()-.5);
@@ -116,10 +117,11 @@ final class Encounter {
             if(nearest==null)continue;
             // Hall enemies stagger their attacks and never hide a third overlapping warning.
             step(level,r,port,m,a,nearest,players,visible);
+            if(r.phase()!=Journey.Phase.COMBAT)return;
             if(!m.m_6084_())continue;
             for(Cast c:a.zones)warnings.add(c.countdown(a.remaining));
             if(kind.leader()){
-                leader=kind.ordinal();hp=(int)ceil(m.m_21223_());maxHp=(int)ceil(m.m_21233_());
+                leader=kind.ordinal();hp=Endless.display(r,m,m.m_21223_());maxHp=Endless.display(r,m,m.m_21233_());
                 phase=a.phase;rest=a.rest;
             }
         }
@@ -220,6 +222,7 @@ final class Encounter {
                 var style=r.modern()?Raid.of(player).dive.style:null;
                 float scaled=style==null?amount:style.defend(amount);
                 boolean landed=scaled<=0||player.m_6469_(source,scaled);
+                if(r.phase()!=Journey.Phase.COMBAT)return;
                 if(landed&&style!=null&&Raid.valid(player))style.retaliate(player,r,m);
                 break;
             }

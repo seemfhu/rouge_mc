@@ -17,7 +17,7 @@ import static io.embercrypt.VaultNet.PassageCue.*;
 /**
  * Server barriers cover both ends of travel. Covered and revealed are distinct acknowledgements.
  * A client may release its own wait, never request a destination or advance a run.
- * All mutations run on the server thread. No pending transition is persisted.
+ * All mutations run on the server thread. Only a victory entitlement survives logout.
  */
 @Mod.EventBusSubscriber(modid="embercrypt")
 public final class Passage {
@@ -67,6 +67,7 @@ public final class Passage {
         final int token,mode,room,origin;
         final Map<ServerPlayer,Boolean> viewers=new WeakHashMap<>();
         int remaining;
+        Exit exit;
         Wait(int mode,int room,int origin,int limit){
             token=token();
             this.mode=mode;this.room=room;this.origin=origin;remaining=limit;
@@ -90,7 +91,7 @@ public final class Passage {
                     reveals.put(p,new Reveal(result,token));
                 VaultNet.cue(p,new PassageCue(token,ARRIVE,result.id(),result.origin,x,z,
                     Math.max(0,Math.min(4,half))));
-            }else VaultNet.cue(p,new PassageCue(token,ARRIVE,result.id(),result.origin));
+            }else VaultNet.cue(p,new PassageCue(token,ARRIVE,room,origin));
         }
         boolean ready(){return !viewers.containsValue(false)||--remaining<=0;}
     }
@@ -98,6 +99,7 @@ public final class Passage {
     // acknowledge only the matching recipient's already-issued ARRIVE.
     static void covered(ServerPlayer p,int token){
         if(token<0){
+            TidePrize.reveal(p,-token);
             var pending=reveals.get(p);
             if(pending!=null&&pending.token==-token&&pending.room==pending.run.id()&&
                 EmberCrypt.current(p.m_284548_())==pending.run)reveals.remove(p);
@@ -116,8 +118,67 @@ public final class Passage {
     static boolean begin(ServerPlayer p,Journey current){
         return start(p,new Wait(ENTRY,current==null?-1:current.id(),current==null?0:current.origin,ENTRY_TICKS));
     }
+    private static final String RETURN="embercrypt.endlessExit.";
+    record Exit(int origin,int room,int cleared,boolean endless){}
+    private static Exit saved(ServerPlayer p){
+        var tag=p.getPersistentData();
+        if(!tag.m_128441_(RETURN+"run"))return null;
+        return new Exit(tag.m_128451_(RETURN+"run"),tag.m_128451_(RETURN+"room"),
+            tag.m_128451_(RETURN+"cleared"),tag.m_128451_(RETURN+"endless")==1);
+    }
+    private static void forget(ServerPlayer p){
+        var tag=p.getPersistentData();
+        for(String key:List.of("run","room","cleared","endless","paused"))tag.m_128473_(RETURN+key);
+    }
+    private static Exit freeze(ServerPlayer p,Journey run,boolean paused){
+        var tag=p.getPersistentData();
+        var old=saved(p);
+        if(old!=null)return old;
+        tag.m_128405_(RETURN+"run",run.origin);
+        tag.m_128405_(RETURN+"room",run.id());
+        tag.m_128405_(RETURN+"cleared",run.endlessCleared());
+        tag.m_128405_(RETURN+"endless",run.endless()>0?1:0);
+        if(paused)tag.m_128405_(RETURN+"paused",1);
+        return new Exit(run.origin,run.id(),run.endlessCleared(),run.endless()>0);
+    }
+    static boolean returning(ServerPlayer p,Journey run){
+        var tag=p.getPersistentData();
+        return tag.m_128441_(RETURN+"run")&&tag.m_128451_(RETURN+"run")==run.origin&&tag.m_128451_(RETURN+"paused")==0;
+    }
+    static boolean extracting(ServerPlayer p){
+        var trip=trips.get(p);
+        return trip!=null&&trip.exit!=null;
+    }
+    static boolean foreignReturn(ServerPlayer p){
+        var trip=trips.get(p);
+        if(trip==null||trip.exit==null)return false;
+        var run=EmberCrypt.current(p.m_284548_());
+        return run==null||run.origin!=trip.origin;
+    }
+    private static boolean extract(ServerPlayer p,Exit exit){
+        p.getPersistentData().m_128473_(RETURN+"paused");
+        var wait=new Wait(VICTORY,exit.room,exit.origin,VICTORY_TICKS);
+        wait.exit=exit;
+        return start(p,wait);
+    }
+    private static void resume(ServerLevel level){
+        var players=level.m_6907_();
+        if(players==null)return;
+        for(var p:players){
+            if(travelling(p)||!p.m_6084_())continue;
+            var exit=saved(p);
+            if(exit==null)continue;
+            var run=EmberCrypt.session(level);
+            // A disconnect without a leave decision can resume the same stage.
+            // Never join a replacement expedition or earn floors cleared offline.
+            if(p.getPersistentData().m_128451_(RETURN+"paused")==1&&run.origin==exit.origin&&
+                    (run.endless()>0)==exit.endless&&run.endlessCleared()==exit.cleared)forget(p);
+            else extract(p,exit);
+        }
+    }
     static boolean victory(ServerPlayer p,Journey current){
-        if(current.phase()!=Journey.Phase.COMPLETE||!EmberCrypt.vault(p.m_284548_()))return false;
+        if((current.phase()!=Journey.Phase.COMPLETE&&!current.inEndless())||!EmberCrypt.vault(p.m_284548_()))return false;
+        if(current.modern())return !current.defeated&&extract(p,freeze(p,current,false));
         return start(p,new Wait(VICTORY,current.id(),current.origin,VICTORY_TICKS));
     }
     static boolean cancelEntry(ServerPlayer p){
@@ -132,8 +193,9 @@ public final class Passage {
     }
     static void tickTravel(ServerLevel level){
         tickReveals(level);
-        if(trips.isEmpty())return;
         boolean vault=EmberCrypt.vault(level);
+        if(vault)resume(level);
+        if(trips.isEmpty())return;
         if(!vault&&level!=level.m_7654_().m_129783_())return;
         // A single traveler must not force a full online-player scan for 65 ticks.
         for(ServerPlayer p:List.copyOf(trips.keySet())){
@@ -150,9 +212,15 @@ public final class Passage {
             if(trip.mode==ENTRY)trip.end(p,Departure.travel(p));
             else{
                 var run=EmberCrypt.current(level);
-                boolean valid=run!=null&&run.phase()==Journey.Phase.COMPLETE
-                    &&run.id()==trip.room&&run.origin==trip.origin;
-                trip.end(p,valid&&EmberCrypt.finishExit(p)?run:null);
+                // The server already froze the personal award when starting this trip.
+                boolean valid=run!=null&&(trip.exit!=null||
+                    run.phase()==Journey.Phase.COMPLETE&&run.id()==trip.room&&run.origin==trip.origin);
+                boolean returned=valid&&EmberCrypt.finishExit(p);
+                if(returned&&trip.exit!=null){
+                    TidePrize.home(p,trip.exit,trip.token);
+                    forget(p);
+                }
+                trip.end(p,returned?run:null);
             }
         }
     }
@@ -216,18 +284,19 @@ public final class Passage {
     // Do not keep the player blind while something is attacking in the source world.
     @SubscribeEvent(priority=EventPriority.LOWEST)
     public static void hit(LivingDamageEvent e){
-        if(e.getAmount()>0&&e.getEntity() instanceof ServerPlayer p)cancelTravel(p);
+        if(!e.isCanceled()&&e.getAmount()>0&&e.getEntity() instanceof ServerPlayer p&&!extracting(p))cancelTravel(p);
     }
     // A failure is observational. No teleport, respawn request, NBT or inventory
     // edits and no ACK barrier. The server emits ARRIVE only after actual respawn.
     @SubscribeEvent(priority=EventPriority.LOWEST)
     public static void death(LivingDeathEvent e){
         if(e.isCanceled()||!(e.getEntity() instanceof ServerPlayer p))return;
-        Departure.clear(p);cancel(p);
         var level=p.m_284548_();
+        var run=EmberCrypt.current(level);
+        if(extracting(p)||run!=null&&run.modern()&&(run.endless()>0||run.phase()==Journey.Phase.COMPLETE))return;
+        Departure.clear(p);cancel(p);
         if(!VaultNet.online()||!EmberCrypt.vault(level))return;
         var pending=deaths.computeIfAbsent(level.m_7654_(),s->new HashMap<>());
-        var run=EmberCrypt.current(level);
         var cue=new PassageCue(token(),FAILURE,run==null?-1:run.id(),run==null?0:run.origin);
         if(pending.putIfAbsent(p.m_20148_(),cue)==null)VaultNet.cue(p,cue);
     }
@@ -250,6 +319,9 @@ public final class Passage {
     }
     @SubscribeEvent public static void logout(PlayerEvent.PlayerLoggedOutEvent e){
         if(e.getEntity() instanceof ServerPlayer p){
+            var run=EmberCrypt.current(p.m_284548_());
+            if(run!=null&&run.modern()&&!run.defeated&&Raid.valid(p)&&
+                    (run.phase()==Journey.Phase.COMPLETE||run.inEndless()))freeze(p,run,true);
             Departure.clear(p);
             forgetDeath(p);
             reveals.remove(p);

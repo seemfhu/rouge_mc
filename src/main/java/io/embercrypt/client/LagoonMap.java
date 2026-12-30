@@ -87,6 +87,24 @@ final class LagoonMap {
         }
         return 0x3a10345a;
     }
+    // The reflected skyline uses the camera ray, while the shadow on the
+    // water uses the same moon ray as the stone. Store that independent
+    // binary mask in the low bit of blue so the ripple UV never moves it.
+    private boolean shaded(int x,int z,double u,double v){
+        double tx=u/ShadeField.MOON_X,tz=(1-v)/ShadeField.MOON_Z;
+        int h=-1;
+        while(h<HEIGHT){
+            double ty=h+1-SURFACE;
+            if(ty<=tx&&ty<=tz){if(++h==HEIGHT)break;}
+            else if(tx<tz){if(--x<0)break;tx+=1./ShadeField.MOON_X;}
+            else{if(++z==SIDE)break;tz+=1./ShadeField.MOON_Z;}
+            if(h<0)continue;
+            int colour=voxels[h*PLANE+z*SIDE+x];
+            // Ignore transparent glass and open sky.
+            if(colour!=0&&(colour>>>24)>128)return true;
+        }
+        return false;
+    }
     static int gates(int visited){
         return (Moon.cleared(visited,Moon.WEST)?1<<Moon.WEST:0)|
                (Moon.cleared(visited,Moon.EAST)?1<<Moon.EAST:0);
@@ -100,7 +118,9 @@ final class LagoonMap {
             int p=z*SIDE+x;
             if(!basin.water[p]||basin.voxels[p]!=0)continue; // incl. lily pads, piers and pilings
             for(int j=0;j<SCALE;j++)for(int i=0;i<SCALE;i++){
-                int c=basin.cast(x,z,(i+.5)/SCALE,(j+.5)/SCALE);
+                double u=(i+.5)/SCALE,v=(j+.5)/SCALE;
+                int c=basin.cast(x,z,u,v)&~1;
+                if(basin.shaded(x,z,u,v))c|=1;
                 data.putInt(4*((z*SCALE+j)*SIZE+x*SCALE+i),Integer.rotateLeft(c,8));
             }
         }

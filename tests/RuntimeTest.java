@@ -22,9 +22,12 @@ public class RuntimeTest {
     static void check(boolean p){if(!p)throw new AssertionError();}
     static class Tag extends CompoundTag{
         Map<String,Double> v=new HashMap<>();
+        final Map<String,CompoundTag> children=new HashMap<>();
+        public CompoundTag m_128469_(String s){return children.getOrDefault(s,new CompoundTag());}
+        public net.minecraft.nbt.Tag m_128365_(String s,net.minecraft.nbt.Tag t){return children.put(s,(CompoundTag)t);}
         public void m_128347_(String s,double f){v.put(s,f);}
         public double m_128459_(String s){return v.get(s);}
-        public boolean m_128441_(String s){return v.containsKey(s);}
+        public boolean m_128441_(String s){return v.containsKey(s)||children.containsKey(s);}
         public void m_128473_(String s){v.remove(s);}
     }
     static class World extends ServerLevel{

@@ -8,9 +8,9 @@ import net.minecraft.server.level.ServerPlayer;
 /** Private equipment preview. Decisions carry only an opaque offer, never stacks or stats. */
 public final class Tactics {
     private Tactics(){}
-    public static final int PREP=1,BOOK=2,REPLAY=3,WAIT=4,FALLEN=5;
+    public static final int PREP=1,BOOK=2,REPLAY=3,WAIT=4,FALLEN=5,WON=6,END_WIN=7;
     public static final int LOW=1,NO_SPACE=2,CHANGED=4,UNARMORED=8,RESUME=16;
-    public static final int CONFIRM=1,CANCEL=2,AGAIN=3,LEAVE=4,INSPECT=5,REENTER=6;
+    public static final int CONFIRM=1,CANCEL=2,AGAIN=3,LEAVE=4,INSPECT=5,REENTER=6,ENDLESS=7;
     static final int MAX_CHARMS=48;
     public record Stats(int life,int armor,int attack,int speed,int crit,int multiplier,int power){
         void encode(FriendlyByteBuf b){
@@ -25,7 +25,7 @@ public final class Tactics {
                         List<ItemStack> gear,List<ItemStack> charms,int flags){
         public Sheet{
             choices=List.copyOf(choices);stats=List.copyOf(stats);gear=List.copyOf(gear);charms=List.copyOf(charms);
-            if(mode<PREP||mode>FALLEN||choices.size()>Loadout.MAX_CHOICES||choices.size()!=stats.size()
+            if(mode<PREP||mode>END_WIN||choices.size()>Loadout.MAX_CHOICES||choices.size()!=stats.size()
                     ||gear.size()!=5||charms.size()>MAX_CHARMS)throw new IllegalArgumentException("Bad expedition sheet");
         }
         void encode(FriendlyByteBuf b){

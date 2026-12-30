@@ -19,7 +19,11 @@ public final class LightBakeTest {
     private static void lamps(int tier,Result r){
         var a=Atlas.generate(SEED,tier);
         int x=a.node(Moon.MARKET).x(),z=a.node(Moon.MARKET).z()-a.node(Moon.BOSS).z()-1;
-        int centre=light(r,x,z),side=light(r,x+4,z);
+        // The larger lantern radius now mixes the centre colour into the fourth tile.
+        // Sample the fifth tile for the warm source, and verify the overlap separately.
+        int centre=light(r,x,z),overlap=light(r,x+4,z),side=light(r,x+5,z);
+        check(red(overlap)>red(side)&&red(overlap)>green(overlap)&&green(overlap)>blue(overlap),"warm overlap");
+        if(tier==5)check(green(overlap)>green(side)&&green(overlap)*2>red(overlap),"verdant spill");
         check(red(side)>2*green(side)&&green(side)>blue(side),"warm shroomlight");
         check(red(side)>red(light(r,x+7,z)),"falloff toward market post");
         switch(tier){

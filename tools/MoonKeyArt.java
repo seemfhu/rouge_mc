@@ -28,5 +28,24 @@ class MoonKeyArt {
         for(int i=0;i<256;i++)image.setRGB(i%16,i/16,palette[".kKgywacbf".indexOf(pixels[i/16].charAt(i%16))]);
         File out=new File(args[0]);out.getParentFile().mkdirs();
         ImageIO.write(image,"png",out);
+        String[] chest={
+            ".......w........",
+            ".....kywykk.....",
+            "...kyywaaffkk...",
+            "..kycabbccfbyk..",
+            ".kycaabccbfbyyk.",
+            ".kywwyggggyyygk.",
+            ".kgffkywwykbKgk.",
+            ".kyyyyywwyyyygk.",
+            ".kgkkyaffaykKgk.",
+            ".kyfbycffcybkgk.",
+            ".kycbbkyykbfkgk.",
+            ".kybcbbkkbfKkgk.",
+            ".kywwyyyyyygggk.",
+            "..kgggkkkkgggk..",
+            "...kk......kk...",
+            "................"};
+        for(int i=0;i<256;i++)image.setRGB(i%16,i/16,palette[".kKgywacbf".indexOf(chest[i/16].charAt(i%16))]);
+        ImageIO.write(image,"png",new File(out.getParentFile(),"water_casket.png"));
     }
 }

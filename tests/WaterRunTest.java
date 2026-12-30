@@ -50,9 +50,11 @@ public class WaterRunTest {
         var channel=VaultNet.class.getDeclaredField("channel");channel.setAccessible(true);channel.set(null,new PassageTest.Link());
         var plan=Raid.of(p);
         check(!plan.update(p,run,true)&&plan.kit.offer==-1&&plan.kit.hunt,"loadout before combat");
-        int choice=plan.dive.gear.choices(p).get(0).id();
+        var offer=plan.dive.gear.choices(p);
+        check(offer.size()==1&&offer.get(0).loan(),"only a virtual book with no Iron installed");
+        int choice=offer.get(0).id();
         Raid.action(p,new VaultNet.Action(VaultNet.EQUIP,choice));
-        check(plan.update(p,run,true)&&plan.kit.offer==0&&plan.dive.gear.weapon()==Weapon.FIST,"equipment accepted");
+        check(plan.update(p,run,true)&&plan.kit.offer==0&&plan.dive.gear.weapon()==Weapon.SPELL&&plan.dive.gear.bookSlots()==1&&p.bag.m_7983_(),"loan accepted without inventory items");
         check(Math.abs(p.speed.total()-.32)<.001,"travel boost");
         run.tick(new VaultWorld(level,run),true,false);
         check(run.phase()==COMBAT,"fight after equipment");

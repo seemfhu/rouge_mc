@@ -97,6 +97,20 @@ public class LoadoutTest {
         check(empty.bag.f_35977_==0&&empty.bag.items[0]==tool,"restore original selection");
         Arrays.fill(empty.bag.items,tool);
         check(gear.choices(empty).isEmpty(),"never overwrite full bag");
+        for(int space:new int[]{-1,2,26}){
+            Arrays.fill(empty.bag.items,tool);
+            empty.bag.items[0]=sword;empty.bag.items[3]=bow;
+            if(space>=0)empty.bag.items[space]=ItemStack.f_41583_;
+            var before=empty.bag.items.clone();var loan=Loadout.spells();loan.bind(empty,1201);
+            var picks=loan.choices(empty);
+            check(picks.size()==1&&picks.get(0).loan()&&picks.get(0).view().slots()==1,"no bow or sword in a new city");
+            check(!loan.choose(empty,-80)&&loan.choose(empty,picks.get(0).id()),"server loan id only");
+            check(loan.current(empty).loan()&&loan.maintain(empty)&&loan.affinity()==Skill.ARCANE,"usable loan");
+            var resumed=Loadout.spells();resumed.bind(empty,1201);
+            check(resumed.maintain(empty)&&resumed.bookSlots()==1,"reconnect with a loan");
+            resumed.release(empty);
+            check(Arrays.equals(before,empty.bag.items)&&empty.bag.f_35977_==0,"preserve physical bag exactly");
+        }
         System.out.println("Loadout OK: candidates, stale requests, lock, reconnect, toss, break, release, fists");
     }
 }

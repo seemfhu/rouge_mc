@@ -61,10 +61,19 @@ final class MoonParty {
         for(var p:List.copyOf(level.m_6907_()))if(Raid.valid(p))team.add(p);
         tracks.keySet().retainAll(team);
         if(team.isEmpty())return;
+        // A death in overtime is a victory. Retry outstanding trips on relog,
+        // without re-opening the first ending or its replay vote.
+        if(run.endless()>0){
+            for(var p:team)if(run.phase()==COMPLETE||Passage.returning(p,run))Endless.withdraw(p,run);
+            if(run.phase()==COMPLETE)return;
+            team.removeIf(Passage::travelling);
+            if(team.isEmpty()){Endless.finish(level,run);return;}
+        }
         if(run.modern())for(var member:team)ready&=Raid.of(member).dive.prepare(member,run);
         for(var p:team){
             Step step=tracks.computeIfAbsent(p,k->new Step());
             double x=p.m_20185_()-.5,z=p.m_20189_()-run.origin-.5;
+            if(run.inEndless()&&Passage.travelling(p))continue;
             if(guard(run,step,p,level,x,z,deck)){ready=false;continue;}
             double dx=abs(x-run.x()),dz=z-run.z();
             var raid=Raid.of(p);

@@ -118,7 +118,7 @@ public final class FloorTide {
             if(clip!=null&&cue.token()==clip.token)return;
             finish(false);
             clip=new Clip(cue,now);
-            pendingToken=mode==FLOOR||mode==ENTRY?cue.token():0;
+            pendingToken=mode==FLOOR||mode==ENTRY||mode==VICTORY?cue.token():0;
             pendingMode=mode;delayedFloor=null;
             if(blocking())VaultView.beginPassage();
             return;
@@ -170,7 +170,7 @@ public final class FloorTide {
             catch(RuntimeException|LinkageError ex){
                 LOG.log(System.Logger.Level.WARNING,"Could not release portal surface",ex);
             }
-            if(acknowledge&&current.arrived&&(current.mode==FLOOR||current.mode==ENTRY))
+            if(acknowledge&&current.arrived&&(current.mode==FLOOR||current.mode==ENTRY||current.mode==VICTORY))
                 VaultNet.covered(-current.token);
         }
     }

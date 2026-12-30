@@ -46,11 +46,12 @@ public final class TacticalScreen extends Screen {
         return switch(type){case BOW->1;case SPELL->2;default->0;};
     }
     TacticalScreen(Sheet s,Frame win){
-        super(Component.m_237113_(win!=null?"沉月水城 · 通关":s.mode()==Tactics.FALLEN?"挑战结束":s.mode()==Tactics.BOOK?"本局构筑":"出征准备"));
+        super(Component.m_237113_(win!=null?"沉月水城 · 通关":s.mode()>=Tactics.WON?"挑战成功":s.mode()==Tactics.FALLEN?"挑战结束":s.mode()==Tactics.BOOK?"本局构筑":"出征准备"));
         data=s;won=win;book=s!=null&&s.mode()==Tactics.BOOK;
         if(data==null)return;
-        // Keep held-weapon priority and group axes with swords, just like the replacement picker.
+        // An old lock may still be inspected. Only a book can start a new dive.
         for(int i=0;i<data.choices().size();i++){
+            if(!book&&data.choices().get(i).weapon()!=Weapon.SPELL)continue;
             int key=family(data.choices().get(i).weapon());
             List<Integer> target=null;
             for(var group:groups)if(family(data.choices().get(group.get(0)).weapon())==key)target=group;
@@ -59,13 +60,14 @@ public final class TacticalScreen extends Screen {
         }
     }
     private boolean fallen(){return data!=null&&data.mode()==Tactics.FALLEN;}
+    private boolean receipt(){return data!=null&&(data.mode()==Tactics.WON||data.mode()==Tactics.END_WIN);}
     boolean inspecting(){return book;}
     public boolean validFor(Frame f,boolean inside){
-        if(fallen())return !inside;
+        if(fallen()||receipt())return !inside;
         if(won==null&&data.mode()==Tactics.PREP)return !inside;
         if(!inside||f==null||f.origin()!=(won==null?data.origin():won.origin()))return false;
         boolean complete=f.phase()==Journey.Phase.COMPLETE.ordinal();
-        return book?f.offer()==0&&!complete:complete;
+        return book?f.offer()==0&&!complete:complete&&f.endless()==0;
     }
     @Override public boolean m_7043_(){return false;}
     private boolean flag(int bit){return data!=null&&(data.flags()&bit)!=0;}
@@ -88,7 +90,7 @@ public final class TacticalScreen extends Screen {
     }
     @Override public void m_7379_(){
         if(done||won!=null)return;
-        if(book||fallen())close();else act(Tactics.CANCEL,data.token(),0);
+        if(book||fallen()||receipt())close();else act(Tactics.CANCEL,data.token(),0);
     }
     private void leave(){
         if(leaving)act(Tactics.LEAVE,data.origin(),0);
@@ -105,13 +107,13 @@ public final class TacticalScreen extends Screen {
     }
     @Override public boolean m_7933_(int key,int scan,int modifiers){
         if(done)return true;
-        if(fallen()){
+        if(fallen()||receipt()){
             if(key==49)act(Tactics.REENTER,data.origin(),0);
             if(key==50||key==256)close();
             return true;
         }
         if(won!=null){
-            if(key==49)act(Tactics.AGAIN,won.origin(),0);
+            if(key==49)act(Tactics.ENDLESS,won.origin(),0);
             if(key==50)act(Tactics.LEAVE,won.origin(),0);
             return true;
         }
@@ -157,7 +159,7 @@ public final class TacticalScreen extends Screen {
             int max=stack.m_41776_();
             if(max>0&&stack.m_41773_()>0)box(g,x+2,y+16,max(1,round(14f*(max-stack.m_41773_())/max)),1,
                 stack.m_41773_()>=max*.8?WARN:MINT);
-        }else center(g,x+9,y+5,empty,DIM);
+        }else if(!empty.isEmpty())center(g,x+9,y+5,empty,DIM);
     }
     private void avatar(GuiGraphics g,int x,int y,int w,int h){
         frame(g,x,y,w,h,BASE,EDGE);
@@ -227,6 +229,7 @@ public final class TacticalScreen extends Screen {
         int iconX=x+(w>=154&&!book?19:5);
         if(iconX>x+5)label(g,x+7,mid-4,""+(i+1),tone);
         iconSlot(g,stack,iconX,mid-9,weapon==Weapon.FIST?"拳":"",tone);
+        if(c.loan())basicBook(g,iconX+1,mid-8);
         var name=stack.m_41619_()?null:stack.m_41786_();
         String title=name==null?weapon.title:name.getString();
         if(multi){
@@ -241,13 +244,13 @@ public final class TacticalScreen extends Screen {
         int a=iconX+22,limit=edge-a;
         String prefix=role(weapon)+" · ";
         if(limit<width(prefix)+20)prefix="";
-        label(g,a,mid-10,fit(prefix.isEmpty()?role(weapon):prefix+title,limit),tone);
-        String perk=weapon==Weapon.SPELL?affinity(stack):trait(weapon);
-        if(!book&&weapon==Weapon.SPELL){
+        label(g,a,mid-10,fit(c.loan()?"基础法术书":prefix.isEmpty()?role(weapon):prefix+title,limit),tone);
+        String perk=c.loan()?"仅本局生效":weapon==Weapon.SPELL?affinity(stack):trait(weapon);
+        if(!book&&weapon==Weapon.SPELL&&!c.loan()){
             String attack="奥术飞弹 · "+perk;
             if(width(attack)<=limit)perk=attack;
         }
-        if(width(perk)>limit)perk=passive(weapon);
+        if(width(perk)>limit)perk=c.loan()?"局内借用":passive(weapon);
         label(g,a,mid+2,fit(perk,limit),WHITE);
         if(!book)hit(x,y,w,h,()->selected=i);
     }
@@ -255,10 +258,9 @@ public final class TacticalScreen extends Screen {
         int left=max(56,w*23/100),right=max(72,w*25/100),a=x+left+4,mid=w-left-right-8;
         avatar(g,x,y,left,h);
         stats(g,x+w-right,y,right,h);
-        if(groups.isEmpty()){
+        if(book&&groups.isEmpty()){
             frame(g,a,y,mid,h,BASE,EDGE);
-            center(g,a+mid/2,y+h/2-12,"没有可用武器",GOLD);
-            center(g,a+mid/2,y+h/2+3,fit("请整理背包再来",mid-6),DIM);
+            center(g,a+mid/2,y+h/2-4,"装备已移除",DIM);
         }else if(book){
             int header=max(28,h/3);
             option(g,a,y,mid,header,0);
@@ -287,22 +289,16 @@ public final class TacticalScreen extends Screen {
             }
         }else{
             int step=(h+3)/3;
-            for(int i=0;i<3;i++){
+            if(!groups.isEmpty())option(g,a,y,mid,step-3,0);
+            else{
+                frame(g,a,y,mid,step-3,BASE,EDGE);
+                center(g,a+mid/2,y+(step-12)/2,"没有可用法术书",GOLD);
+            }
+            for(int i=1;i<=2;i++){
                 int top=y+i*step;
-                if(i<groups.size())option(g,a,top,mid,step-3,i);
-                else{
-                    int missing=-1;
-                    for(int k=0;k<3;k++){
-                        boolean has=false;
-                        for(int j=0;j<groups.size();j++)has|=family(item(j).weapon())==k;
-                        if(!has&&++missing==i-groups.size()){
-                            frame(g,a,top,mid,step-3,NIGHT,0xff253e55);
-                            center(g,a+mid/2,top+(step-11)/2,fit(switch(k){
-                                case 0->"未携带剑或斧";case 1->"未携带弓";default->"无法术书";
-                            },mid-4),DIM);
-                        }
-                    }
-                }
+                frame(g,a,top,mid,step-3,NIGHT,0xff253e55);
+                String kind=i==1?"剑与斧":"弓";
+                center(g,a+mid/2,top+(step-11)/2,fit(kind+"  ·  敬请期待",mid-5),DIM);
             }
         }
         trinkets(g,x,y+h+4,w);
@@ -467,7 +463,7 @@ public final class TacticalScreen extends Screen {
         String hint=book?"战斗继续，请留意预警":"确认后锁定本局装备";
         if(!book&&!groups.isEmpty()&&item(selected).weapon()==Weapon.SPELL)
             hint="奥术祝福总等级 2 → 魔法箭 · 5 → 星海落瀑";
-        else if(w>=330&&!book)hint+=" · ↑↓ 选流派，←→ 换武器";
+        else if(!book)hint="法术书信息有变，请重新确认";
         center(g,x+w/2,y,fit(notes.isEmpty()?hint:String.join(" · ",notes),w-4),notes.isEmpty()?DIM:GOLD);
         int bw=min(103,w/2-5),a=x+w/2;
         if(book){
@@ -492,9 +488,24 @@ public final class TacticalScreen extends Screen {
         button(g,cx-bw-3,y+78,bw,21,"1  再战一局",MINT,true,()->act(Tactics.REENTER,data.origin(),0));
         button(g,cx+3,y+78,bw,21,"2  留在主世界",WHITE,false,this::close);
     }
+    private void settlement(GuiGraphics g,int w,int h){
+        int span=min(w-12,286),x=(w-span)/2,y=h/2-70,cx=w/2;
+        frame(g,x,y,span,140,NIGHT,GOLD);
+        for(int i=0;i<8;i++)box(g,cx-62+16*i,y+8,12,2,GOLD);
+        center(g,cx,y+17,"沉月水城  ·  挑战成功",GOLD);
+        boolean extra=data.mode()==Tactics.END_WIN;
+        center(g,cx,y+33,extra?"八层通关   ·   无尽守住 "+(data.token()-1)+" 层":"八层通关",LIGHT);
+        frame(g,x+13,y+49,span-26,34,SEA,EDGE);
+        iconSlot(g,data.gear().get(0),cx-64,y+57,"匣",GOLD);
+        center(g,cx+12,y+62,"水城宝匣  ×  "+data.token(),WHITE);
+        center(g,cx,y+90,fit(data.flags()>0?"待补发 "+data.flags()+" 个 · 腾出背包空位后自动领取":"奖励已放入背包",span-8),MINT);
+        int bw=(span-28)/2;
+        button(g,cx-bw-3,y+108,bw,21,"1  再战一局",MINT,true,()->act(Tactics.REENTER,data.origin(),0));
+        button(g,cx+3,y+108,bw,21,"2  结束",WHITE,false,this::close);
+    }
     private void finish(GuiGraphics g,int w,int h){
-        int span=min(w-12,268),x=(w-span)/2,y=h/2-65,cx=w/2;
-        frame(g,x,y,span,130,NIGHT,GOLD);
+        int span=min(w-12,268),x=(w-span)/2,y=h/2-74,cx=w/2;
+        frame(g,x,y,span,148,NIGHT,GOLD);
         for(int i=0;i<8;i++)box(g,cx-62+16*i,y+8,12,2,GOLD);
         icon(g,4,cx-13,y+17,26);
         center(g,cx,y+49,"沉月水城 · 八层通关",GOLD);
@@ -503,10 +514,11 @@ public final class TacticalScreen extends Screen {
         for(Card c:CARDS)if(rank(c)>0&&c.rare())count++;
         String line=water!=null&&water.origin()==won.origin()?"等级 "+water.level()+"   ·   进化 "+count+"   ·   ":"";
         center(g,cx,y+66,fit(line+"击败 "+won.kills(),span-10),WHITE);
-        center(g,cx,y+82,VaultNet.waiting()?"已就绪，等待队友":"再战将从第一层重新选装",DIM);
+        center(g,cx,y+81,fit("通关宝匣 × 1  ·  无尽每守住一层再得 1 个",span-12),MINT);
+        center(g,cx,y+96,VaultNet.waiting()?"已就绪，等待队友":"无尽锁定构筑，倒下仍算通关",DIM);
         int bw=(span-28)/2;
-        button(g,cx-bw-3,y+100,bw,21,VaultNet.waiting()?"1  重新选装":"1  再战一局",MINT,true,()->act(Tactics.AGAIN,won.origin(),0));
-        button(g,cx+3,y+100,bw,21,"2  返回主世界",WHITE,false,()->act(Tactics.LEAVE,won.origin(),0));
+        button(g,cx-bw-3,y+116,bw,21,VaultNet.waiting()?"已就绪":"1  无尽挑战",MINT,true,()->act(Tactics.ENDLESS,won.origin(),0));
+        button(g,cx+3,y+116,bw,21,"2  返回结算",WHITE,false,()->act(Tactics.LEAVE,won.origin(),0));
     }
     @Override public void m_88315_(GuiGraphics g,int mx,int my,float tick){
         px=mx;py=my;hover=null;hits.clear();
@@ -514,6 +526,7 @@ public final class TacticalScreen extends Screen {
         box(g,0,0,w,h,0x9302101f);
         if(won!=null){finish(g,w,h);return;}
         if(fallen()){failure(g,w,h);return;}
+        if(receipt()){settlement(g,w,h);return;}
         int width=min(w-8,444),height=min(h-8,230),x=(w-width)/2,y=(h-height)/2;
         int margin=width>=340?8:5,header=height>=200?30:22;
         frame(g,x,y,width,height,NIGHT,EDGE);

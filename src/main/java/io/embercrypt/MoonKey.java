@@ -15,6 +15,7 @@ import net.minecraftforge.registries.*;
 final class MoonKey extends Item {
     private static final DeferredRegister<Item> ITEMS=DeferredRegister.create(ForgeRegistries.ITEMS,"embercrypt");
     static final RegistryObject<MoonKey> KEY=ITEMS.register("moon_key",MoonKey::new);
+    static final RegistryObject<Item> CASKET=ITEMS.register("water_casket",()->new Item(new Item.Properties()));
     static void register(){ITEMS.register(FMLJavaModLoadingContext.get().getModEventBus());}
     private MoonKey(){super(new Item.Properties().m_41487_(1));}
     @Override public InteractionResultHolder<ItemStack> m_7203_(Level level,Player user,InteractionHand hand){
