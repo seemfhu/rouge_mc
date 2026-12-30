@@ -173,9 +173,14 @@ public final class Raid {
                     int before=k.formations;
                     Formation f=k.pickFormation(msg.key());
                     if(f!=null){
-                        boolean pair=f.linked(k.formations)&&!f.linked(before);
-                        EmberCrypt.tip(p,"§b"+f.title+" "+f.rank(k.formations)+" 级  "+
-                            (pair?"§6"+f.pairName+"  "+f.pairEffect:"§f"+f.benefit(f.rank(k.formations))+"  ·  I → 5 查看星阵"));
+                        var unlocks=Fusion.unlockedBy(f,before);
+                        String info="§f"+f.benefit(f.rank(k.formations))+"  ·  I → 5 查看星阵";
+                        if(!unlocks.isEmpty()){
+                            Fusion first=unlocks.get(0);
+                            info=(first.triple()?"§d三阵 · ":"§6双阵 · ")+first.title+
+                                (unlocks.size()>1?" 等 "+unlocks.size()+" 种":"")+"  §fI → 6 查看";
+                        }
+                        EmberCrypt.tip(p,"§b"+f.title+" "+f.rank(k.formations)+" 级  "+info);
                     }
                 }
                 return;
@@ -244,7 +249,6 @@ public final class Raid {
                       ||!level.m_8055_(new BlockPos(bx,deck+1,bz)).m_60795_())return;
                 }
                 k.dash=k.dashTime();
-                r.skills.effects.stars.dash(p,EmberCrypt.session(level),k);
                 if(k.has(Sigil.GALE))r.skills.effects.step(p,EmberCrypt.session(level),k.shockPower()*.7f);
                 p.m_20334_(x*1.18,.04,z*1.18);p.f_19864_=true;
                 level.m_8767_(ParticleTypes.f_123745_,p.m_20185_(),p.m_20186_()+.3,p.m_20189_(),16,.32,.18,.32,.05);

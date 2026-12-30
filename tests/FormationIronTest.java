@@ -36,32 +36,57 @@ public class FormationIronTest {
         public double m_20188_(){return 98.6;}
         public float m_21223_(){return id==2?3:15;}
     }
-    public static void main(String[] args)throws Exception{
-        MinecraftForge.EVENT_BUS=l->listener=(IronSchoolHooks)l;
-        RuntimeTest.main(args);new EmberCrypt();
-        var world=new ArenaField();world.id=RuntimeTest.vault.id;
-        var p=new User(){public int m_19879_(){return 89;} public double m_20188_(){return 98.65;}};
-        p.place=world;p.x=p.z=.5;p.y=97;
-        var raid=Raid.of(p);var k=raid.kit;
-        var run=EmberCrypt.session(world);run.tick(new VaultWorld(world),true,false);
-        var bridge=SkillBook.provider();
-        var fx=raid.skills.effects;var stars=fx.stars;
-        var close=new Guard(world,1,3);var far=new Guard(world,2,11);
-        var wrong=world.foe(3,2,1,true);
-        var magic=MagicData.test;magic.busy=true;magic.mana=0;
-        check(bridge.formations().contains("11/11"),"registered families");
-        for(Formation f:values())k.formations=f.raise(k.formations);
-        k.runes=0xfff;
-        stars.release(p,run,k,1);stars.impact(p,run,k,close);
-        stars.dash(p,run,k);stars.kill(p,run,k,close);
-        for(int i=0;i<3;i++)stars.strike(p,run,k,close);
-        for(int i=0;i<14;i++){
+    static class Scene {
+        final ArenaField world=new ArenaField();
+        final User p=new User(){
+            public int m_19879_(){return 89;}
+            public double m_20188_(){return 98.65;}
+        };
+        final MagicSchool bridge=SkillBook.provider();
+        final Kit kit;
+        final Journey run;
+        final RuneEffects fx;
+        final Guard close,far;
+        final Marked wrong;
+        Scene(double nearX,double farX,Formation... equipped){
+            world.id=RuntimeTest.vault.id;
+            p.place=world;p.x=p.z=.5;p.y=97;
+            var raid=Raid.of(p);
+            kit=raid.kit;fx=raid.skills.effects;
+            run=EmberCrypt.session(world);run.tick(new VaultWorld(world),true,false);
+            close=new Guard(world,1,nearX);far=new Guard(world,2,farX);
+            wrong=world.foe(3,2,1,true);
+            kit.runes=0;
+            for(Formation f:equipped)kit.formations=f.raise(kit.formations);
+        }
+        void tick(long time){
             int before=world.shots.size();
-            stars.tick(p,run,k,bridge);world.expire();world.time++;
+            world.time=time;fx.tick(p,run,kit,bridge);world.expire();
             check(world.shots.size()-before<=4,"burst budget");
         }
-        check(world.shots.size()==16,"scheduled size "+world.shots.size());
-        var families=new HashSet<String>();var ice=new ArrayList<Double>();
+        void idle(){
+            var magic=MagicData.test;
+            check(fx.stars.pending()==0&&fx.pending()==0&&p.hp==10&&magic.starts==0&&magic.attempts==0
+                &&magic.busy&&magic.mana==0,"no recursive effects, cast or extra charge");
+        }
+    }
+
+    static void pair(Set<String> families,Formation first,Formation second,int expected){
+        var scene=new Scene(3,11,first,second);
+        var world=scene.world;var p=scene.p;var run=scene.run;var k=scene.kit;
+        var close=scene.close;var far=scene.far;var wrong=scene.wrong;
+        var stars=scene.fx.stars;
+        stars.release(p,run,k,1);stars.impact(p,run,k,close);
+        stars.kill(p,run,k,close);
+        for(int i=0;i<3;i++)stars.strike(p,run,k,close);
+        for(int i=0;i<14;i++){
+            scene.tick(i);
+            if(first==LANCE&&i==0)check(world.shots.size()==2&&world.shots.stream()
+                .anyMatch(q->q.getClass().getSimpleName().equals("BloodSlashProjectile")),"automatic blade without a dash");
+            if(first==LANCE&&i==4)check(world.shots.size()==3&&world.shots.get(2) instanceof ChainLightning,"delayed thunder");
+        }
+        check(world.shots.size()==expected,first+" and "+second+" scheduled "+world.shots.size());
+        var ice=new ArrayList<Double>();
         for(var shot:world.shots){
             String name=shot.getClass().getSimpleName();families.add(name);
             check(shot.m_19749_()==p&&shot.getDamage()>0&&!shot.removed,"owner and power "+name);
@@ -87,28 +112,109 @@ public class FormationIronTest {
                 case "IcicleProjectile" -> ice.add(shot.z);
             }
         }
-        check(families.size()==11&&ice.size()==2&&(ice.get(0)-p.z)*(ice.get(1)-p.z)<0,"families and wings "+families);
-        check(stars.pending()==0&&fx.pending()==0&&p.hp==10&&magic.starts==0&&magic.attempts==0&&magic.busy&&magic.mana==0,
-            "no primary effects, cast or extra charge");
-        world.time=60;world.expire();
+        if(first==WINGS)check(ice.size()==2&&(ice.get(0)-p.z)*(ice.get(1)-p.z)<0,"wing crossfire");
+        scene.idle();
+        world.time=70;world.expire();
         for(var q:world.shots){
             check(q.removed,"timed cleanup");
             var reload=new EntityJoinLevelEvent(q);listener.reload(reload);
             check(reload.isCanceled(),"orphan removed before first tick");
         }
-        world.shots.clear();
+    }
+
+    static void runes(){
+        // Opposite sides of the player, four blocks apart. Only the secondary target lies to the left.
+        var s=new Scene(-1.05,2.95,LANCE);
+        s.kit.runes=Rune.ECHO.raise(Rune.CHAIN.raise(Rune.SPLIT.raise(0)));
+        var shots=s.world.shots;
+        s.tick(0);
+        check(shots.size()==1,"one root lance");
+        var root=shots.get(0);
+        check(root.getClass().getSimpleName().equals("LightningLanceProjectile")&&root.direction.f_82479_>0,"aim at far guard");
+        approx(root.getDamage(),8);
+        listener.impact(new LivingDamageEvent(s.far,IronTest.from(root),0));
+        listener.impact(new LivingDamageEvent(s.wrong,IronTest.from(root),8));
+        s.tick(1);
+        check(shots.size()==2,"one split on next tick");
+        var split=shots.get(1);
+        check(split.getClass()==root.getClass()&&split.direction.f_82479_<0&&split.m_19749_()==s.p,"same-family split on other guard");
+        approx(split.getDamage(),8*.55f);
+        listener.impact(new LivingDamageEvent(s.close,IronTest.from(split),split.getDamage()));
+        // A piercing projectile may report multiple damage events. Only its first real hit can arc.
+        listener.impact(new LivingDamageEvent(s.far,IronTest.from(root),8));
+        listener.impact(new LivingDamageEvent(s.far,IronTest.from(root),8));
+        for(int i=2;i<=3;i++)s.tick(i);
+        approx(s.close.damage,0);approx(s.far.damage,0);
+        s.tick(4);
+        approx(s.close.damage,8*.60f);approx(s.far.damage,0);
+        for(int i=5;i<12;i++)s.tick(i);
+        check(shots.size()==2,"no early echo or recursive split");
+        s.tick(12);
+        check(shots.size()==3,"one echo after 12 ticks");
+        var echo=shots.get(2);
+        check(echo.getClass()==root.getClass()&&echo.direction.f_82479_>0&&echo.m_19749_()==s.p,"echo follows original target");
+        approx(echo.getDamage(),8*.45f);
+        listener.impact(new LivingDamageEvent(s.far,IronTest.from(echo),echo.getDamage()));
+        for(int i=13;i<=60;i++)s.tick(i);
+        approx(s.close.damage,8*.60f);approx(s.far.damage,0);approx(s.wrong.damage,0);
+        check(shots.size()==3,"no recursion from echo or chain");
+        s.idle();
+        shots.clear();s.world.reject=true;s.tick(80);s.world.reject=false;
+        for(int i=81;i<=95;i++)s.tick(i);
+        check(shots.isEmpty(),"vetoed lance cannot generate split or echo");
+        approx(s.close.damage,8*.60f);approx(s.far.damage,0);s.idle();
+    }
+
+    static void tempest(){
+        var s=new Scene(2,6,STAR,RAIN,LANCE);
+        s.kit.runes=FusionTest.runes();
+        for(int t=0;t<=31;t++)s.tick(t);
+        var shots=s.world.shots;
+        check(shots.size()==18,"six roots with one split and one echo each");
+        // Tempest fires two comets and a chain. Each family must preserve ownership and power.
+        var comets=shots.stream().filter(q->q.getClass().getSimpleName().equals("Comet")).toList();
+        var arcs=shots.stream().filter(q->q instanceof ChainLightning).toList();
+        check(comets.size()==6&&arcs.size()==3&&shots.stream().allMatch(q->q.m_19749_()==s.p),"fusion entity families");
+        for(int i=0;i<3;i++){
+            float scale=new float[]{1,.55f,.45f}[i];
+            approx(arcs.get(i).getDamage(),4*scale);
+            approx(comets.get(new int[]{0,1,4}[i]).getDamage(),6*scale);
+        }
+        listener.impact(new LivingDamageEvent(s.close,IronTest.from(comets.get(0)),6));
+        listener.impact(new LivingDamageEvent(s.close,IronTest.from(comets.get(1)),3.3f));
+        s.tick(34);approx(s.far.damage,3.6f);
+        s.idle();
+        s.p.place=RuntimeTest.over;s.world.expire();
+    }
+    static void limits(){
+        var scene=new Scene(3,11,LANCE);
+        var world=scene.world;var p=scene.p;var run=scene.run;
+        var close=scene.close;var far=scene.far;var bridge=scene.bridge;
         var entry=SpellRegistry.test.get("irons_spellbooks:lightning_lance");
-        entry.enabled=false;k.runes=0;k.formations=LANCE.raise(0);world.time=80;stars.tick(p,run,k,bridge);
+        entry.enabled=false;scene.tick(80);
         check(world.shots.isEmpty()&&far.damage==8&&bridge.formations().contains("10/11"),"disabled family uses dungeon element");
-        entry.enabled=true;world.reject=true;world.time=160;stars.tick(p,run,k,bridge);
+        entry.enabled=true;world.reject=true;scene.tick(160);
         check(world.shots.isEmpty()&&far.damage==8,"spawn veto is final");
-        world.reject=false;world.time=240;stars.tick(p,run,k,bridge);
+        world.reject=false;scene.tick(240);
         check(world.shots.size()==1&&far.damage==8,"recovery");
         var shot=new FormationEffects.Shot(FormationEffects.Missile.ICE,new FormationEffects.Point(.5,98,.5),1,0,0,4);
         for(int n=0;n<30;n++)bridge.conjure(p,run,close,shot);
         check(world.shots.size()==24,"active entity budget");
         p.place=RuntimeTest.over;world.expire();
         check(world.shots.stream().allMatch(q->q.removed),"owner left");
-        System.out.println("Pass (Iron API doubles): 11 formation entities, 16 shots, altitude, crossfire, velocity, ownership, targeting, no casting, cooldown bypass, no recursion, per-tick and live caps, veto, expiry, reloaded and disabled entities.");
+    }
+    public static void main(String[] args)throws Exception{
+        MinecraftForge.EVENT_BUS=l->listener=(IronSchoolHooks)l;
+        RuntimeTest.main(args);new EmberCrypt();
+        var magic=MagicData.test;magic.busy=true;magic.mana=0;
+        check(SkillBook.provider().formations().contains("11/11"),"registered families");
+        var families=new HashSet<String>();
+        pair(families,STAR,RAIN,5);
+        pair(families,LANCE,SLASH,3);
+        pair(families,NEEDLE,HUNT,4);
+        pair(families,WINGS,DAWN,4);
+        check(families.size()==11,"all formation entities "+families);
+        runes();tempest();limits();
+        System.out.println("Pass (Iron API doubles): 11 formation entities across four pairs, Tempest with all three modifiers, automatic blade, velocity, ownership, targeting, cooldown bypass, same-family split and echo, first-hit chain, no recursion, caps, veto, expiry, reloaded and disabled entities.");
     }
 }

@@ -65,10 +65,10 @@ final class SkillBook {
                 list.append(" §7").append(s.title).append("(").append(reason==null?"不可用":reason).append(")");
             }
         }
-        EmberCrypt.say(p,"0.9.0  ·  "+status().title+"  "+(Integer.bitCount(mask)-1)+"/"+(Skill.ORDER.size()-1)+"  ·  "+
+        EmberCrypt.say(p,"0.10.0  ·  "+status().title+"  "+(Integer.bitCount(mask)-1)+"/"+(Skill.ORDER.size()-1)+"  ·  "+
             (Criticals.present(p)?"神化暴击":"地牢暴击")+"  ·  "+NumberRules.ensure());
         if(Provider.INSTALLED)EmberCrypt.say(p,list.toString());
-        EmberCrypt.say(p,"星阵  ·  "+(school==null?"地牢元素":school.formations())+"  ·  I → 5 查看配对");
+        EmberCrypt.say(p,"星阵  ·  "+(school==null?"地牢元素":school.formations())+"  ·  I → 6 查看组合");
         if(status()==Skill.Status.ERROR||errors!=0||status()==Skill.Status.BASIC)
             EmberCrypt.say(p,"请查看 logs/latest.log 中的 EmberCrypt 警告。");
         if(mask!=1)EmberCrypt.say(p,"正交视角按 O 或点击右上技能栏选法术，Z 轮换。");

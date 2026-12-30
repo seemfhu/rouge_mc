@@ -112,44 +112,72 @@ final class VaultHud {
         }
         label(g,cx-width/2,y,text,tint);
     }
+    private static int previewOffer,previewSlot=-1,recipeOffset;
+    private static void previewFocus(int offer,int slot){
+        if(offer!=previewOffer||slot!=previewSlot){
+            previewOffer=offer;previewSlot=slot;recipeOffset=0;
+        }
+    }
+    static void browseRecipes(int width,int height,int direction){
+        int offer=VaultNet.frame().offer(),slot=hover(width,height);
+        if(Formation.card(offer,slot)==null)return;
+        previewFocus(offer,slot);recipeOffset+=direction;
+    }
+    private static void recipePreview(GuiGraphics g,int cx,int y,Formation star,int ranks){
+        var unlocks=Fusion.unlockedBy(star,ranks);
+        var choices=unlocks.isEmpty()?Fusion.forStar(star):unlocks;
+        int first=unlocks.isEmpty()?choices.indexOf(nearest(star,ranks)):0;
+        int index=floorMod(first+recipeOffset,choices.size());
+        var recipe=choices.get(index);
+        String kind=recipe.triple()?"三阵":"双阵";
+        String status=!unlocks.isEmpty()?"解锁":recipe.active(ranks)?"已有":"可组";
+        centered(g,cx,y,star.detail,WHITE);
+        centered(g,cx,y+13,status+kind+"  ·  "+recipe.title+"  ·  "+recipe.effect,recipe.triple()?GOLD:MINT);
+        var parts=new java.util.StringJoiner(" + ");
+        for(var item:recipe.parts)parts.add(item.title);
+        String navigation=choices.size()>1?"←  "+(index+1)+"/"+choices.size()+"  →    ":"";
+        centered(g,cx,y+26,navigation+parts,DIM);
+    }
     static void formationChoices(GuiGraphics g,int w,int h,VaultNet.Frame f){
         int active=hover(w,h),a=card(w),left=(w-3*a)/2,y=h/2-56,cx=w/2,ranks=f.formations();
+        previewFocus(f.offer(),active);
         box(g,0,0,w,h,0xdf070b18);
         for(int side:new int[]{-1,1}){
             box(g,cx+side*82-25,y-34,51,1,0xff906c46);
             gem(g,cx+side*57,y-34,2,GOLD);
         }
         centered(g,cx,y-38,"选择星阵  ·  三选一",GOLD);
-        centered(g,cx,y-24,"第 "+(1+f.room()/3)+" 层   ·   重复强化   ·   两阵配对解锁额外效果",DIM);
+        centered(g,cx,y-24,"第 "+(1+f.room()/3)+" 层   ·   重复强化   ·   集齐三阵解锁新法术",DIM);
         for(int i=0;i<3;i++){
             var star=Formation.card(f.offer(),i);if(star==null)continue;
             int x=left+i*a+2,b=a-4,c=x+b/2,n=star.rank(ranks);
-            boolean hot=active==i,pair=star.partner().rank(ranks)>0;
-            int hue=star.color,edge=hot?WHITE:pair?GOLD:hue;
+            var unlocks=Fusion.unlockedBy(star,ranks);
+            boolean hot=active==i,opens=!unlocks.isEmpty();
+            var recipe=opens?unlocks.get(0):nearest(star,ranks);
+            int hue=star.color,tint=recipe.triple()?GOLD:MINT,edge=hot?WHITE:opens?tint:hue;
             frame(g,x,y-10,b,85,hot?0xff24364e:0xff111b2c,edge);
             box(g,x+4,y-9,b-8,1,hue);
             label(g,x+6,y-4,""+(i+1),hue);
             icon(g,star.icon,c-11,y-6,22);
-            label(g,x+b-23,y-4,n>0?"强化":pair?"配对":"新阵",n>0?MINT:pair?GOLD:DIM);
+            String tag=n>0?"强化":!opens?"新阵":recipe.triple()?"三阵":"双阵";
+            label(g,x+b-23,y-4,tag,n>0?MINT:opens?tint:DIM);
             centered(g,c,y+16,star.title,hue);
             for(int j=0;j<3;j++)box(g,c-17+12*j,y+28,10,2,j<n?hue:j==n?WHITE:0xff40516b);
             centered(g,c,y+34,star.trigger,DIM);
             centered(g,c,y+46,star.benefit(n+1),WHITE);
-            box(g,x+5,y+58,b-10,1,pair?0xff956e41:0xff384860);
-            centered(g,c,y+62,pair?(n==0?"激活 ":"已配对 ")+star.pairName:"搭配 "+star.partner().title,pair?GOLD:DIM);
+            box(g,x+5,y+58,b-10,1,opens?tint:0xff384860);
+            String extra=unlocks.size()>1?" +"+(unlocks.size()-1):"";
+            String hint=opens?"解锁 "+recipe.title+extra:(recipe.active(ranks)?"已有 ":"可组 ")+recipe.title;
+            centered(g,c,y+62,hint,opens?tint:DIM);
         }
         boolean used=Formation.refreshed(f.offer());
         frame(g,cx-56,y+82,112,19,active==3?0xff334661:0xff121d31,used?0xff47556a:0xffb79361);
         centered(g,cx,y+87,(used?"已重抽  ·  余 ":VaultKeys.REROLL_NAME+" 重抽 8 金  ·  余 ")+f.coins(),used||f.coins()<8?DIM:GOLD);
         var preview=Formation.card(f.offer(),active);
         if(preview==null){
-            centered(g,cx,y+111,"点击或按 1 / 2 / 3 选择   ·   悬停查看配对效果",WHITE);
-            centered(g,cx,y+124,"本局有效   ·   按 I 后按 5 查看星阵",DIM);
-        }else{
-            centered(g,cx,y+111,preview.detail,WHITE);
-            centered(g,cx,y+124,preview.pairName+"  ·  "+preview.pairEffect,
-                preview.partner().rank(ranks)>0?GOLD:preview.color);
-        }
+            centered(g,cx,y+111,"点击或按 1 / 2 / 3 选择   ·   悬停后按 ← → 查看组合",WHITE);
+            centered(g,cx,y+124,"本局有效   ·   I 打开图鉴   ·   6 查看组合",DIM);
+        }else recipePreview(g,cx,y+109,preview,ranks);
     }
     private static void choices(GuiGraphics g,int w,int h,VaultNet.Frame f){
         if(Formation.draft(f.offer())){formationChoices(g,w,h,f);return;}

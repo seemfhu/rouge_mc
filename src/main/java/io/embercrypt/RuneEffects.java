@@ -83,26 +83,7 @@ final class RuneEffects {
         if(life>0&&p.m_21223_()<p.m_21233_())p.m_5634_(life);
         Kit k=Raid.of(p).kit;
         stars.impact(p,run,k,hit);
-        int reach=k.has(Sigil.ARC)?8:6;
-        int hops=CHAIN.rank(ranks)+(k.has(Sigil.ARC)?1:0);
-        if(hops>0){
-            var pool=Raid.guards(p,run.id(),Skill.RANGE);
-            pool.remove(hit);
-            Mob from=hit;
-            for(int i=0;i<hops;i++){
-                Mob next=null;
-                double nearest=reach*reach;
-                for(Mob m:pool){
-                    double d=from.m_20280_(m);
-                    if(d<=nearest&&from.m_142582_(m)){nearest=d;next=m;}
-                }
-                if(next==null)break;
-                // Leave a short visual gap between hops, even after an area shock.
-                long wait=3+i*4;
-                add(new Effect(Kind.ARC,now+wait,skill,next.m_19879_(),power*.6f,Point.at(from),reach));
-                pool.remove(next);from=next;
-            }
-        }
+        chain(p,run,skill,hit,power,CHAIN.rank(ranks)+(k.has(Sigil.ARC)?1:0));
         boolean star=k.has(Sigil.STAR);
         int rank=max(star?1:0,RESONANCE.rank(ranks));
         if(rank==0)return;
@@ -116,6 +97,30 @@ final class RuneEffects {
                     power*((30+30*rank)/100f),point,star?5:4));
         }else{
             element=skill;count++;expiry=now+160;
+        }
+    }
+    // Both native formation entities and the standalone fallback enter here on their first real hit.
+    void chain(ServerPlayer p,Journey run,Skill skill,Mob hit,float power,int hops){
+        if(hops<=0||!valid(p,run)||!(power>0)||!Float.isFinite(power)
+            ||!hit.m_19880_().contains("ec_guard_"+run.id())||hit.m_9236_()!=p.m_284548_())return;
+        enter(run);
+        long now=p.m_284548_().m_46467_();
+        int reach=Raid.of(p).kit.has(Sigil.ARC)?8:6;
+        var pool=Raid.guards(p,run.id(),Skill.RANGE);
+        pool.remove(hit);
+        Mob from=hit;
+        for(int i=0;i<hops;i++){
+            Mob next=null;
+            double nearest=reach*reach;
+            for(Mob m:pool){
+                double d=from.m_20280_(m);
+                if(d<=nearest&&from.m_142582_(m)){nearest=d;next=m;}
+            }
+            if(next==null)break;
+            // Leave a short visual gap between hops, even after an area shock.
+            long wait=3+i*4;
+            add(new Effect(Kind.ARC,now+wait,skill,next.m_19879_(),power*.6f,Point.at(from),reach));
+            pool.remove(next);from=next;
         }
     }
     void tick(ServerPlayer p,Journey run,Kit kit,MagicSchool school){

@@ -26,7 +26,9 @@ import net.minecraftforge.eventbus.api.SubscribeEvent;
 /** Optional projectile listeners. Basic spell discovery and casting can run without these. */
 public final class IronSchoolHooks {
     private record Aim(int id,int room,int origin,long time,String spell,Skill skill){}
-    private record Flight(int room,int origin,long time,Skill skill,int ranks,float power,boolean primary,boolean conjured,int owner){}
+    private record Flight(int room,int origin,long time,Skill skill,int ranks,float power,boolean primary,boolean conjured,int owner,int hops){
+        Flight consumed(){return new Flight(room,origin,time,skill,0,power,false,conjured,owner,0);}
+    }
     private static final String MARK="embercrypt:formation";
     private static final int MAX_ACTIVE=24;
     private final Map<ServerPlayer,Aim> releasing=new WeakHashMap<>();
@@ -68,13 +70,14 @@ public final class IronSchoolHooks {
             default -> false;
         };
     }
-    void insert(ServerPlayer p,Journey run,AbstractMagicProjectile q,FormationEffects.Shot shot){
+    boolean insert(ServerPlayer p,Journey run,AbstractMagicProjectile q,FormationEffects.Shot shot){
         var level=p.m_284548_();
         int owner=p.m_19879_(),count=0;
-        for(Flight f:flights.values())if(f.conjured()&&f.owner==owner&&++count>=MAX_ACTIVE)return;
+        for(Flight f:flights.values())if(f.conjured()&&f.owner==owner&&++count>=(shot.copy()?MAX_ACTIVE-6:MAX_ACTIVE))return false;
         q.getPersistentData().m_128405_(MARK,1);
-        flights.put(q,new Flight(run.id(),run.origin,level.m_46467_(),shot.type().element,0,shot.damage(),false,true,owner));
-        if(!level.m_7967_(q))flights.remove(q);
+        flights.put(q,new Flight(run.id(),run.origin,level.m_46467_(),shot.type().element,0,shot.damage(),false,true,owner,shot.hops()));
+        if(level.m_7967_(q))return true;
+        flights.remove(q);return false;
     }
     // Never let a saved, disconnected formation resume with no room or owner information.
     @SubscribeEvent(priority=EventPriority.HIGHEST) public void reload(EntityJoinLevelEvent event){
@@ -121,7 +124,7 @@ public final class IronSchoolHooks {
         var raid=Raid.of(p);
         int ranks=raid.kit.runes;
         float power=q.getDamage();
-        flights.put(q,new Flight(a.room,a.origin,a.time,a.skill,ranks,power,true,false,0));
+        flights.put(q,new Flight(a.room,a.origin,a.time,a.skill,ranks,power,true,false,0,0));
         raid.skills.effects.launch(p,run,ranks,a.skill,a.id,power,0);
     }
     private static boolean current(Flight f,ServerPlayer p,Mob mob){
@@ -143,9 +146,13 @@ public final class IronSchoolHooks {
         if(!(event.getAmount()>0)||!(event.getSource().m_7640_() instanceof AbstractMagicProjectile q)
                 ||!(q.m_19749_() instanceof ServerPlayer p)||!(event.getEntity() instanceof Mob mob))return;
         Flight f=flights.get(q);
-        if(f==null||!f.primary||!current(f,p,mob))return;
-        flights.put(q,new Flight(f.room,f.origin,f.time,f.skill,0,f.power,false,false,0));
-        Raid.of(p).skills.effects.impact(p,EmberCrypt.session(p.m_284548_()),f.ranks,f.skill,mob,f.power);
+        if(f==null||(!f.primary&&f.hops==0)||!current(f,p,mob))return;
+        // Consume before scheduling so even a piercing or exploding projectile can only start one chain.
+        flights.put(q,f.consumed());
+        var fx=Raid.of(p).skills.effects;
+        var run=EmberCrypt.session(p.m_284548_());
+        if(f.primary)fx.impact(p,run,f.ranks,f.skill,mob,f.power);
+        else fx.chain(p,run,f.skill,mob,f.power,f.hops);
     }
     public void bolt(ServerPlayer p,Skill skill,Mob target,float damage,Journey run){
         var world=p.m_284548_();
@@ -167,7 +174,7 @@ public final class IronSchoolHooks {
         if(skill==Skill.ICE)q.m_20242_(true);
         q.setDamage(damage);
         q.shoot(new Vec3(dx/length,dy/length,dz/length));
-        flights.put(q,new Flight(run.id(),run.origin,world.m_46467_(),skill,0,damage,false,false,0));
+        flights.put(q,new Flight(run.id(),run.origin,world.m_46467_(),skill,0,damage,false,false,0,0));
         if(!world.m_7967_(q))flights.remove(q);
     }
 }

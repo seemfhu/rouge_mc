@@ -362,6 +362,7 @@ public final class VaultView {
             book=spellMenu=false;
             if(key>=49&&key<=51)choose(key-49);
             if(key==VaultKeys.REROLL)choose(3);
+            if(key==263||key==262)VaultHud.browseRecipes(width,height,key==263?-1:1);
             return;
         }
         if(!active())return;
@@ -374,7 +375,8 @@ public final class VaultView {
             return;
         }
         if(book){
-            if(key>=49&&key<=53)CollectionBook.page(key-49);
+            if(key>=49&&key<=54)CollectionBook.page(key-49);
+            if(key==263||key==262)CollectionBook.cycleStar(key==263?-1:1);
             return;
         }
         if(key==66&&!spellMenu){toggleHunt();return;}

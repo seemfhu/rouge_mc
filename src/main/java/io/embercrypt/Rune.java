@@ -23,9 +23,9 @@ public enum Rune {
     public String benefit(int level){return effect+(this==RESONANCE?30+30*level:level)+unit;}
     public String hint(){
         return switch(this){
-            case SPLIT -> "每级多打一个目标，分裂威力 55%";
-            case CHAIN -> "每跳 6 格，威力 60%，不会折返";
-            case ECHO -> "追加威力 45%，不再消耗法力";
+            case SPLIT -> "每级多打 1 名敌人。星阵也能分裂，威力 55%";
+            case CHAIN -> "每跳 6 格，威力 60%。星阵也能连锁，不折返";
+            case ECHO -> "追加威力 45%，免法力。星阵也能多重施法";
             case RESONANCE -> "相邻命中间隔 8 秒内，引爆 4 格范围";
             case MASTERY -> "每级震击 +5，法术提升 1 级";
             case SIPHON -> "每次施法只回复一次，治疗除外";

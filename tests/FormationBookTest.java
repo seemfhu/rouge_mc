@@ -41,16 +41,18 @@ public class FormationBookTest {
         click(200,155);sent(3,VaultNet.SHOP);
         press(VaultKeys.REROLL);sent(3,VaultNet.SHOP);
         int ranks=Formation.STAR.raise(0);
-        int offer=Formation.draw(22,ranks,0,rng);
+        // STAR upgrade, RAIN completes SKY, NEEDLE starts a new branch.
+        int offer=0x10000000|(22<<12)|0x521;
         deliver(offer,ranks);hud.draw();
-        check(hud.has("选择星阵")&&hud.has("强化")&&hud.has("配对")&&hud.has("新阵")
+        check(hud.has("选择星阵")&&hud.has("强化")&&hud.has("双阵")&&hud.has("新阵")
                 &&hud.has("重抽 8")&&!hud.has("进入下一间"),"three kinds of cards replace crossing");
         for(int i=0;i<3;i++){
             var star=Formation.card(offer,i);
             check(hud.has(star.title)&&hud.has(star.trigger)&&hud.has(star.benefit(star.rank(ranks)+1)),"next rank");
             press(49+i);sent(i,offer);
             click(83+117*i,57);sent(i,offer);hud.draw();
-            check(hud.has(star.detail)&&hud.has(star.pairEffect),"hover and click match the card");
+            check(hud.has(star.detail)&&Fusion.forStar(star).stream().anyMatch(recipe->hud.has(recipe.effect)),
+                    "hover and click match the card");
         }
         click(200,155);sent(VaultNet.REROLL,offer);
         press(VaultKeys.REROLL);sent(VaultNet.REROLL,offer);
@@ -60,24 +62,59 @@ public class FormationBookTest {
         click(200,155);press(VaultKeys.REROLL);
         check(SimpleChannel.last==null,"second reroll blocked with both inputs");
         press(50);sent(1,next);
+        int tripleOffer=0x10000000|(22<<12)|0x531;
+        int two=Formation.RAIN.raise(ranks);
+        deliver(tripleOffer,two);hud.draw();
+        click(200,57);sent(1,tripleOffer);hud.draw();
+        var unlocks=Fusion.unlockedBy(Formation.LANCE,two);
+        check(hud.has("解锁三阵")&&hud.has(Fusion.TEMPEST.effect)&&hud.has("1/3"),"three-way unlock comes first");
+        for(int i=0;i<unlocks.size();i++){
+            var recipe=unlocks.get(i);
+            check(hud.has(recipe.effect)&&hud.has(recipe.title),"preview "+recipe);
+            for(var part:recipe.parts)check(hud.has(part.title),"preview ingredient "+part);
+            press(262);hud.draw();
+        }
+        check(hud.has(Fusion.TEMPEST.effect),"forward wraps");
+        press(263);hud.draw();
+        check(hud.has(unlocks.get(unlocks.size()-1).effect)&&SimpleChannel.last==null,"browse without choosing");
     }
     static void book(AimTest.Hud hud)throws Exception{
-        int ranks=Formation.DAWN.raise(Formation.STAR.raise(Formation.RAIN.raise(0)));
+        int ranks=Formation.LANCE.raise(Formation.STAR.raise(Formation.RAIN.raise(0)));
         deliver(0,ranks);press(73);press(53);hud.draw();
-        check(hud.has("星阵")&&hud.has("3 / 8")&&hud.has("1 / 4")&&hud.has("配对已激活"),"fifth tab");
+        check(hud.has("星阵")&&hud.has("3 / 8")&&hud.has("双阵 3/16")&&hud.has("三阵 1/8")
+                &&hud.has(Fusion.TEMPEST.effect),"fifth tab");
         press(52);hud.draw();check(hud.has("已刻印"),"sigils remain accessible");
-        click(310,62);hud.draw();check(hud.has("配对已激活"),"fifth tab by click");
+        click(267,62);hud.draw();check(hud.has("查看组合"),"fifth tab by click");
         for(var star:Formation.values()){
             int n=star.ordinal();
             click(72+n%4*30,94+n/4*30);hud.draw();
-            check(hud.has(star.title)&&hud.has(star.trigger)&&hud.has(star.pairEffect)
-                    &&hud.has(star.linked(ranks)?"配对已激活":"尚未配对"),"grid and pair "+star);
-            click(101,177);hud.draw();
-            check(hud.has(star.partner().trigger)&&hud.has(star.partner().benefit(star.partner().rank(ranks)+1)),
-                    "partner link "+star);
+            check(hud.has(star.title)&&hud.has(star.trigger)&&hud.has(star.benefit(star.rank(ranks)+1)),
+                    "star grid "+star);
+            click(101,182);hud.draw();
+            check(hud.has("切换星阵")&&hud.has(star.title),"open recipes for "+star);
+            var recipes=Fusion.forStar(star);
+            check(recipes.size()==7,"seven links per star");
+            for(int i=0;i<recipes.size();i++){
+                var recipe=recipes.get(i);
+                click(100,88+i*16);hud.draw();
+                check(hud.has(recipe.title)&&hud.has(recipe.effect)
+                        &&hud.has(recipe.active(ranks)?"已激活":"尚缺 "+recipe.missing(ranks)+" 阵"),"details "+recipe);
+                for(var item:recipe.parts)check(hud.has(item.title),"ingredient "+item);
+                if(!recipe.active(ranks))check(hud.has("缺少"),"missing indicator");
+            }
+            // Leave the grid and confirm that the selected row remains pinned.
+            click(230,48);hud.draw();
+            check(hud.has(recipes.get(6).effect),"pinned recipe");
+            press(53);
         }
-        deliver(0,Formation.MASK);hud.draw();
-        check(hud.has("已达上限")&&hud.has("4 / 4"),"all eight slots including high bits");
+        press(54);hud.draw();check(hud.has("切换星阵"),"sixth tab hotkey");
+        press(262);hud.draw();check(hud.has("1/8")&&hud.has(Fusion.TEMPEST.effect),"wrap forward");
+        press(263);hud.draw();check(hud.has("8/8"),"wrap back");
+        click(328,91);hud.draw();check(hud.has("1/8"),"click next star");
+        click(205,91);hud.draw();check(hud.has("8/8"),"click previous star");
+        press(53);deliver(0,Formation.MASK);hud.draw();
+        check(hud.has("已达上限")&&hud.has("双阵 16/16")&&hud.has("三阵 8/8"),"all ranks and links");
+        click(315,62);hud.draw();check(hud.has("切换星阵")&&hud.has("已激活"),"sixth tab by click");
         press(73);hud.draw();check(!hud.has("烬石图鉴"),"close book");
     }
     public static void main(String[] args)throws Exception{
@@ -85,6 +122,6 @@ public class FormationBookTest {
         var mc=Minecraft.m_91087_();mc.f_91073_=new AimTest.Ground();mc.f_91074_=new ClientTest.Hero();
         var hud=new AimTest.Hud();
         draft(hud);book(hud);
-        System.out.println("Pass (HUD doubles): formation frames and actions, three cards, keyboard and mouse, reroll lockout, fifth tab, all eight partner links and maximum ranks.");
+        System.out.println("Pass (HUD doubles): formation frames and actions, three cards, keyboard and mouse, reroll lockout, 5/6 tabs, all 56 recipe rows, three-way previews, missing ingredients, mouse and keyboard navigation, maximum ranks.");
     }
 }

@@ -7,8 +7,9 @@ import net.minecraft.world.entity.Mob;
 interface MagicSchool {
     record Info(int rank,int mana,int cost,int remaining,boolean casting){}
     default String formations(){return "地牢元素";}
-    // true also means a native listener vetoed insertion. Never replay a veto as fallback damage.
-    default boolean conjure(ServerPlayer p,Journey run,Mob target,FormationEffects.Shot shot){return false;}
+    // Only a successfully inserted root may emit copies. Never replay a veto as fallback damage.
+    enum Dispatch { SENT, REJECTED, FALLBACK }
+    default Dispatch conjure(ServerPlayer p,Journey run,Mob target,FormationEffects.Shot shot){return Dispatch.FALLBACK;}
     default boolean tremor(ServerPlayer p,double radius){return false;}
     default boolean projectiles(){return true;}
     /** null means usable. */

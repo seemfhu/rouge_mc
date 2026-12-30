@@ -1,6 +1,7 @@
 package io.embercrypt;
 
 import java.util.EnumSet;
+import java.util.HashSet;
 import java.util.Random;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.damagesource.DamageSource;
@@ -10,10 +11,67 @@ import static io.embercrypt.CombatTest.*;
 import static io.embercrypt.Formation.*;
 
 public class FormationTest {
+    static void recipes(){
+        var seen=new HashSet<EnumSet<Formation>>();
+        int triples=0;
+        for(Fusion fusion:Fusion.values()){
+            var ingredients=EnumSet.copyOf(fusion.parts);
+            int size=fusion.triple()?3:2;
+            check(ingredients.size()==size&&fusion.parts.size()==size&&seen.add(ingredients),"unique ingredients "+fusion);
+            check(!fusion.active(0)&&fusion.missing(0)==size,"empty journal");
+            if(fusion.triple())triples++;
+            for(Formation last:ingredients){
+                int partial=0;
+                for(Formation f:ingredients)if(f!=last)partial=f.raise(partial);
+                int full=last.raise(partial);
+                check(!fusion.active(partial)&&fusion.missing(partial)==1,"missing "+last);
+                check(fusion.active(full)&&fusion.missing(full)==0&&Fusion.unlockedBy(last,partial).contains(fusion),"unlock "+fusion);
+                check(Fusion.unlockedBy(last,full).isEmpty(),"upgrades do not unlock twice");
+            }
+        }
+        check(triples==8&&seen.size()==24,"sixteen pairs, eight triples");
+        for(Formation f:values()){
+            var list=Fusion.forStar(f);
+            check(EnumSet.copyOf(list).size()==7&&list.size()==7&&list.stream().allMatch(r->r.contains(f))
+                &&list.stream().filter(Fusion::triple).count()==3,"recipe index "+f);
+        }
+    }
+    static void legacy(){
+        var data=new RaidTest.Data();
+        // 0.9.0 saved a level-one lance and blade plus the pending third-floor draft.
+        data.m_128405_("formations",0x50);
+        data.m_128405_("formationRooms",(1<<1)|(1<<4)|(1<<7));
+        data.m_128405_("offer",0x10007521);
+        var k=new Kit(data);
+        check(k.formations==LANCE.raise(SLASH.raise(0))&&room(k.offer)==7&&card(k.offer,1)==RAIN,"legacy ranks and offer");
+        var unlocked=Fusion.unlockedBy(RAIN,k.formations);
+        check(unlocked.size()==3&&unlocked.get(0).triple(),"two pairs and one priority fusion");
+        check(k.pickFormation(1)==RAIN,"claim stored card");
+        var restored=new Kit(data);
+        check(restored.offer==0&&!restored.offerFormation(7,new Random(7))
+                &&unlocked.stream().allMatch(f->f.active(restored.formations)),"legacy upgrade and no duplicate reward");
+    }
+    static void buildPath(){
+        // Deliberately take the combination offer rather than buying rerolls.
+        var rng=new Random(84);
+        for(int i=0;i<64;i++){
+            var data=new RaidTest.Data();var k=new Kit(data);
+            for(int floor=0;floor<8;floor++){
+                check(k.offerFormation(floor*3+1,rng),"path offer");
+                int slot=floor==0?0:1;
+                var chosen=card(k.offer,slot);
+                var gained=Fusion.unlockedBy(chosen,k.formations);
+                if(floor>0)check(!gained.isEmpty(),"extend existing build");
+                if(floor>=2)check(gained.get(0).triple(),"complete a three-star recipe from floor three");
+                check(k.pickFormation(slot)==chosen,"path choice");
+                k=new Kit(data);
+            }
+            for(var recipe:Fusion.values())check(recipe.active(k.formations),"eight picks can complete "+recipe);
+        }
+    }
     static void ledger(){
         int mask=0;
         for(Formation f:values()){
-            check(f.partner()!=f&&f.partner().partner()==f&&f.linked(f.partner().raise(f.raise(0))),"pair "+f);
             for(int n=1;n<=3;n++){mask=f.raise(mask);check(f.rank(mask)==n,"upgrade "+f);}
             check(f.raise(mask)==mask,"max rank");
         }
@@ -27,8 +85,21 @@ public class FormationTest {
                 if(room%3!=1)continue;
                 int old=k.offer,before=k.formations,coins=k.gold;
                 check(draft(old)&&!Sigil.draft(old)&&!Rune.draft(old)&&!refreshed(old)&&room(old)==room,"draft isolation");
-                if(room==1)check(card(old,0)==LANCE||card(old,0)==DAWN,"automatic starter");
-                if(room==4)check(card(old,0).rank(before)==1&&card(old,1)==card(old,0).partner(),"upgrade or pair");
+                if(room==1)check(card(old,0)==LANCE||card(old,0)==DAWN||card(old,0)==SLASH,"automatic starter");
+                boolean upgrade=false,canPair=false,canTriple=false;
+                for(Formation f:values()){
+                    if(f.rank(before)>0&&f.rank(before)<3)upgrade=true;
+                    for(Fusion recipe:Fusion.unlockedBy(f,before)){
+                        if(recipe.triple())canTriple=true;
+                        else canPair=true;
+                    }
+                }
+                if(upgrade){
+                    check(card(old,0).rank(before)>0,"upgrade slot");
+                    var combo=Fusion.unlockedBy(card(old,1),before);
+                    if(canTriple)check(!combo.isEmpty()&&combo.get(0).triple(),"triple priority");
+                    else if(canPair)check(!combo.isEmpty(),"pair priority");
+                }
                 var seen=EnumSet.noneOf(Formation.class);
                 for(int pass=0;pass<2;pass++){
                     if(pass==1)check(k.reroll(rng),"first reroll");
@@ -67,6 +138,8 @@ public class FormationTest {
         check(k.offer==next&&k.formations==0,"stale and invalid action");
         w.time++;Raid.action(p,new VaultNet.Action(1,next));
         check(k.formations==card(next,1).raise(0)&&raid.update(p,room,true),"server pick unlocks exit");
+        w.time++;Raid.action(p,new VaultNet.Action(1,next));
+        check(k.formations==card(next,1).raise(0)&&k.offer==0&&k.gold==12,"committed card cannot be replayed");
     }
     static void combat(){
         var w=new Field(){
@@ -81,13 +154,29 @@ public class FormationTest {
         var a=new RapidTest.Guard(1,w,2);var b=new RapidTest.Guard(2,w,5.5);
         var wrong=w.foe(3,1,1,true);var hidden=w.foe(4,1,0,false);var far=w.foe(5,16,0,true);
         var fx=raid.skills.effects;var stars=fx.stars;
-        k.formations=WINGS.raise(STAR.raise(0));
+        k.formations=SLASH.raise(LANCE.raise(0));k.hunt=true;
+        fx.tick(p,run,k,null);
+        approx(a.damage,4);approx(b.damage,8);
+        check(k.dash==0&&stars.pending()==1,"automatic blade and lance without a dash");
+        w.time++;Raid.action(p,new VaultNet.Action(VaultNet.DASH,0));
+        check(k.dash>0&&stars.pending()==1,"manual dash does not create stars");
+        w.time=4;fx.tick(p,run,k,null);approx(a.damage,8);approx(b.damage,12);
+        w.time=59;fx.tick(p,run,k,null);approx(a.damage,8);approx(b.damage,12);
+        w.time=60;fx.tick(p,run,k,null);approx(a.damage,12);approx(b.damage,12);
+        w.time=64;fx.tick(p,run,k,null);approx(a.damage,16);approx(b.damage,16);
+        k.hunt=false;k.formations=STAR.raise(0);
         raid.skills.manual(p,run,k,raid.combat,Skill.SHOCK.ordinal());
-        check(stars.pending()==3,"shock triggers wings and comet");
+        check(stars.pending()==1,"shock triggers comet");
         fx.launch(p,run,0,Skill.FIRE,1,20,0);fx.impact(p,run,0,Skill.FIRE,a,20);
-        check(stars.pending()==3,"internal cooldowns");
-        for(int i=0;i<2;i++){w.time++;fx.tick(p,run,k,null);}
-        approx(a.damage,13+5+6);approx(b.damage,0);
+        check(stars.pending()==1,"comet cooldown");
+        w.time++;fx.tick(p,run,k,null);
+        approx(a.damage,16+13+6);approx(b.damage,16);
+        k.formations=WINGS.raise(DAWN.raise(0));
+        for(int i=0;i<2;i++)fx.launch(p,run,0,Skill.FIRE,1,20,0);
+        check(stars.pending()==2,"one ice volley during cooldown");
+        float total=a.damage+b.damage;
+        for(int i=0;i<5;i++){w.time++;fx.tick(p,run,k,null);}
+        approx(a.damage+b.damage-total,5+4.5f+2.5f);
         k.formations=RAIN.raise(STAR.raise(NEEDLE.raise(HUNT.raise(0))));
         var hit=DamageRules.Hit.roll(CombatStats.of(k,Weapon.SWORD,6,2,0,false),k,run,99);
         for(int i=0;i<3;i++)DamageRules.strike(p,a,hit);
@@ -100,21 +189,16 @@ public class FormationTest {
             public DamageSource getSource(){return Elements.source(p,Skill.SHOCK);}
         });
         check(stars.pending()==1&&k.kills==1,"kill volley");
-        w.time+=2;fx.tick(p,run,k,null);approx(b.damage,4);
-        k.formations=SLASH.raise(LANCE.raise(WINGS.raise(DAWN.raise(0))));
-        before=a.damage;
-        Raid.action(p,new VaultNet.Action(VaultNet.DASH,0));
-        check(k.dash>0&&stars.pending()==2,"dash blade and chain");
-        for(int i=0;i<5;i++){fx.tick(p,run,k,null);w.time++;}
-        approx(a.damage-before,4+4+4.5f+2.5f);approx(b.damage,4+8+4);
+        before=b.damage;
+        w.time+=2;fx.tick(p,run,k,null);approx(b.damage-before,4);
         check(wrong.damage==0&&hidden.damage==0&&far.damage==0,"room, sight and range");
-        k.formations=SLASH.raise(0);stars.dash(p,run,k);
-        check(stars.pending()==1,"queued blade");
+        w.time+=10;stars.kill(p,run,k,a);
+        check(stars.pending()==1,"queued magic arrow");
         w.time+=3;stars.tick(p,new Journey(1,Journey.Phase.COMBAT),k,null);
         check(stars.pending()==0&&wrong.damage==0,"no cross-room carryover");
     }
     public static void main(String[] args)throws Exception{
-        RuntimeTest.main(args);new EmberCrypt();ledger();server();combat();
-        System.out.println("Pass (no Iron classes): 256 eight-floor draft simulations, save/reload, upgrades, rerolls, stale packets, all eight formation triggers, four pair effects and room isolation.");
+        RuntimeTest.main(args);new EmberCrypt();recipes();legacy();buildPath();ledger();server();combat();
+        System.out.println("Pass (no Iron classes): 256 eight-floor draft simulations, 64 fusion paths, 16 pairs and eight triples, legacy saves, upgrades, rerolls, stale actions, automatic blades independent of dash, all eight formation triggers and room isolation.");
     }
 }
