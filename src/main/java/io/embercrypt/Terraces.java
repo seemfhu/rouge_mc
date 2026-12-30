@@ -67,7 +67,7 @@ final class Terraces {
         for(Column c:ground)result.add(raise(c,Spans.halfSteps(from,c.x(),c.z()),from/3));
         return List.copyOf(result);
     }
-    private static Column raise(Column c,int h,int tier){
+    static Column raise(Column c,int h,int tier){
         if(h<0||h>4)throw new IllegalArgumentException("Height outside vault grade "+h);
         if(h==0)return c;
         // Move blocked columns as a whole. Never turn a parapet into a low, climbable step.

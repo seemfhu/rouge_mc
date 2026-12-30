@@ -42,7 +42,7 @@ final class Encounter {
     static boolean inCourt(Journey r,ServerPlayer p){
         double dy=p.m_20186_()-height(r.id())-1;
         return dy> -3.05&&dy<5.05
-            &&Arena.inCourt(r.id(),p.m_20185_()-r.x()-.5,p.m_20189_()-r.origin-center(r.id())-.5);
+            &&Arena.inCourt(r.id(),p.m_20185_()-r.x()-.5,p.m_20189_()-r.origin-r.z()-.5);
     }
     static boolean tagged(Mob m,Journey r){
         var tags=m.m_19880_();
@@ -72,7 +72,7 @@ final class Encounter {
             publish(level,new Battle(room,r.origin,r.side(),-1,0,0,1,0,List.of()));
             return;
         }
-        int x=r.x(),y=height(room)+1,z=r.origin+center(room);
+        int x=r.x(),y=height(room)+1,z=r.origin+r.z();
         List<Mob> foes=new ArrayList<>();
         for(var m:level.m_45976_(Mob.class,new AABB(x-32,y-32,z-32,x+33,y+33,z+33))){
             if(m.m_9236_()==level&&m.m_6084_()&&tagged(m,r)&&Bestiary.identify(m.m_19880_())!=null)foes.add(m);

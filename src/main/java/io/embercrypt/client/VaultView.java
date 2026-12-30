@@ -61,9 +61,12 @@ public final class VaultView {
         }
         if(evadeTicks>0)return;
         Point at=playerPos(),goal;
+        var room=f.atlas()==null?null:f.atlas().node(f.node());
+        int cx=room==null?f.side()*Arena.ISLE:room.x();
+        int cz=f.origin()+(room==null?Arena.center(f.room()):room.z());
         if(f.phase()==0){
-            if(f.room()%3==1&&f.side()==0){if(pursuing)stop();return;}
-            goal=new Point(.5+f.side()*Arena.ISLE,f.origin()+Arena.center(f.room())+2.5);
+            if(room==null&&f.room()%3==1&&f.side()==0){if(pursuing)stop();return;}
+            goal=new Point(.5+cx,cz+2.5);
             if(at.distance(goal)>18||at.distance(goal)<.45){if(pursuing)stop();return;}
         }else{
             var mc=Minecraft.m_91087_();
@@ -74,8 +77,7 @@ public final class VaultView {
             boolean weapon=stats.weapon().enabled()&&!stats.emptyBow();
             double range=weapon?stats.radius():f.skills().canAim()&&!f.skills().low()?Skill.RANGE:
                     f.skills().skill()==Skill.SHOCK||f.skills().reserve()==Skill.SHOCK?4:f.formations()!=0?Skill.RANGE:0;
-            boolean insideCourt=Arena.inCourt(f.room(),at.x()-f.side()*Arena.ISLE-.5,
-                    at.z()-f.origin()-Arena.center(f.room())-.5);
+            boolean insideCourt=Arena.inCourt(f.room(),at.x()-cx-.5,at.z()-cz-.5);
             if(range<=0||insideCourt&&mc.f_91074_.m_20280_(foe)<pow(Math.max(1.4,range-.5),2)&&mc.f_91074_.m_142582_(foe)){
                 if(pursuing)stop();return;
             }
@@ -131,6 +133,7 @@ public final class VaultView {
         var p=Minecraft.m_91087_().f_91074_;
         return new Point(p.m_20185_(),p.m_20189_());
     }
+    static int destination(){return trip==null?-1:trip.choice;}
     static boolean walking(){return trip!=null;}
     static double progress(){return trip==null?0:trip.progress(playerPos());}
     private static void toggleCrossing(int direction){
@@ -224,7 +227,7 @@ public final class VaultView {
     }
     private static Surface terrain(Tile t){
         var level=Minecraft.m_91087_().f_91073_;
-        if(level==null||abs(t.x())>Arena.WIDTH||t.z()>12||t.z()< -29000000-Arena.COUNT*Arena.GAP)return VOID;
+        if(level==null||abs(t.x())>56||t.z()>12||t.z()< -29000000-Atlas.EXPEDITION)return VOID;
         return Ground.read(level,t.x(),ground()-1,t.z());
     }
     static double markerHeight(Point p){return ground()+terrain(p.tile()).rise();}
@@ -340,7 +343,8 @@ public final class VaultView {
         }else if(e.getButton()==0&&VaultNet.frame()!=null&&VaultHud.skillHit(width,height)){
             openSpells();
         }else if(e.getButton()==0&&VaultHud.nextHit(width,height,VaultNet.frame())){
-            toggleCrossing(u<0?-1:1);
+            var frame=VaultNet.frame();
+            toggleCrossing(frame.atlas()==null?(u<0?-1:1):VaultHud.nextChoice(width,height,frame));
         }else if(e.getButton()==0){
             manualControl();stop();held=true;pressU=u;pressV=v;steer(false);
         }
@@ -432,6 +436,16 @@ public final class VaultView {
                 if(item!=null)selectSpell(item.ordinal());
             }
             if(key==90){spellMenu=false;skill(VaultNet.CYCLE);}
+            return;
+        }
+        var frame=VaultNet.frame();
+        if((key==78||key==77||key==44)&&frame!=null&&frame.atlas()!=null){
+            if(trip!=null){stop();return;}
+            if(Crossing.next(frame)<0)return;
+            var options=frame.atlas().node(frame.node()).exits();
+            int i=key==78?0:key==77?1:2;
+            if(i<options.size())toggleCrossing(options.get(i));
+            else if(i==0&&options.isEmpty())toggleCrossing(0);
             return;
         }
         if((key==78||key==77&&Crossing.fork(VaultNet.frame()))&&Crossing.next(VaultNet.frame())>=0){toggleCrossing(key==78?-1:1);return;}

@@ -2,7 +2,7 @@ package io.embercrypt;
 
 import static io.embercrypt.Arena.*;
 
-/** Eight independent tiers. One room from each pair can be activated in a run. */
+/** Committed path through a seeded floor. The legacy fork remains for pre-atlas saves. */
 public final class Journey {
     public enum Phase { READY, COMBAT, OPEN, RISE, COMPLETE }
     public interface Port {
@@ -14,10 +14,51 @@ public final class Journey {
         void message(String text);
         void chime(int id);
         default void select(int room,int side){}
+        default void doors(Atlas.Node from,int selected){}
+        default int newSeed(){return 0;}
         default void visit(int room,boolean arrive){}
     }
     final Encounter encounter=new Encounter();
     private int room,age,side;
+    private Atlas plan;
+    private int node,visited;
+    private boolean released;
+    private java.util.List<Causeways.Bonus> bonuses=java.util.List.of();
+    public Atlas atlas(){return plan;}
+    public int seed(){return plan==null?0:plan.seed();}
+    public int node(){return node;}
+    public int visited(){return visited;}
+    public Atlas.Node current(){return plan.node(node);}
+    public int z(){return plan==null?center(room):current().z();}
+    java.util.List<Causeways.Bonus> bonuses(){return bonuses;}
+    private void install(Atlas map,int at,int seen){
+        plan=map;node=at;visited=seen|(1<<at);
+        room=current().room();side=0;released=false;
+        bonuses=Causeways.bonuses(map);
+    }
+    static Journey mapped(int origin,int seed,int tier,int at,int seen,Phase phase){
+        Journey run=new Journey(tier*3,phase,origin);
+        run.install(Atlas.generate(seed,tier),at,seen);
+        return run;
+    }
+    /** Unlock only successors of the current node. Anyone can choose by entering.
+     * No client packet can set a node, skip a row, or grant a reward. */
+    boolean arrive(Port port,double px,double pz){
+        if(plan==null||phase!=Phase.OPEN||current().exits().isEmpty())return false;
+        if(!released){port.doors(current(),-1);released=true;}
+        for(int index:current().exits()){
+            var next=plan.node(index);
+            double dz=pz-next.z();
+            if(Math.abs(px-next.x())>7.9||dz>7.7||dz< -8.8)continue;
+            if(!role().fight())port.visit(room,false);
+            port.doors(current(),index);
+            node=index;room=next.room();visited|=1<<node;released=false;
+            switchTo(Phase.READY,port);
+            port.message("§6"+role().title+"  §f"+role().info);
+            return true;
+        }
+        return false;
+    }
     public final int origin;
     private Phase phase;
     public Journey(int room,Phase phase){this(room,phase,0);}
@@ -28,9 +69,13 @@ public final class Journey {
     }
     public int id(){return room;}
     public int side(){return side;}
-    public int x(){return side*ISLE;}
-    public boolean pending(){return room%3==1&&side==0;}
-    public Branch role(){return Branch.at(room,side,origin);}
+    public int x(){return plan==null?side*ISLE:current().x();}
+    public boolean pending(){return plan==null&&room%3==1&&side==0;}
+    public Branch role(){return plan==null?Branch.at(room,side,origin):current().role();}
+    public String title(){
+        return plan==null?Arena.title(room):"第 "+(plan.tier()+1)+" 层  ·  "+theme(plan.tier())+
+                "  ·  "+(current().row()+1)+" / "+plan.rows();
+    }
     public int checkpoint(){return room;}
     public Phase phase(){return phase;}
     public boolean select(Port port,int direction){
@@ -49,7 +94,7 @@ public final class Journey {
                     if(role().fight()){
                         world.spawn(room);
                         world.message(room==0?"§6避开红区  §f警示线变白时即将命中  ·  走到区外或躲到柱后":
-                            title(room)+"  §f"+(room%3==0?"前厅守卫":Bestiary.party(room,origin,side).get(0).title())+"已现身");
+                            title()+"  §f"+(room%3==0?"前厅守卫":Bestiary.party(this).get(0).title())+"已现身");
                         switchTo(Phase.COMBAT,world);
                     }else{
                         world.visit(room,true);world.chime(room);switchTo(Phase.OPEN,world);
@@ -63,7 +108,7 @@ public final class Journey {
                         world.message("§6终庭首领已败！  §f/ember again 再来一局，/ember leave 返回");
                         switchTo(Phase.COMPLETE,world);
                     }else{
-                        world.message(room%3==0?"§6前厅已清空  §f选择第二间，踏入门厅后锁定路线":
+                        world.message(plan!=null&&room%3==0?"§6前厅已清空  §f领取奖励后选择路线，进入下一间时锁定":room%3==0?"§6前厅已清空  §f选择第二间，踏入门厅后锁定路线":
                             room%3==2?"§6本层已清空  §f选择秘宝，踏上升降台":"§6精英已败  §f领取额外秘宝");
                         switchTo(Phase.OPEN,world);
                     }
@@ -71,7 +116,16 @@ public final class Journey {
             }
             // RISE is reserved for pre-0.7 saves. No new session writes it.
             case OPEN, RISE -> {
+                if(plan!=null&&room%3!=2)return;
                 if((atDoor||phase==Phase.RISE)&&room<COUNT-1){
+                    if(room%3==2){
+                        int nextSeed=plan==null?world.newSeed():seed();
+                        if(nextSeed!=0){
+                            install(Atlas.generate(nextSeed,room/3+1),0,1);
+                            world.floor(room);world.chime(room);
+                            switchTo(Phase.READY,world);return;
+                        }
+                    }
                     if(!role().fight())world.visit(room,false);
                     if(room%3==2)world.floor(room+1);
                     else world.seal(room,true);

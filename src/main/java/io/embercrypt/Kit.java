@@ -11,6 +11,17 @@ final class Kit {
     int gold,potions=2,relics,kills,chests,vaults,springs,awards,offer,shock,dash,attack;
     int services,smith,magic,runes,runeRooms,sigils,sigilRooms;
     int formations,formationRooms;
+    // The service template is reused across rows. Its reward bits belong to the
+    // actual visited node. A fresh tier cannot return to a previous tier's loot.
+    private int atlasTier,activeBit;
+    void bind(Journey run){
+        activeBit=run.atlas()==null?0:1<<run.node();
+        if(activeBit==0||atlasTier==run.atlas().tier()+1)return;
+        atlasTier=run.atlas().tier()+1;
+        services=runeRooms=sigilRooms=chests=vaults=springs=0;
+        save();
+    }
+    private int bit(int room){return activeBit!=0?activeBit:1<<room;}
     Discipline path=Discipline.NONE;
     int talent,learned,studyRooms;
     final int[] delays=new int[DELAY_KEYS.length];
@@ -22,6 +33,7 @@ final class Kit {
     Kit(CompoundTag data){
         this.data=data;
         if(data==null)return;
+        atlasTier=read("atlasTier");
         runes=read("runes")&0xfff;runeRooms=read("runeRooms");
         sigils=read("sigils")&(Sigil.MASK|Sigil.SCAR);sigilRooms=read("sigilRooms");
         formations=read("formations")&Formation.MASK;formationRooms=read("formationRooms");
@@ -56,6 +68,7 @@ final class Kit {
     int read(String k){return data.m_128451_(k);}
     void save(){
         if(data==null)return;
+        data.m_128405_("atlasTier",atlasTier);
         data.m_128405_("path",path.ordinal());data.m_128405_("talent",talent);
         data.m_128405_("learned",learned);data.m_128405_("studyRooms",studyRooms);
         for(int i=0;i<delays.length;i++)if(delays[i]!=read(DELAY_KEYS[i]))data.m_128405_(DELAY_KEYS[i],delays[i]);
@@ -90,8 +103,8 @@ final class Kit {
         return has(PACT)&&kills%3==0;
     }
     boolean service(int room,Branch branch,RandomGenerator rng){
-        if(room<0||room>=Arena.COUNT||room%3!=1||offer!=0||(services&(1<<room))!=0||branch==Branch.HALL||branch==Branch.BOSS)return false;
-        services|=1<<room;
+        if(room<0||room>=Arena.COUNT||room%3!=1||offer!=0||(services&bit(room))!=0||branch==Branch.HALL||branch==Branch.BOSS)return false;
+        services|=bit(room);
         switch(branch){
             case CAMP -> potions+=2;
             case FORGE -> smith+=2;
@@ -165,12 +178,12 @@ final class Kit {
         awards|=1<<room;offer=Relics.draw(relics,0,rng);save();return true;
     }
     boolean offerSigil(int room,Branch role,RandomGenerator rng){
-        if(room<0||room>=Arena.COUNT||offer!=0||(sigilRooms&(1<<room))!=0)return false;
+        if(room<0||room>=Arena.COUNT||offer!=0||(sigilRooms&bit(room))!=0)return false;
         boolean blood=role==Branch.BARGAIN&&room%3==1;
         if(!blood&&(role!=Branch.BOSS||room%6!=5||room==Arena.COUNT-1))return false;
         int cards=Sigil.draw(room,sigils,blood,rng);
         if(cards==0)return false;
-        sigilRooms|=1<<room;offer=cards;save();return true;
+        sigilRooms|=bit(room);offer=cards;save();return true;
     }
     Sigil pickSigil(int index){
         Sigil s=Sigil.card(offer,index);
@@ -183,11 +196,11 @@ final class Kit {
     int rankBonus(){return magic+Rune.MASTERY.rank(runes)+crown();}
     float shockPower(){return (13+5*rankBonus())*(has(THUNDER)?1.5f:1);}
     boolean offerRune(int room,Branch branch,RandomGenerator rng){
-        if(room<0||room>=Arena.COUNT||offer!=0||style==Doctrine.NONE||(runeRooms&(1<<room))!=0)return false;
+        if(room<0||room>=Arena.COUNT||offer!=0||style==Doctrine.NONE||(runeRooms&bit(room))!=0)return false;
         if(!(room%3==0&&branch==Branch.HALL||room%3==1&&(branch==Branch.STORM||branch==Branch.ARCHIVE)))return false;
         int draft=Rune.draw(room,runes,0,rng);
         if(draft==0)return false;
-        runeRooms|=1<<room;offer=draft;save();return true;
+        runeRooms|=bit(room);offer=draft;save();return true;
     }
     Rune pickRune(int slot){
         Rune choice=Rune.card(offer,slot);

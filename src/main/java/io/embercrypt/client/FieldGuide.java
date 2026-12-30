@@ -9,7 +9,7 @@ import static java.lang.Math.*;
 /** Read-only briefing. Reuse the encounter plan, including the replay origin, without rolling any spawns. */
 final class FieldGuide {
     private static final int EDGE=0xff45586c, SLATE=0xff162334, ROSE=0xffff977b, LILAC=0xffbca8f3;
-    private static int tier,origin;
+    private static int tier,origin,seed;
     private static Scout scout;
 
     static boolean allowed(VaultNet.Frame f){
@@ -18,28 +18,31 @@ final class FieldGuide {
                 ||f.phase()==Journey.Phase.COMPLETE.ordinal());
     }
     static void open(VaultNet.Frame f){
-        origin=f.origin();
+        origin=f.origin();seed=f.seed();
         select(f.room()/3);
     }
     private static void select(int index){
         tier=index;
-        scout=Scout.floor(tier,origin);
+        scout=seed==0?Scout.floor(tier,origin):Scout.floor(Atlas.generate(seed,tier),origin);
     }
     static void turn(int step){select(floorMod(tier+step,Arena.TIERS));}
 
     // At narrower GUI sizes the space between the two status panels disappears.
-    private static int buttonX(int w){return w>=308?(w+14)/2-24:w-54;}
+    private static int buttonX(int w,VaultNet.Frame f){
+        if(w>=308)return (w+14)/2-24;
+        return w>=270&&f.atlas()!=null?w-174:w-54;
+    }
     private static int buttonY(int w){return w>=308?5:40;}
     private static int buttonHeight(int w){return w>=308?17:14;}
     private static boolean visible(int w,int h,VaultNet.Frame f){return w>=214&&h>=64&&allowed(f);}
     static boolean hit(int w,int h,VaultNet.Frame f){
         if(!visible(w,h,f))return false;
-        int x=sx(w,VaultView.u)-buttonX(w),y=sy(h,VaultView.v)-buttonY(w);
+        int x=sx(w,VaultView.u)-buttonX(w,f),y=sy(h,VaultView.v)-buttonY(w);
         return x>=0&&x<48&&y>=0&&y<buttonHeight(w);
     }
     static void button(GuiGraphics g,int w,int h,VaultNet.Frame f){
         if(!visible(w,h,f))return;
-        int x=buttonX(w),y=buttonY(w);
+        int x=buttonX(w,f),y=buttonY(w);
         boolean hot=hit(w,h,f);
         frame(g,x,y,48,buttonHeight(w),hot?0xff323944:INK,hot?GOLD:EDGE);
         label(g,x+10,y+buttonHeight(w)/2-4,"J 敌情",hot?WHITE:GOLD);
@@ -114,7 +117,7 @@ final class FieldGuide {
         line(g,start+24,top+step*2,end-start-24,foe.tip(),actual?MINT:DIM);
     }
     static void render(GuiGraphics g,int w,int h,VaultNet.Frame f){
-        if(scout==null||f.origin()!=origin)open(f);
+        if(scout==null||f.origin()!=origin||f.seed()!=seed)open(f);
         Layout p=Layout.of(w,h);
         int x=p.x,y=p.y,a=p.width,b=p.height,hot=p.hover(w,h);
         box(g,0,0,w,h,0xbb060b14);
@@ -139,10 +142,11 @@ final class FieldGuide {
         int hall=y+(p.tabs()?42:19),routes=hall+12;
         label(g,x+9,hall,"前厅",DIM);
         line(g,x+34,hall,a-43,scout.party(),WHITE);
-        label(g,x+9,routes,"左路",MINT);
-        line(g,x+34,routes,a/2-33,scout.left(),WHITE);
-        label(g,x+a/2+3,routes,"右路",GOLD);
-        line(g,x+a/2+28,routes,a/2-33,scout.right(),WHITE);
+        var plan=scout.route();
+        label(g,x+9,routes,plan==null?"左路":"路线",MINT);
+        line(g,x+34,routes,a/2-33,plan==null?scout.left():plan.rooms(),WHITE);
+        label(g,x+a/2+3,routes,plan==null?"右路":"猎场",GOLD);
+        line(g,x+a/2+28,routes,a/2-33,plan==null?scout.right():plan.hunt(),WHITE);
         int top=routes+13,cell=(y+b-top-16)/2;
         card(g,x+7,top,a-14,cell-3,scout.boss(),true);
         card(g,x+7,top+cell,a-14,cell-3,scout.rival(),false);

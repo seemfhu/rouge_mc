@@ -274,7 +274,11 @@ final class VaultHud {
         gem(g,px,py,4,INK);gem(g,px,py,2,WHITE);
     }
     private static int buttonY(int h){return max(64,h-103);}
+    static int nextChoice(int w,int h,VaultNet.Frame f){
+        return f==null||f.atlas()==null?-1:AtlasHud.choice(w,h,f);
+    }
     static boolean nextHit(int w,int h,VaultNet.Frame f){
+        if(f!=null&&f.atlas()!=null)return nextChoice(w,h,f)>=0;
         if(VaultView.sheet||w<=0||h<=0||Crossing.next(f)<0)return false;
         int x=sx(w,VaultView.u),y=sy(h,VaultView.v);
         int dx=abs(x-w/2);
@@ -336,7 +340,8 @@ final class VaultHud {
         if(!VaultView.sheet)RelicPanel.rail(g,w,h,f);
         if(VaultView.sheet){
             box(g,6,42,132,24,INK);
-            label(g,12,45,Arena.title(f.room()),GOLD);
+            var plan=f.atlas();
+            label(g,12,45,plan==null?Arena.title(f.room()):Arena.theme(plan.tier())+" · "+plan.node(f.node()).role().title,GOLD);
             label(g,12,56,"击杀 "+f.kills()+"   药水 "+f.potions()+"   I 图鉴",DIM);
         }
     }
@@ -536,11 +541,12 @@ final class VaultHud {
                 if(VaultView.sheet)attributes(g,f);
                 else{
                     FieldGuide.button(g,w,h,f);
-                    if(h>=220&&(!Crossing.fork(f)||w>=460||h>=268))map(g,w,f);
+                    if(f.atlas()!=null)AtlasHud.render(g,w,h,f);
+                    else if(h>=220&&(!Crossing.fork(f)||w>=460||h>=268))map(g,w,f);
                     if(f.phase()==4){
                         box(g,w/2-79,buttonY(h),158,23,0xff14202c);
                         label(g,w/2-69,buttonY(h)+7,"通关  ·  /ember again 重开",GOLD);
-                    }else nextButton(g,w,h,f);
+                    }else if(f.atlas()==null)nextButton(g,w,h,f);
                 }
             }
         }

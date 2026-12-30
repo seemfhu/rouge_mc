@@ -125,7 +125,7 @@ final class FoeMotion {
 
         Court(ServerLevel level, Journey run, boolean wide) {
             this.level=level;room=run.id();
-            x=run.x(); y=Arena.height(run.id())+1; z=run.origin+Arena.center(run.id());
+            x=run.x(); y=Arena.height(run.id())+1; z=run.origin+run.z();
             radius=wide?.99:.37; // Ravager width 1.95, wither skeleton width 0.7.
         }
 

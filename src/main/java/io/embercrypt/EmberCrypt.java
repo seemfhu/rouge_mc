@@ -53,7 +53,7 @@ public final class EmberCrypt {
                 if(run.phase()==Journey.Phase.COMBAT){
                     tip(p,"请先清场，再更新本层地纹。");return 0;
                 }
-                int n=new VaultWorld(level,run.origin).relight(run.id());
+                int n=run.atlas()==null?new VaultWorld(level,run.origin).relight(run.id()):0;
                 tip(p,n==0?"本层没有需要更新的旧地砖":"本层已翻新 "+n+" 块地砖。");
                 return n;
             }))
@@ -73,8 +73,8 @@ public final class EmberCrypt {
     }
     static void land(ServerPlayer p,ServerLevel level,int id){
         Journey run=session(level);
-        int x=run.x(),z=center(id)+(run.pending()?16:5);
-        new VaultWorld(level,run.origin).ensureLanding(id,x,z);
+        int x=run.x(),z=run.z()+(run.pending()?16:5);
+        new VaultWorld(level,run).ensureLanding(id,x,z);
         var step=Ground.read(level,x,height(id),z+run.origin);
         travel(p,level,x+.5,height(id)+1.08+step.rise(),run.origin+z+.5,180f,8f);
     }
@@ -94,7 +94,7 @@ public final class EmberCrypt {
         home.m_128347_(KEY+"pitch",p.m_146909_());
         var run=session(dest);
         land(p,dest,run.checkpoint());
-        tip(p,"§6"+title(run.id())+"  §f左键移动  ·  I 图鉴  ·  B 自动战斗  ·  O 选术");
+        tip(p,"§6"+run.title()+"  §f左键移动  ·  I 图鉴  ·  B 自动战斗  ·  O 选术");
         return 1;
     }
     private static int again(CommandContext<CommandSourceStack> context)throws CommandSyntaxException{
@@ -104,12 +104,11 @@ public final class EmberCrypt {
         if(old.phase()!=Journey.Phase.COMPLETE||level.m_6907_().size()!=1||p.f_36096_!=p.f_36095_){
             say(p,"通关后，独自在地牢内并关闭物品栏才能开始下一局。");return 0;
         }
-        int origin=old.origin-1024;
+        int origin=old.origin-Atlas.EXPEDITION;
         if(origin< -29000000){say(p,"路线已到达世界边界。");return 0;}
         // A separate stretch of void preserves every previous chest and platform.
         var port=new VaultWorld(level,origin);
-        port.floor(0);port.save(0,Journey.Phase.READY);
-        RUNS.put(level,new Journey(0,Journey.Phase.READY,origin));
+        RUNS.put(level,port.start(old.seed()));
         Raid.reset(p);land(p,level,0);
         tip(p,"新一局已开启。战法、金币、药水和秘宝重新计算，原版背包保留。");return 1;
     }
@@ -145,20 +144,22 @@ public final class EmberCrypt {
         Journey run=session(level);
         Treasure.lightCrossing(level,run);
         int id=run.id(),floor=height(id);boolean inside=false,near=false;
-        VaultWorld port=new VaultWorld(level,run.origin,run.side());
+        VaultWorld port=new VaultWorld(level,run);
         for(ServerPlayer p:List.copyOf(level.m_6907_())){
             if(!Raid.valid(p))continue;
-            double px=p.m_20185_()-.5,z=p.m_20189_()-(run.origin+center(id)+.5);
+            double px=p.m_20185_()-.5,z=p.m_20189_()-(run.origin+run.z()+.5);
             if(p.m_20186_()<floor-6||abs(z)>500){
                 land(p,level,run.checkpoint());continue;
             }
             if(run.pending()&&abs(abs(px)-ISLE)<7.9&&z<=7.7&&z>=-8.8)run.select(port,px<0?-1:1);
             double x=abs(px-run.x());
-            boolean here=!run.pending()&&x<=8.4&&z<=3.6&&z>=-8.8&&p.m_20186_()<floor+9;
+            boolean here=run.phase()==Journey.Phase.COMBAT&&run.atlas()!=null?Encounter.inCourt(run,p):
+                    !run.pending()&&x<=8.4&&z<=3.6&&z>=-8.8&&p.m_20186_()<floor+9;
             Raid raid=Raid.of(p);
             if(run.phase()==Journey.Phase.READY||run.phase()==Journey.Phase.OPEN)raid.kit.offerPath();
             boolean chosen=raid.update(p,run,x<=10&&abs(z)<12||inCourt(id,px-run.x(),z));
             if(here&&chosen)inside=true;
+            if(chosen&&run.arrive(port,px,z+run.z()))return;
             if(chosen&&(id%3==0?atExit(x,z):x<=2.9&&z<=-4.5&&z>=-10.5))near=true;
         }
         run.encounter.tick(level,run,port);

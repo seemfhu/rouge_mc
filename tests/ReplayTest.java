@@ -86,8 +86,15 @@ public final class ReplayTest {
         check(RuntimeTest.player.y>height(COUNT-1)&&rows.isEmpty());
         check(RuntimeTest.invoke("again")==1);
         int origin=EmberCrypt.session(RuntimeTest.vault).origin;
-        check(origin==-512-1024&&RuntimeTest.player.z==origin+5.5);
-        checkTier(origin,0);
+        check(origin==-512-Atlas.EXPEDITION&&RuntimeTest.player.z==origin+5.5);
+        var run=EmberCrypt.session(RuntimeTest.vault);
+        check(run.seed()!=0&&run.node()==0&&run.visited()==1);
+        Set<Integer> expected=new HashSet<>();
+        for(var node:run.atlas().nodes())for(Column c:Arena.chamber(node))expected.add(origin+c.z());
+        for(var c:Causeways.build(run.atlas()))expected.add(origin+c.z());
+        check(rows.equals(expected));
+        var reload=new VaultWorld(RuntimeTest.vault).restore();
+        check(reload.atlas().equals(run.atlas())&&reload.node()==0&&reload.phase()==READY);
         check(Collections.max(rows)<-512+center(COUNT-1)-GAP/2);
         check(RuntimeTest.invoke("again")==0);
         rows.clear();

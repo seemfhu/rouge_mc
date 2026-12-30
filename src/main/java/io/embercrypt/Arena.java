@@ -42,6 +42,7 @@ public final class Arena {
             "pearlescent_froglight","amethyst_block","light_blue_stained_glass","light_blue_concrete","crying_obsidian")
     };
     public static int center(int room){return -GAP*room;}
+    static Palette palette(int tier){return THEMES[tier];}
     public static String theme(int tier){return THEMES[tier].title;}
     public static String title(int room){return "第 "+(room/3+1)+" 层  ·  "+theme(room/3)+"  ·  "+(room%3+1)+" / 3";}
     public static int height(int i){return Y+12*(i/3);}
@@ -160,15 +161,28 @@ public final class Arena {
         return List.copyOf(pair);
     }
     private static List<Column> chamber(int i,int direction,int origin){
+        return chamber(i,direction,Branch.at(i,direction,origin),false);
+    }
+    /** Coordinates here are relative to the expedition origin, Y to the tier deck. */
+    public static List<Column> chamber(Atlas.Node node){
+        int dx=node.x(),dz=node.z()-center(node.room());
+        var result=new ArrayList<Column>();
+        for(Column c:chamber(node.room(),0,node.role(),true)){
+            var cells=new ArrayList<Cell>(c.blocks().size());
+            for(Cell b:c.blocks())cells.add(new Cell(b.x()+dx,b.y(),b.z()+dz,b.block()));
+            result.add(new Column(c.x()+dx,c.z()+dz,List.copyOf(cells)));
+        }
+        return List.copyOf(result);
+    }
+    private static List<Column> chamber(int i,int direction,Branch role,boolean mapped){
         int tier=i/3,stage=i%3,offset=direction*ISLE;
-        Branch role=Branch.at(i,direction,origin);
         Palette p=THEMES[tier];
         List<Column> cols=new ArrayList<>();
         for(int x=-13;x<=13;x++)for(int z=-9;z<=9;z++){
             if(!footprint(tier,stage,x,z))continue;
             int a=abs(x),b=abs(z),d=a+b;
             int gateZ=stage==0?-4:4;
-            boolean side=a==9&&stage!=1&&abs(z-gateZ)<=1;
+            boolean side=!mapped&&a==9&&stage!=1&&abs(z-gateZ)<=1;
             boolean opening=b==9&&a<=1&&(z<0||stage!=0);
             boolean post=b==9&&a==2&&(z<0||stage!=0)||a==9&&stage!=1&&abs(z-gateZ)==2;
             boolean wall=edge(tier,stage,x,z);
@@ -187,7 +201,7 @@ public final class Arena {
             if(side||opening){
                 boolean out=side?z<0:z==-9;
                 int rel=side?b-4:a;
-                if(out)for(int y=1;y<=3;y++)col.put(y,"purple_stained_glass");
+                if(out||mapped)for(int y=1;y<=3;y++)col.put(y,"purple_stained_glass");
                 if(out||rear){
                     col.put(4,rel==0?(out?hue(side?x:0):role.gem):p.trim);
                     col.put(5,rel==0?"gold_block":p.gem);

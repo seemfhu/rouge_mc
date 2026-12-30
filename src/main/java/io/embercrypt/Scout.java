@@ -4,14 +4,25 @@ import java.util.*;
 import java.util.stream.Collectors;
 
 /** Read-only preview of the server's roster selection. No random state or packets. */
-public record Scout(String party,String left,String right,Foe boss,Foe rival){
+public record Scout(String party,String left,String right,Foe boss,Foe rival,Route route){
+    public record Route(String rooms,String hunt){}
+    public static Scout floor(Atlas map,int origin){
+        String guards=Bestiary.mapParty(map,origin,Branch.HALL).stream()
+            .map(Bestiary::title).collect(Collectors.joining(" · "));
+        String hunt=map.nodes().stream().filter(n->n.role()==Branch.HUNT).findFirst()
+            .map(n->(n.row()+1)+"段 · "+Bestiary.mapParty(map,origin,Branch.HUNT).get(0).title())
+            .orElse("无猎场");
+        var route=new Route(map.nodes().size()+" 间 · "+map.rows()+" 段",hunt);
+        return new Scout(guards,"","",describe(Bestiary.mapBoss(map,origin,false)),
+            describe(Bestiary.mapBoss(map,origin,true)),route);
+    }
     public record Foe(String name,String body,String moves,String tip){}
     public static Scout floor(int tier,int origin){
         if(tier<0||tier>=Arena.TIERS)throw new IllegalArgumentException("tier");
         int room=tier*3;
         String guards=Bestiary.party(room,origin,0).stream().map(Bestiary::title).collect(Collectors.joining(" · "));
         return new Scout(guards,wing(room+1,origin,-1),wing(room+1,origin,1),
-            describe(Bestiary.boss(tier,origin,false)),describe(Bestiary.boss(tier,origin,true)));
+            describe(Bestiary.boss(tier,origin,false)),describe(Bestiary.boss(tier,origin,true)),null);
     }
     private static String wing(int room,int origin,int side){
         var branch=Branch.at(room,side,origin);

@@ -179,6 +179,34 @@ enum Bestiary {
             default -> List.of(PACKS[tier][floorMod(run,PACKS[tier].length)]);
         };
     }
+    // New expeditions occupy twice the old Z span. Keep the paired boss
+    // rotation in sync with the guide without changing the physical origin tag.
+    static Bestiary mapBoss(Atlas map,int origin,boolean alternate){
+        return boss(map.tier(),origin/2,alternate);
+    }
+    static List<Bestiary> mapParty(Atlas map,int origin,Branch role){
+        int t=map.tier();
+        return switch(role){
+            case HALL -> party(t*3,origin/2,0);
+            case BOSS -> List.of(mapBoss(map,origin,false));
+            case HUNT -> {
+                // Assign both broad opponents to spacious arenas only. The other
+                // six floors each get one distinct light opponent in a seeded order.
+                int skip=floorMod(map.seed(),3),heavy=0,light=0;
+                for(int i=0,wide=0;i<=t;i++){
+                    if(wideHunt(i)&&wide++!=skip)heavy++;
+                    else light++;
+                }
+                boolean bulky=wideHunt(t)&&(t==3?2:t)!=skip;
+                yield List.of(bulky?HEAVIES[floorMod(heavy-1+map.seed()%2,HEAVIES.length)]:
+                        HUNTERS[floorMod(light-1+map.seed()%6,HUNTERS.length)]);
+            }
+            default -> List.of();
+        };
+    }
+    static List<Bestiary> party(Journey run){
+        return run.atlas()==null?party(run.id(),run.origin,run.side()):mapParty(run.atlas(),run.origin,run.role());
+    }
     static Bestiary identify(Set<String> tags){
         for(String s:tags)if(s.startsWith("ec_duel_")){
             try{
@@ -189,7 +217,9 @@ enum Bestiary {
         return null;
     }
     String summon(int room,int origin,int side,int slot,net.minecraft.server.level.ServerLevel level){
-        int x=room%3==1?side*Arena.ISLE:0,z=origin+Arena.center(room);
+        return placed(room,origin,room%3==1?side*Arena.ISLE:0,origin+Arena.center(room),slot,level);
+    }
+    String placed(int room,int origin,int x,int z,int slot,net.minecraft.server.level.ServerLevel level){
         if(leader())z-=2;
         else{x+=slot==0?-3:slot==1?3:0;z-=slot==2?6:3;}
         int hp=health(room/3);

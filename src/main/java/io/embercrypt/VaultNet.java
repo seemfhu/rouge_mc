@@ -57,7 +57,15 @@ public final class VaultNet {
         public int fusionTicks(){return 4*((last>>>10)&31);}
     }
     public record Frame(int room,int phase,int coins,int potions,int relics,int offer,
+                        int target,int life,int maximum,int dash,int shock,int kills,int origin,int springs,int vaults,int side,int smith,int magic,CombatStats stats,Skill.Panel skills,int runes,int meter,int hunt,int sigils,int formations,Passives passives,int seed,int node,int visited){
+        public Atlas atlas(){return seed==0?null:Atlas.generate(seed,room/3);}
+        public Frame route(int seed,int node,int visited){
+            return new Frame(room,phase,coins,potions,relics,offer,target,life,maximum,dash,shock,kills,origin,springs,vaults,side,smith,magic,stats,skills,runes,meter,hunt,sigils,formations,passives,seed,node,visited);
+        }
+        public Frame(int room,int phase,int coins,int potions,int relics,int offer,
                         int target,int life,int maximum,int dash,int shock,int kills,int origin,int springs,int vaults,int side,int smith,int magic,CombatStats stats,Skill.Panel skills,int runes,int meter,int hunt,int sigils,int formations,Passives passives){
+            this(room,phase,coins,potions,relics,offer,target,life,maximum,dash,shock,kills,origin,springs,vaults,side,smith,magic,stats,skills,runes,meter,hunt,sigils,formations,passives,0,0,0);
+        }
         public Frame(int room,int phase,int coins,int potions,int relics,int offer,int target,int life,int maximum,int dash,
                      int shock,int kills,int origin,int springs,int vaults,int side,int smith,int magic,CombatStats stats,Skill.Panel skills,int runes,int meter,int hunt,int sigils,int formations){
             this(room,phase,coins,potions,relics,offer,target,life,maximum,dash,shock,kills,origin,springs,vaults,side,smith,magic,stats,skills,runes,meter,hunt,sigils,formations,Passives.EMPTY);
@@ -95,11 +103,12 @@ public final class VaultNet {
                 b.m_130130_(x);
             stats.encode(b);skills.encode(b);b.m_130130_(runes);b.m_130130_(meter);b.m_130130_(hunt);b.m_130130_(sigils);b.m_130130_(formations);
             b.m_130130_(passives.first());b.m_130130_(passives.last());
+            b.m_130130_(seed);b.m_130130_(node);b.m_130130_(visited);
         }
         static Frame read(FriendlyByteBuf b){
             return new Frame(b.m_130242_(),b.m_130242_(),b.m_130242_(),b.m_130242_(),
                 b.m_130242_(),b.m_130242_(),b.m_130242_(),b.m_130242_(),b.m_130242_(),
-                b.m_130242_(),b.m_130242_(),b.m_130242_(),b.m_130242_(),b.m_130242_(),b.m_130242_(),b.m_130242_(),b.m_130242_(),b.m_130242_(),CombatStats.read(b),Skill.Panel.read(b),b.m_130242_(),b.m_130242_(),b.m_130242_(),b.m_130242_(),b.m_130242_(),new Passives(b.m_130242_(),b.m_130242_()));
+                b.m_130242_(),b.m_130242_(),b.m_130242_(),b.m_130242_(),b.m_130242_(),b.m_130242_(),b.m_130242_(),b.m_130242_(),b.m_130242_(),CombatStats.read(b),Skill.Panel.read(b),b.m_130242_(),b.m_130242_(),b.m_130242_(),b.m_130242_(),b.m_130242_(),new Passives(b.m_130242_(),b.m_130242_()),b.m_130242_(),b.m_130242_(),b.m_130242_());
         }
     }
     public record Action(int key,int argument){
@@ -107,7 +116,7 @@ public final class VaultNet {
         static Action read(FriendlyByteBuf b){return new Action(b.m_130242_(),b.m_130242_());}
     }
     static void register(){
-        channel=NetworkRegistry.newSimpleChannel(new ResourceLocation("embercrypt","vault"),()->"18","18"::equals,"18"::equals);
+        channel=NetworkRegistry.newSimpleChannel(new ResourceLocation("embercrypt","vault"),()->"19","19"::equals,"19"::equals);
         channel.registerMessage(3,Battle.class,Battle::encode,Battle::read,(msg,handle)->{
             var ctx=handle.get();
             ctx.enqueueWork(()->{battle=msg;});

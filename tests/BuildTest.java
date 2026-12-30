@@ -17,7 +17,9 @@ public class BuildTest {
             final List<ServerPlayer> party=new ArrayList<>();
             public List<ServerPlayer> m_6907_(){return party;}
             void center(User player,int id){
-                player.x=.5;player.y=Arena.height(id)+1;player.z=Arena.center(id)+.5;
+                var run=EmberCrypt.session(this);
+                check(run.id()==id,"join current hall");
+                player.x=run.x()+.5;player.y=Arena.height(id)+1;player.z=run.origin+run.z()+.5;
             }
             User join(int id){
                 var player=new User();player.place=this;center(player,id);party.add(player);return player;
@@ -32,10 +34,13 @@ public class BuildTest {
             }
             void advance(User player,int hall){
                 var run=EmberCrypt.session(this);
-                var port=new VaultWorld(this);
-                // The command fixture reports no live guards. Skip the intervening branch and boss.
+                var port=new VaultWorld(this,run);
+                // The command fixture reports no live guards. Follow one real exit at each fork.
                 for(int i=0;i<100&&(run.id()!=hall||run.phase()!=Journey.Phase.OPEN);i++){
-                    if(run.pending())run.select(port,-1);
+                    if(run.phase()==Journey.Phase.OPEN&&!run.current().exits().isEmpty()){
+                        var next=run.atlas().node(run.current().exits().get(0));
+                        check(run.arrive(port,next.x(),next.z()+6),"enter connected branch");
+                    }
                     run.tick(port,true,true);
                 }
                 check(run.id()==hall&&run.phase()==Journey.Phase.OPEN,"reach hall "+hall);
@@ -69,7 +74,8 @@ public class BuildTest {
         check(Rune.draft(k.offer)&&Rune.room(k.offer)==3,"second hall rune");
         world.click(p,1,first);check(Rune.draft(k.offer)&&k.runes==0,"stale study cannot claim rune");
         world.click(p,0,k.offer);
-        check(k.runes!=0&&raid.update(p,run,true)&&k.studyRooms==1,"no study after second hall rune");
+        int learnedRune=k.runes;
+        check(learnedRune!=0&&k.runeRooms==1&&raid.update(p,run,true)&&k.studyRooms==1,"no study after second hall rune");
         world.advance(p,6);
         var other=world.join(6);var teammate=Raid.of(other).kit;
         world.tick();
@@ -81,9 +87,10 @@ public class BuildTest {
         int unclaimed=teammate.offer;
         check(Study.draft(unclaimed)&&Study.room(unclaimed)==6,"second player's pending hand");
         world.click(p,1,third);
-        check(k.talent==2&&raid.update(p,run,true)&&k.runeRooms==(1<<3)&&k.studyRooms==(1|(1<<6)),
+        check(k.talent==2&&raid.update(p,run,true)&&k.runeRooms==0&&k.runes==learnedRune&&k.studyRooms==(1|(1<<6)),
                 "third hall grants exactly one upgrade");
-        p.z-=6;world.tick();
+        var exit=run.atlas().node(run.current().exits().get(0));
+        p.x=exit.x()+.5;p.z=run.origin+exit.z()+6.5;world.tick();
         check(run.id()==7&&teammate.offer==unclaimed,"teammate can advance the shared room");
         world.click(other,1,unclaimed);
         check(teammate.talent==1&&teammate.studyRooms==0,"late claim rejected before next update");

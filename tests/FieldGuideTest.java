@@ -74,6 +74,26 @@ public class FieldGuideTest {
         state.set(null,frame(0,0,0,0));VaultView.tick(tick);press(74);contents(hud,0,0);
         state.set(null,frame(0,1,0,0));VaultView.tick(tick);press(74);hud.draw();
         check(!hud.has("敌情")&&!hud.has("本局首领")&&!pause(),"no combat overlay");
-        System.out.println("Field guide input, roster and layout OK");
+        for(int seed:new int[]{7,841,-553}){
+            state.set(null,frame(0,0,0,origin).route(seed,0,1));
+            VaultView.tick(tick);press(74);
+            for(int t=0;t<Arena.TIERS;t++){
+                var map=Atlas.generate(seed,t);
+                var guide=Scout.floor(map,origin);
+                var hunt=map.nodes().stream().filter(n->n.role()==Branch.HUNT).findFirst().orElseThrow();
+                var elite=Bestiary.mapParty(map,origin,Branch.HUNT).get(0);
+                for(var pane:new AimTest.Hud[]{hud,new Small()}){
+                    pane.draw();
+                    check(!pane.has("左路")&&!pane.has("右路")&&pane.has(guide.party()),"atlas roster");
+                    check(pane.has(map.nodes().size()+" 间 · "+map.rows()+" 段"),"atlas dimensions");
+                    check(pane.has((hunt.row()+1)+"段 · "+elite.title()),"hunt location");
+                    check(pane.has(Bestiary.mapParty(map,origin,Branch.BOSS).get(0).title())
+                        &&pane.has(Bestiary.mapBoss(map,origin,true).title()),"map boss and rival");
+                }
+                press(262);
+            }
+            press(74);
+        }
+        System.out.println("Pass (HUD doubles): field guide, 24 seeded floor previews at two sizes, hunts and legacy route roster.");
     }
 }

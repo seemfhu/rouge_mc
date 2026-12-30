@@ -56,7 +56,22 @@ final class Treasure {
     }
     static void lightCrossing(ServerLevel level,Journey run){
         long now=level.m_46467_();
-        if(now%4!=0||run.id()%3==0)return;
+        if(now%4!=0)return;
+        if(run.atlas()!=null){
+            for(var b:run.bonuses()){
+                if(b.source()!=run.node()||run.phase()!=Journey.Phase.OPEN)continue;
+                double x=b.x()+.5,z=run.origin+b.z()+.5;
+                int y=height(run.id());
+                for(var p:level.m_6907_())if(hypot(p.m_20185_()-x,p.m_20189_()-z)<22){
+                    if(b.spring())level.m_8767_(ParticleTypes.f_123804_,x,y+4.35,z,4,.25,.12,.25,.02);
+                    else if(level.m_7702_(new BlockPos(b.x(),y+1,run.origin+b.z())) instanceof Container box&&!box.m_7983_())
+                        level.m_8767_(ParticleTypes.f_123810_,x,y+2.35,z,2,.35,.18,.35,.018);
+                    break;
+                }
+            }
+            return;
+        }
+        if(run.id()%3==0)return;
         int deck=height(run.id());
         int junction=run.id()-1;
         double z=run.origin+center(junction)-15.5;
@@ -81,6 +96,27 @@ final class Treasure {
         int deck=height(run.id());
         double x=p.m_20185_()-.5,z=p.m_20189_()-run.origin-.5;
         if(abs(p.m_20186_()-(deck+1))>1.6)return;
+        if(run.atlas()!=null){
+            for(var b:run.bonuses()){
+                if((run.visited()&(1<<b.source()))==0||b.source()==run.node()&&run.phase()!=Journey.Phase.OPEN)continue;
+                double distance=hypot(x-b.x(),z-b.z());
+                if(distance>2.65)continue;
+                var pos=new BlockPos(b.x(),deck+1,run.origin+b.z());
+                if(b.spring()){
+                    if(!level.m_8055_(pos).m_60795_()&&kit.spring(b.source())){
+                        p.m_5634_(8);
+                        level.m_8767_(ParticleTypes.f_175830_,p.m_20185_(),deck+2,p.m_20189_(),40,.7,.9,.7,.03);
+                        EmberCrypt.tip(p,"§a翡翠泉庭  §f恢复至多 4 颗心  §d药水 +1");
+                    }
+                }else if(distance<=2.15)collect(p,run,kit,pos,true,b.source(),deck);
+                return;
+            }
+            for(var n:run.atlas().nodes())if((run.visited()&(1<<n.index()))!=0&&hypot(x-n.x()+3,z-n.z()-5)<=2.15){
+                collect(p,run,kit,new BlockPos(n.x()-3,deck+1,run.origin+n.z()+5),false,n.index(),deck);
+                return;
+            }
+            last=null;return;
+        }
         int crossing=(int)round((-z-16)/GAP);
         boolean between=crossing>=0&&crossing%3!=2&&crossing/3==run.id()/3&&crossing<run.id()&&abs(z-center(crossing)+16)<3;
         if(between&&hypot(x+ISLE,z-center(crossing)+16)<=2.65){
@@ -98,11 +134,15 @@ final class Treasure {
             last=null;return;
         }
         BlockPos pos=new BlockPos(treasury?ISLE:cx-3,deck+1,run.origin+(treasury?center(crossing)-16:center(id)+5));
+        collect(p,run,kit,pos,treasury,treasury?crossing:id,deck);
+    }
+    private void collect(ServerPlayer p,Journey run,Kit kit,BlockPos pos,boolean treasury,int key,int deck){
+        var level=p.m_284548_();
         boolean approach=!pos.equals(last);
         if(!approach&&level.m_46467_()<nextCheck)return;
         if(!level.m_8055_(pos).m_60713_(Blocks.f_50087_)||!(level.m_7702_(pos) instanceof Container box))return;
         last=pos;nextCheck=level.m_46467_()+15;
-        boolean reward=treasury?kit.vault(crossing):kit.chest(id);
+        boolean reward=treasury?kit.vault(key):kit.chest(key);
         List<ItemStack> stacks=transfer(box,p.m_150109_());
         if(!stacks.isEmpty()){
             if(p.f_36096_!=null)p.f_36096_.m_38946_();

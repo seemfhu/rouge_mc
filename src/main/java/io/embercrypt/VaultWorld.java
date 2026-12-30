@@ -18,6 +18,22 @@ final class VaultWorld implements Journey.Port {
     private static final ResourceLocation STORE=new ResourceLocation("embercrypt","expedition");
     private static final Map<String,BlockState> STATES=new HashMap<>();
     private int origin,side;
+    private Journey session;
+    VaultWorld(ServerLevel level,Journey run){
+        this(level,run.origin,run.side());this.session=run;
+    }
+    private boolean mapped(){return session!=null&&session.atlas()!=null;}
+    @Override public int newSeed(){
+        return session==null?0:randomSeed();
+    }
+    private static int randomSeed(){return java.util.concurrent.ThreadLocalRandom.current().nextInt(1,Integer.MAX_VALUE);}
+    Journey start(int previousSeed){
+        int seed;
+        do{seed=randomSeed();}while(seed==previousSeed);
+        session=Journey.mapped(origin,seed,0,0,1,Journey.Phase.READY);
+        floor(0);save(0,Journey.Phase.READY);
+        return session;
+    }
     VaultWorld(ServerLevel level,int origin,int side){
         this(level,origin);this.side=side;
     }
@@ -41,7 +57,8 @@ final class VaultWorld implements Journey.Port {
         });
     }
     private void block(int x,int y,int z,String id){
-        level.m_7731_(new BlockPos(x,y+height(atZ(z))-Y,z+origin),state(id),2);
+        int deck=height(mapped()?session.id():atZ(z));
+        level.m_7731_(new BlockPos(x,y+deck-Y,z+origin),state(id),2);
     }
     /** Opt-in upgrade of only the four 7x7 deck centres. Skip edited or absent
      * blocks, inventories, boundaries, generated lights and every other Y level.
@@ -72,6 +89,17 @@ final class VaultWorld implements Journey.Port {
     // Only gates change when traversing a tier. Never restock an already built room.
     public void floor(int first){
         if(first<0||first>=COUNT||first%3!=0)throw new IllegalArgumentException("Expected tier entrance");
+        if(mapped()){
+            var map=session.atlas();
+            for(var node:map.nodes()){
+                for(Column c:Arena.chamber(node))settle(c);
+                stock(node.x()-3,node.z()+5,contents(node.room()));
+            }
+            for(Column c:Causeways.build(map))settle(c);
+            for(var b:session.bonuses())if(!b.spring())
+                stock(b.x(),b.z(),new String[]{prize(first+map.node(b.source()).row()%2)+" 1","gold_ingot 3","cooked_beef 3"});
+            return;
+        }
         room(first);completeFloor(first);
     }
     private void completeFloor(int built){
@@ -84,24 +112,38 @@ final class VaultWorld implements Journey.Port {
         for(Column c:Arena.room(id,origin))settle(c);
         finish(id);
     }
-    public void finish(int id){
-        String[] contents=id==0?
+    private static String[] contents(int id){
+        return id==0?
             new String[]{"iron_sword 1","iron_axe 1","bow 1","arrow 48","shield 1","iron_chestplate 1","bread 12"}:
             new String[]{"bread 4","gold_ingot 2","arrow 12",id%3==2?"golden_apple 1":"cooked_beef 2"};
-        if(id%3==1){
-            for(int i:new int[]{-1,1})stock(i*ISLE-3,center(id)+5,contents);
-        }else stock(-3,center(id)+5,contents);
-        if(id%3!=0){
+    }
+    private static String prize(int index){
             String[] prizes={"iron_boots","experience_bottle","iron_leggings","golden_carrot","iron_helmet","diamond_sword",
                 "experience_bottle","golden_apple","diamond_boots","emerald","diamond_helmet","diamond_leggings","diamond_chestplate","enchanted_golden_apple",
                 "amethyst_shard","diamond_axe","golden_apple","prismarine_crystals","diamond","golden_carrot",
                 "emerald","diamond_sword","enchanted_golden_apple"};
-            stock(ISLE,center(id-1)-16,new String[]{prizes[id-1]+" 1","gold_ingot 3","cooked_beef 3"});
+        return prizes[index];
+    }
+    public void finish(int id){
+        var contents=contents(id);
+        if(id%3==1){
+            for(int i:new int[]{-1,1})stock(i*ISLE-3,center(id)+5,contents);
+        }else stock(-3,center(id)+5,contents);
+        if(id%3!=0){
+            stock(ISLE,center(id-1)-16,new String[]{prize(id-1)+" 1","gold_ingot 3","cooked_beef 3"});
         }
     }
     private void stock(int x,int z,String[] contents){
         for(int i=0;i<contents.length;i++)
-            run("item replace block "+x+" "+(height(atZ(z))+1)+" "+(z+origin)+" container."+i+" with minecraft:"+contents[i]);
+            run("item replace block "+x+" "+(height(mapped()?session.id():atZ(z))+1)+" "+(z+origin)+" container."+i+" with minecraft:"+contents[i]);
+    }
+    private void archway(Atlas.Node n,int offset,boolean open){
+        for(int i=-1;i<=1;i++)for(int y=1;y<=3;y++)
+            block(n.x()+i,Y+y,n.z()+offset,open?"air":"purple_stained_glass");
+    }
+    @Override public void doors(Atlas.Node from,int selected){
+        if(selected<0)archway(from,-9,true);
+        for(int index:from.exits())archway(session.atlas().node(index),9,selected<0||selected==index);
     }
     public void select(int id,int chosen){
         side=chosen;
@@ -118,9 +160,9 @@ final class VaultWorld implements Journey.Port {
         }
     }
     public void visit(int id,boolean arrive){
-        Branch role=Branch.at(id,side,origin);
+        Branch role=mapped()?session.role():Branch.at(id,side,origin);
         if(role.fight())return;
-        int x=Visitor.x(side),y=height(id)+1,z=Visitor.z(id,origin);
+        int x=mapped()?session.x()+2:Visitor.x(side),y=height(id)+1,z=mapped()?origin+session.z()+1:Visitor.z(id,origin);
         var area=new net.minecraft.world.phys.AABB(x-16,y-4,z-16,x+17,y+5,z+17);
         boolean found=false;
         for(var m:level.m_45976_(net.minecraft.world.entity.Mob.class,area)){
@@ -131,10 +173,15 @@ final class VaultWorld implements Journey.Port {
         }
         if(!arrive||found)return;
         var support=Ground.read(level,x,y-1,z);
-        if(support.walkable())run(Visitor.at(role).summon(id,origin,side,support.rise()));
+        if(support.walkable())run(Visitor.at(role).placed(id,origin,x,z,support.rise()));
     }
     public void spawn(int id){
         int slot=0;
+        if(mapped()){
+            for(var kind:Bestiary.party(session))
+                run(kind.placed(id,origin,session.x(),origin+session.z(),slot++,level));
+            return;
+        }
         for(var kind:Bestiary.party(id,origin,side))run(kind.summon(id,origin,side,slot++,level));
     }
     void cue(net.minecraft.world.entity.Mob m,String sound,double pitch){
@@ -142,17 +189,21 @@ final class VaultWorld implements Journey.Port {
             +" run playsound minecraft:"+sound+" hostile @a[distance=..28] ~ ~ ~ 0.85 "+pitch);
     }
     public boolean alive(int room){
-        return run("execute positioned "+(side*ISLE)+" "+(height(room)+1)+" "+(origin+center(room))+" if entity @e[tag=ec_guard_"+room+",distance=..32,limit=1]")>0;
+        return run("execute positioned "+(mapped()?session.x():side*ISLE)+" "+(height(room)+1)+" "+(origin+(mapped()?session.z():center(room)))+" if entity @e[tag=ec_guard_"+room+",distance=..32,limit=1]")>0;
     }
     public void message(String s){
         for(var p:level.m_6907_())EmberCrypt.tip(p,s);
     }
     public void chime(int id){
-        run("execute positioned "+(side*ISLE)+" "+(height(id)+2)+" "+(origin+center(id)-8)+" run playsound minecraft:block.amethyst_block.chime master @a[distance=..36] ~ ~ ~ 1.3 0.85");
+        run("execute positioned "+(mapped()?session.x():side*ISLE)+" "+(height(id)+2)+" "+(origin+(mapped()?session.z():center(id))-8)+" run playsound minecraft:block.amethyst_block.chime master @a[distance=..36] ~ ~ ~ 1.3 0.85");
     }
     public void save(int id,Journey.Phase phase){
         var tag=new CompoundTag();
-        tag.m_128405_("layout",6);tag.m_128405_("side",id%3==1?side:0);
+        if(mapped()){
+            tag.m_128405_("seed",session.seed());tag.m_128405_("node",session.node());
+            tag.m_128405_("visited",session.visited());
+        }
+        tag.m_128405_("layout",mapped()?7:6);tag.m_128405_("side",id%3==1?side:0);
         tag.m_128405_("origin",origin);tag.m_128405_("room",id);tag.m_128405_("phase",phase.ordinal());
         level.m_7654_().m_129897_().m_78046_(STORE,tag);
     }
@@ -160,14 +211,21 @@ final class VaultWorld implements Journey.Port {
         NumberRules.ensure();
         var tag=level.m_7654_().m_129897_().m_78044_(STORE);
         if(!tag.m_128441_("room")){
-            floor(0);save(0,Journey.Phase.READY);
-            return new Journey(0,Journey.Phase.READY);
+            return start(0);
         }
         origin=tag.m_128451_("origin");
         int id=Math.max(0,Math.min(COUNT-1,tag.m_128451_("room")));
         var modes=Journey.Phase.values();
         Journey.Phase mode=modes[Math.floorMod(tag.m_128451_("phase"),modes.length)];
         int layout=tag.m_128451_("layout");
+        if(layout==7){
+            int seed=tag.m_128451_("seed"),at=tag.m_128451_("node"),seen=tag.m_128451_("visited");
+            var graph=Atlas.generate(seed,id/3);
+            if(seed==0||at<0||at>=graph.nodes().size()||graph.node(at).room()!=id)
+                throw new IllegalStateException("EmberCrypt: invalid expedition map. Restore the saved world backup.");
+            session=Journey.mapped(origin,seed,id/3,at,seen,mode);
+            return session;
+        }
         // The former last boss is now the fifth gate. Keep the arena, rewards and position.
         boolean extend=layout<6&&id==14&&mode==Journey.Phase.COMPLETE;
         if(extend)mode=Journey.Phase.OPEN;

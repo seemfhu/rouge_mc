@@ -112,7 +112,7 @@ public final class Raid {
         long now=p.m_284548_().m_46467_();
         if(preyRoom!=run.id()||now>=scanAt){
             preyRoom=run.id();scanAt=now+5;prey=0;
-            double x=run.x()+.5,y=height(run.id())+1,z=run.origin+center(run.id())+.5,best=32*32;
+            double x=run.x()+.5,y=height(run.id())+1,z=run.origin+run.z()+.5,best=32*32;
             String tag="ec_guard_"+run.id();
             var box=new AABB(x-14,y-3,z-14,x+14,y+5,z+14);
             for(Mob m:p.m_284548_().m_45976_(Mob.class,box)){
@@ -124,6 +124,7 @@ public final class Raid {
         return prey;
     }
     boolean update(ServerPlayer p,Journey run,boolean nearby){
+        kit.bind(run);
         // In co-op another player can advance while a teammate is still choosing.
         if(Study.draft(kit.offer)&&Study.room(kit.offer)!=run.id()){
             kit.offer=0;kit.save();
@@ -153,7 +154,7 @@ public final class Raid {
         var frame=new VaultNet.Frame(run.id(),run.phase().ordinal(),kit.gold,kit.potions,kit.relics,kit.offer,
             target==null?0:target.m_19879_(),target==null?0:(int)ceil(target.m_21223_()),
             target==null?0:(int)ceil(target.m_21233_()),kit.dash,kit.shock,kit.kills,run.origin,kit.springs,kit.vaults,run.side(),kit.smith,kit.magic,state.stats(),panel,kit.runes,skills.effects.meter(p.m_284548_().m_46467_()),pursuit(p,run,target),kit.sigils,kit.formations,
-            VaultNet.Passives.snapshot(skills.effects.stars,kit,p.m_284548_().m_46467_()));
+            VaultNet.Passives.snapshot(skills.effects.stars,kit,p.m_284548_().m_46467_()),run.seed(),run.node(),run.visited());
         if(!frame.equals(last)||p.m_284548_().m_46467_()%40==0){
             VaultNet.sync(p,frame);last=frame;
         }
