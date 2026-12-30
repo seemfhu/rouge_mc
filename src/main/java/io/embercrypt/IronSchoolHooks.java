@@ -28,8 +28,13 @@ import net.minecraftforge.eventbus.api.SubscribeEvent;
 /** Optional projectile listeners. Basic spell discovery and casting can run without these. */
 public final class IronSchoolHooks {
     private record Aim(int id,int room,int origin,int node,long time,String spell,Skill skill){}
-    private record Flight(int room,int origin,int node,long time,Skill skill,int ranks,float power,boolean primary,boolean conjured,int owner,int hops,Set<Integer> victims){
-        Flight consumed(){return new Flight(room,origin,node,time,skill,0,power,false,conjured,owner,0,victims);}
+    private enum Trigger { BOOK, ACCENT, LIGHTNING }
+    // Only IDs are retained. A weak flight ledger must never retain the entity through its world.
+    private record WaterHit(Trigger kind,Weapon weapon,int target,Set<Integer> contacts,Set<Integer> landed){
+        WaterHit(Trigger kind,Weapon weapon,int target){this(kind,weapon,target,new HashSet<>(),new HashSet<>());}
+    }
+    private record Flight(int room,int origin,int node,long time,Skill skill,int ranks,float power,boolean primary,boolean conjured,int owner,int hops,WaterHit water){
+        Flight consumed(){return new Flight(room,origin,node,time,skill,0,power,false,conjured,owner,0,water);}
     }
     private static final String MARK="embercrypt:formation";
     private static final int MAX_ACTIVE=24;
@@ -72,10 +77,22 @@ public final class IronSchoolHooks {
             default -> false;
         };
     }
+    boolean accent(ServerPlayer p,Journey run,AbstractMagicProjectile q,Skill element,Mob target){
+        return supplement(p,run,q,element,Trigger.ACCENT,target.m_19879_());
+    }
+    boolean lightning(ServerPlayer p,Journey run,AbstractMagicProjectile q,boolean resonance){
+        return supplement(p,run,q,resonance?Skill.CHAIN:Skill.LIGHTNING,Trigger.LIGHTNING,-1);
+    }
+    private boolean supplement(ServerPlayer p,Journey run,AbstractMagicProjectile q,Skill element,Trigger kind,int target){
+        if(q.m_19749_()!=p||q.m_9236_()!=p.m_284548_()||!run.modern())return false;
+        var source=new WaterHit(kind,Raid.of(p).kit.blessings.weapon(),target);
+        return insert(p,q,true,new Flight(run.id(),run.origin,run.node(),p.m_284548_().m_46467_(),
+                element,0,q.getDamage(),false,true,p.m_19879_(),0,source));
+    }
     boolean insert(ServerPlayer p,Journey run,AbstractMagicProjectile q,Awakening.Shot shot){
         int owner=p.m_19879_();
         return insert(p,q,!shot.primary(),new Flight(run.id(),run.origin,run.node(),p.m_284548_().m_46467_(),
-                Skill.ARCANE,0,shot.damage(),shot.primary(),true,owner,0,new HashSet<>()));
+                Skill.ARCANE,0,shot.damage(),shot.primary(),true,owner,0,new WaterHit(Trigger.BOOK,Weapon.SPELL,-1)));
     }
     boolean insert(ServerPlayer p,Journey run,AbstractMagicProjectile q,FormationEffects.Shot shot){
         boolean primary=shot.primary()!=null;
@@ -120,7 +137,11 @@ public final class IronSchoolHooks {
         }
     }
     private static int lifetime(Flight f){
-        if(f.victims!=null)return 12;
+        if(f.water!=null)return switch(f.water.kind){
+            case BOOK -> 12;
+            case ACCENT -> 18;
+            case LIGHTNING -> 34; // Up to four jumps at six ticks each, plus one cleanup wave.
+        };
         if(f.conjured())return f.skill==Skill.LIGHTNING||f.skill==Skill.CHAIN?55:30;
         return f.skill==Skill.LIGHTNING?100:60;
     }
@@ -146,7 +167,8 @@ public final class IronSchoolHooks {
     private static boolean current(Flight f,ServerPlayer p,Mob mob){
         if(!Raid.valid(p)||mob.m_9236_()!=p.m_284548_()||!mob.m_19880_().contains("ec_guard_"+f.room))return false;
         var run=EmberCrypt.session(p.m_284548_());
-        if(f.victims!=null&&(!run.modern()||Raid.of(p).kit.blessings.weapon()!=Weapon.SPELL
+        if(f.water!=null&&(!run.modern()||Raid.of(p).kit.blessings.weapon()!=f.water.weapon
+                ||f.water.kind==Trigger.ACCENT&&f.water.target!=mob.m_19879_()
                 ||!Encounter.inCourt(run,p)||p.m_20280_(mob)>18*18||!p.m_142582_(mob)))return false;
         long age=p.m_284548_().m_46467_()-f.time;
         return (!f.conjured()||p.m_19879_()==f.owner)&&age>=0&&age<=lifetime(f)&&run.id()==f.room
@@ -161,7 +183,7 @@ public final class IronSchoolHooks {
         boolean ok=q.m_19749_() instanceof ServerPlayer p&&event.getEntity() instanceof Mob mob&&current(f,p,mob);
         // A comet can report entity and floor contacts in the same tick. Book shots
         // have one damage budget per victim, independent of their one shared proc.
-        if(ok&&f.victims!=null)ok=f.victims.add(event.getEntity().m_19879_());
+        if(ok&&f.water!=null)ok=f.water.contacts.add(event.getEntity().m_19879_());
         DungeonHit.set(event.getSource(),ok);
         if(!ok)event.setCanceled(true);
     }
@@ -169,10 +191,21 @@ public final class IronSchoolHooks {
         if(!(event.getAmount()>0)||!(event.getSource().m_7640_() instanceof AbstractMagicProjectile q)
                 ||!(q.m_19749_() instanceof ServerPlayer p)||!(event.getEntity() instanceof Mob mob))return;
         Flight f=flights.get(q);
-        if(f==null||(!f.primary&&f.hops==0)||!current(f,p,mob))return;
+        if(f==null||!current(f,p,mob))return;
+        if(f.water!=null&&f.water.kind!=Trigger.BOOK){
+            // Never count an auxiliary strike as a weapon hit. Only a successful
+            // damage event can arm a status, once for each allowed victim.
+            if(!f.water.contacts.contains(mob.m_19879_())||!f.water.landed.add(mob.m_19879_()))return;
+            var style=Raid.of(p).dive.style;
+            if(f.water.kind==Trigger.ACCENT)
+                style.accentLanded(p,EmberCrypt.session(p.m_284548_()),mob,f.skill,f.power);
+            else if(f.skill==Skill.CHAIN)style.charged(mob);
+            return;
+        }
+        if(!f.primary&&f.hops==0)return;
         // Consume before scheduling so even a piercing or exploding projectile can only start one chain.
         flights.put(q,f.consumed());
-        if(f.victims!=null){
+        if(f.water!=null){
             Raid.of(p).echo(p,mob,Weapon.SPELL,event.getAmount());
             return;
         }

@@ -4,6 +4,8 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import io.embercrypt.*;
 import io.embercrypt.Battle.Cast;
 import io.embercrypt.Battle.Move;
+import io.embercrypt.Navigation.Point;
+import net.minecraft.world.phys.Vec3;
 import java.io.IOException;
 import java.lang.ref.WeakReference;
 import java.util.*;
@@ -20,53 +22,52 @@ import static java.lang.Math.*;
 import static org.lwjgl.opengl.GL33C.*;
 
 /**
- * Depth-tested floor geometry, submitted after opaque actors and bloom, before
- * the interface. A player standing on a warning hides it with both boots.
- * No depth copies, display entities or per-tick terrain scans.
+ * World geometry drawn on the currently bound terrain target. Opaque models
+ * and boots naturally occlude it. The late pass handles renderers that skip
+ * the cutout event. Never emit a marker from an interface or screen event.
  */
 @Mod.EventBusSubscriber(modid="embercrypt",value=Dist.CLIENT)
 public final class GroundSight implements AutoCloseable {
     private static final GroundSight WORLD=new GroundSight();
     private static final int MAX_ROWS=96;
-    private static Battle drawn;
+    private static boolean painted;
+    private static final int FLOOR=5,SOLE=6,TETHER=7;
+    private static final int SAFE=0,RISK=1,FLASH=2,GOAL=3,MISS=4;
     private static boolean failed;
     private WeakReference<ClientLevel> level=new WeakReference<>(null);
     private final Map<Key,List<float[]>> cache=new LinkedHashMap<>();
     private final int[] viewport=new int[4];
     private final float[] transform=new float[16];
+    private final float[] patch=new float[25*4];
     private int program,vao,camera,base,tiles,heading,size,light,shape,style;
     private record Key(Move move,double x,double z,double dx,double dz,int deck){}
 
-    // Consume only an exact frame. If a renderer suppresses AFTER_LEVEL, the old
-    // projected overlay still works, even when the server reuses a Battle object.
-    static boolean consumed(Battle b){
-        boolean matched=b!=null&&b==drawn;
-        drawn=null;
-        return matched;
-    }
-
     @SubscribeEvent(priority=EventPriority.LOW)
     public static void render(RenderLevelStageEvent event){
-        if(event.getStage()!=RenderLevelStageEvent.Stage.AFTER_LEVEL)return;
-        drawn=null;
+        boolean terrain=event.getStage()==RenderLevelStageEvent.Stage.AFTER_CUTOUT_BLOCKS;
+        if(!terrain&&event.getStage()!=RenderLevelStageEvent.Stage.AFTER_LEVEL)return;
+        boolean done=painted;painted=false;
+        if(!terrain&&done)return;
         var mc=Minecraft.m_91087_();
         if(!VaultView.active()||mc.f_91074_==null){
             WORLD.close();return;
         }
-        if(failed||FloorTide.active())return;
-        Battle b=ThreatHud.current(VaultNet.frame());
-        if(b==null||b.casts().isEmpty()){WORLD.cache.clear();return;}
+        if(failed||FloorTide.active()||!mc.f_91074_.m_6084_())return;
+        var f=VaultNet.frame();
+        if(f!=null&&(f.offer()!=0||f.phase()==Journey.Phase.COMPLETE.ordinal()))return;
+        Battle b=ThreatHud.current(f);
+        if(b==null||b.casts().isEmpty())WORLD.cache.clear();
         try{
-            if(WORLD.draw(event,mc.f_91073_,b,VaultView.ground()-1))drawn=b;
+            painted=WORLD.draw(event,mc.f_91073_,b,VaultView.ground()-1)&&terrain;
         }catch(IOException|RuntimeException|LinkageError ex){
             failed=true;
             WORLD.close();
             System.getLogger("embercrypt.sight").log(System.Logger.Level.WARNING,
-                "Using projected warnings until reconnect",ex);
+                "World telegraphs unavailable until reconnect",ex);
         }
     }
     @SubscribeEvent public static void logout(ClientPlayerNetworkEvent.LoggingOut event){
-        WORLD.close();failed=false;drawn=null;
+        WORLD.close();failed=painted=false;
     }
 
     /** Expand the coarse rejection by a tile's half diagonal. Exact clipping
@@ -169,16 +170,78 @@ public final class GroundSight implements AutoCloseable {
         };
     }
 
+    // All positions remain doubles in world space up to the subtraction of
+    // the camera origin. A far-off expedition need not lose sub-block precision.
+    record Foot(double x,double z,double ground,double sole,int ticks){
+        boolean risk(){return ticks!=Integer.MAX_VALUE;}
+        boolean airborne(){return sole>ground;}
+    }
+    static Foot locate(double x,double z,double y,double plane,Battle battle){
+        if(!Double.isFinite(plane)||plane>y+.65||y>plane+16)return null;
+        int ticks=Integer.MAX_VALUE;
+        if(battle!=null)for(var c:battle.casts())
+            if(c.left()>0&&c.contains(x,z))ticks=min(ticks,c.left());
+        return new Foot(x,z,plane,y-plane>.105?y:plane,ticks);
+    }
+    private static double height(ClientLevel world,int x,int deck,int z){
+        if(!world.m_46805_(new BlockPos(x,deck,z)))return Double.NaN;
+        double h=rise(world,x,deck,z);
+        return h<0?Double.NaN:deck+1+h;
+    }
+    // The square and the dodge chevron can straddle a bank, slab or carpet.
+    // Submit just the walkable cells at their own heights. No cross-void quad.
+    private void patch(ClientLevel world,int deck,Vec3 eye,double x,double z,int tone,Point step){
+        double dx=step==null?0:step.x()-x,dz=step==null?0:step.z()-z;
+        double len=hypot(dx,dz);
+        if(len>.001)glUniform3f(heading,(float)(dx/len),(float)(dz/len),1);
+        else glUniform3f(heading,0,0,0);
+        double reach=tone>=GOAL?.42:len>.001?1.22:tone==SAFE?.65:.95;
+        int n=0;
+        for(int v=(int)floor(z-reach);v<=z+reach;v++)for(int u=(int)floor(x-reach);u<=x+reach;u++){
+            double h=height(world,u,deck,v);
+            if(!Double.isFinite(h))continue;
+            patch[n++]=(float)(u-x);patch[n++]=(float)(h-deck-1);
+            patch[n++]=(float)(v-z);patch[n++]=1;
+        }
+        if(n==0)return;
+        glUniform3f(base,(float)(x-eye.f_82479_),(float)(deck+1.015-eye.f_82480_),(float)(z-eye.f_82481_));
+        glUniform1i(shape,FLOOR);glUniform1i(style,tone);
+        glUniform4fv(tiles,patch);
+        glDrawArrays(4,0,6*(n/4));
+    }
+    private void markers(ClientLevel world,int deck,Vec3 eye,Vec3 feet,Battle battle){
+        var to=VaultView.moveGoal();
+        if(to!=null)patch(world,deck,eye,to.x(),to.z(),GOAL,null);
+        var miss=VaultView.missedGoal();
+        if(miss!=null)patch(world,deck,eye,miss.x(),miss.z(),MISS,null);
+        double x=feet.f_82479_,z=feet.f_82481_;
+        double plane=height(world,(int)floor(x),deck,(int)floor(z));
+        var f=locate(x,z,feet.f_82480_,plane,battle);
+        if(f==null)return;
+        int tone=!f.risk()?SAFE:f.ticks<=4&&f.ticks%2==0?FLASH:RISK;
+        patch(world,deck,eye,x,z,tone,VaultView.dodgeStep());
+        if(!f.airborne())return;
+        // Two world quads: a thin vertical ribbon and a horizontal dashed
+        // square at the actual sole. A nearby boot can obscure either one.
+        glUniform3f(base,(float)(x-eye.f_82479_),(float)(f.ground-eye.f_82480_),(float)(z-eye.f_82481_));
+        glUniform3f(size,0,(float)(f.sole-f.ground),0);
+        glUniform1i(shape,TETHER);glDrawArrays(4,0,6);
+        glUniform1i(shape,SOLE);glDrawArrays(4,0,6);
+    }
+
     boolean draw(RenderLevelStageEvent e,ClientLevel world,Battle battle,int deck)throws IOException{
-        var mc=Minecraft.m_91087_();
-        var rt=mc.m_91385_();
-        if(rt.f_83920_<=0||!rt.f_83919_||rt.m_83980_()<=0||!PortalSurface.mainTarget(rt)
-                ||rt.f_83915_<1||rt.f_83916_<1||glIsEnabled(3089)||glIsEnabled(2960))return false;
+        // The bound terrain FBO can belong to a renderer that doesn't expose
+        // its depth as Minecraft's main texture. Test the actual attachment.
+        if(glIsEnabled(3089)||glIsEnabled(2960)||glGetInteger(34854)!=0)return false;
+        int attachment=glGetInteger(36006)==0?6145:36096;
+        if(glGetFramebufferAttachmentParameteri(36009,attachment,36048)==0)return false;
         glGetIntegerv(2978,viewport);
-        if(viewport[0]!=0||viewport[1]!=0||viewport[2]!=rt.f_83915_||viewport[3]!=rt.f_83916_)return false;
+        if(viewport[2]<1||viewport[3]<1)return false;
+        var mc=Minecraft.m_91087_();
         var eye=e.getCamera().m_90583_();
         var feet=mc.f_91074_.m_20318_(e.getPartialTick());
-        var view=new Matrix4f(RenderSystem.getInverseViewRotationMatrix()).invert();
+        var view=e.getStage()==RenderLevelStageEvent.Stage.AFTER_CUTOUT_BLOCKS?
+            e.getPoseStack().m_85850_().m_252922_():new Matrix4f(RenderSystem.getInverseViewRotationMatrix()).invert();
         new Matrix4f(e.getProjectionMatrix()).mul(view).get(transform);
         try(var state=new PortalSurface.State()){
             prepare();
@@ -189,7 +252,7 @@ public final class GroundSight implements AutoCloseable {
             int original=glGetInteger(2932);
             try{
                 glDepthFunc(515);
-                for(Cast c:battle.casts()){
+                if(battle!=null)for(Cast c:battle.casts()){
                     var batches=mesh(world,c,deck);
                     if(batches.isEmpty())continue;
                     var m=c.move();
@@ -205,6 +268,7 @@ public final class GroundSight implements AutoCloseable {
                         glDrawArrays(4,0,6*(batch.length/4));
                     }
                 }
+                markers(world,deck,eye,feet,battle);
             }finally{glDepthFunc(original);}
         }
         return true;

@@ -22,7 +22,7 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import static io.embercrypt.client.VaultHud.*;
 
-/** The actual combat overlay on the generated terraces. Run with the offline API fixtures only.
+/** Offline approximation of hazard areas on the generated terraces. Run with the offline API fixtures only.
  * After tools/build.py, compile this and BookPlate.java to build/tests with -cp build/api:build/classes.
  * java -cp build/api:build/classes:build/tests io.embercrypt.client.ThreatPlate docs/telegraphs.png
  * java -cp build/api:build/classes:build/tests io.embercrypt.client.ThreatPlate docs/rivals.png rivals
@@ -115,6 +115,19 @@ public final class ThreatPlate extends BookPlate {
         if(!t.walkable())throw new IllegalStateException("Marker off floor at "+x+","+z);
         return deck+1+t.rise();
     }
+    // This AWT diagram has no world rendering events or GL depth buffer.
+    private void diagram(List<Cast> casts){
+        if(casts.isEmpty())return;
+        for(int y=0;y<HEIGHT;y++)for(int x=0;x<WIDTH;x++)for(int step=4;step>=0;step--){
+            var p=camera.ray((2.*x+1)/WIDTH-1,(2.*y+1)/HEIGHT-1,deck+1+step*.5);
+            var tile=Ground.read(floor,(int)Math.floor(p.x()),deck,(int)Math.floor(p.z()));
+            if(!tile.walkable()||tile.steps!=step)continue;
+            for(var c:casts)if(c.contains(p.x(),p.z())){
+                box(this,x,y,1,1,0x90ff6559);break;
+            }
+            break;
+        }
+    }
     private void marker(double x,double z,boolean hero){
         var p=camera.project(x,feet(x,z),z);
         int px=sx(WIDTH,p.x()),py=sy(HEIGHT,p.z());
@@ -161,7 +174,7 @@ public final class ThreatPlate extends BookPlate {
             public double m_20186_(){return plate.feet(px,pz);}
             public double m_20189_(){return pz;}
         };
-        ThreatHud.ground(plate,plate.camera,f);
+        plate.diagram(casts);
         plate.marker(bx,bz,false);plate.marker(px,pz,true);
         VaultView.u=VaultView.v=-2; // Keep the cursor off the diagram.
         VaultHud.render(plate,f);

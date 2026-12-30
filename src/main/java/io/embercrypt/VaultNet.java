@@ -247,7 +247,7 @@ public final class VaultNet {
         if(channel!=null)channel.sendToServer(new Tactics.Decision(action,token,value));
     }
     static void register(){
-        channel=NetworkRegistry.newSimpleChannel(new ResourceLocation("embercrypt","vault"),()->"28","28"::equals,"28"::equals);
+        channel=NetworkRegistry.newSimpleChannel(new ResourceLocation("embercrypt","vault"),()->"29","29"::equals,"29"::equals);
         channel.registerMessage(9,HarvestCue.class,HarvestCue::encode,HarvestCue::read,(msg,handle)->{
             var ctx=handle.get();
             ctx.enqueueWork(()->{

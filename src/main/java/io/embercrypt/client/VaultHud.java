@@ -25,14 +25,6 @@ final class VaultHud {
             box(g,x-d,y+j,2*d+1,1,c);
         }
     }
-    static void mark(GuiGraphics g,Camera camera,Point p,int color){
-        Point q=camera.project(p.x(),VaultView.markerHeight(p),p.z());
-        int x=sx(g.m_280182_(),q.x()),y=sy(g.m_280206_(),q.z());
-        for(int i=-3;i<=3;i++){
-            int d=6-2*abs(i);box(g,x-d-1,y+i,3,1,color);box(g,x+d-1,y+i,3,1,color);
-        }
-        box(g,x-1,y-1,3,2,WHITE);
-    }
     static void foe(GuiGraphics g,Camera camera,Entity foe,VaultNet.Frame f){
         Point p=camera.project(foe.m_20185_(),foe.m_20188_()+.6,foe.m_20189_());
         int x=sx(g.m_280182_(),p.x()),y=sy(g.m_280206_(),p.z());

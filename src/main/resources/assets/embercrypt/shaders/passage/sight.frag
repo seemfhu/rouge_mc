@@ -7,9 +7,47 @@ uniform vec3 Light;   // foot inside, imminent, charge
 uniform int Shape;
 uniform int Style;
 
+// Measured in blocks. The floor square is clipped by the same terrain
+// as the hazard. Only the dashed sole and tether leave the floor.
+void marker() {
+    vec2 a=abs(delta);
+    float edge=abs(max(a.x,a.y)-.515);
+    vec3 ink=vec3(.24,1.,.94);
+    if(Shape==7){
+        edge=max(a.x-.002,abs(fract(delta.y*5.)-.5)*.2-.032);
+        ink=vec3(.92,1.,1.);
+    } else if(Shape==6){
+        float side=a.x>a.y?delta.y:delta.x;
+        edge=max(edge,abs(fract(side*5.)-.5)*.2-.032);
+        ink=vec3(.94,.98,1.);
+    } else if(Style>=3){
+        edge=Style==3?abs(max(a.x,a.y)-.26):max(abs(a.x-a.y)*.707107,max(a.x,a.y)-.22);
+        if(Style==4) ink=vec3(1.,.29,.28);
+    } else {
+        if(Style>0){
+            ink=Style==1?vec3(1.,.31,.11):vec3(1.,.92,.32);
+            vec2 b=abs(vec2(delta.x-delta.y,delta.x+delta.y))*.707107;
+            edge=min(edge,max(abs(b.x-.82-.73*b.y)-.018,b.y-.145));
+        }
+        if(Heading.z>.5){
+            float along=dot(delta,Heading.xy);
+            float across=abs(dot(delta,vec2(-Heading.y,Heading.x)));
+            float arrow=max(abs(along-1.09+across)-.025,across-.198);
+            if(arrow<edge){edge=arrow;ink=vec3(.65,1.,.45);}
+        }
+    }
+    float aa=clamp(fwidth(edge),.008,.053);
+    float stroke=Shape==7?.018:.032;
+    float core=1.-smoothstep(stroke-aa*.5,stroke+aa*.55,edge);
+    float keyline=1.-smoothstep(stroke+.019,stroke+.038+aa,edge);
+    if(keyline<=.0) discard;
+    colour=vec4(mix(vec3(.026,.066,.125),ink,core),.86*keyline+.14*core);
+}
+
 // Signed interior distances reproduce Battle.Cast.contains for all five shapes.
 // The shrinking bright line is secondary. The outer boundary never moves.
 void main() {
+    if(Shape>=5){marker();return;}
     float radius=Size.x, width=Size.y;
     float along=dot(delta, Heading.xy);
     float across=abs(dot(delta, vec2(-Heading.y,Heading.x)));

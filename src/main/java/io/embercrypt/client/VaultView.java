@@ -354,7 +354,8 @@ public final class VaultView {
         if(level==null||abs(t.x())>56||t.z()>12||t.z()< -29000000-Atlas.EXPEDITION)return VOID;
         return Ground.read(level,t.x(),ground()-1,t.z());
     }
-    static double markerHeight(Point p){return ground()+terrain(p.tile()).rise();}
+    static Point moveGoal(){return !walking()&&!pursuing&&!choosing()?path.peekLast():null;}
+    static Point missedGoal(){return miss>0&&!choosing()?rejected:null;}
     private static Point hit(){
         // Intersect the five possible walking planes front to back. On an orthographic
         // view a lamp in the foreground can cover an entire landing behind it. Only
@@ -479,10 +480,7 @@ public final class VaultView {
         var g=e.getGuiGraphics();width=g.m_280182_();height=g.m_280206_();
         var f=VaultNet.frame();
         if(camera!=null&&!choosing()){
-            ThreatHud.ground(g,camera,f,e.getPartialTick());
             if(!sheet)Spoils.draw(g,camera,e.getPartialTick());
-            if(!walking()&&!path.isEmpty())VaultHud.mark(g,camera,path.getLast(),0xff66f4dd);
-            if(miss>0)VaultHud.mark(g,camera,rejected,0xffff6559);
             if(f!=null&&f.target()!=0){
                 Entity foe=Minecraft.m_91087_().f_91073_.m_6815_(f.target());
                 if(foe!=null&&foe.m_6084_())VaultHud.foe(g,camera,foe,f);

@@ -342,7 +342,7 @@ public final class TacticalScreen extends Screen {
             case HEART->"生命上限 +"+4*n;
             case MEND->"击杀回复 "+n+" 点生命";
             case HASTE->"攻击间隔缩短 "+8*n+"%";
-            case SPARK->"每 "+(rank(Card.STORM)>0?2:3)+" 击追加 "+3*n+" 点雷伤";
+            case SPARK->"每 "+(rank(Card.STORM)>0?2:3)+" 击落雷 "+3*n+" 点";
             case RING->"每 "+(rank(Card.TIDE)>0?2:4)+" 击溅射 "+4*n+" 点伤害";
             case SWEEP->"近身横扫 "+3*n+" 点，独敌返 "+n+" 点";
             case HEAVY->"剑气或斧劈主目标 +"+5*n;
@@ -356,7 +356,7 @@ public final class TacticalScreen extends Screen {
             case EDGE->"剑气与斧劈范围 +"+n+" 格";
             case LEECH->"每 3 击回复 "+n+" 点生命";
             case FURY->"半血以下近战增伤 "+18*n+"%";
-            case RIPOSTE->"受预警伤害反击 "+4*n+" 点";
+            case RIPOSTE->"预警命中时反击 "+4*n+" 点";
             case SUNDER->"重击使敌易伤 +"+8*n+"% 3 秒";
             case REAP->"敌血低于三成增伤 "+16*n+"%";
             case PIERCE->"箭穿透 +"+n+"，主箭增伤 "+6*n+"%";
@@ -364,8 +364,8 @@ public final class TacticalScreen extends Screen {
             case MARK->"连续射中同一敌人增伤 "+12*n+"%";
             case BLAST->"主箭命中爆炸 "+(3*n+2*rank(Card.FRAG))+" 点";
             case CHARGE->"每 "+(rank(Card.SNIPER)>0?2:3)+" 轮主箭威力 +"+40*n+"%";
-            case EMBER->"共鸣灼烧 2 次，每次 +"+2*n;
-            case RIME->"共鸣寒击 "+3*n+" 点并减速";
+            case EMBER->"火焰箭灼烧 2 次，每次 +"+2*n;
+            case RIME->"共鸣冰锥 "+3*n+" 点并减速";
             case CHAIN->"共鸣闪电连锁 +"+n+" 目标";
             case ORBIT->"共鸣额外发射 "+n+" 颗星弹";
             default->c.detail;

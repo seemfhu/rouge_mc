@@ -29,7 +29,6 @@ public final class EmberCrypt {
         VaultBlocks.register();
         MoonKey.register();
         VaultNet.register();
-        // The water campaign uses its own missiles. Legacy providers load on demand.
     }
     static boolean vault(Level level){return level!=null&&VAULT.equals(level.m_46472_());}
     static Journey session(ServerLevel level){
@@ -51,8 +50,14 @@ public final class EmberCrypt {
             .then(Commands.m_82127_("leave").executes(EmberCrypt::leave))
             .then(Commands.m_82127_("status").executes(ctx->{
                 var p=ctx.getSource().m_81375_();
-                say(p,"2.3.0  ·  星海拾光  ·  "+(Criticals.present(p)?"神化暴击":"地牢暴击")+"  ·  "+NumberRules.ensure());
-                if(vault(p.m_284548_())&&session(p.m_284548_()).modern())say(p,CritTrace.status(p,Raid.of(p)));
+                say(p,"2.3.1  ·  雷光落地  ·  "+(Criticals.present(p)?"神化暴击":"地牢暴击")+"  ·  "+NumberRules.ensure());
+                var provider=SkillBook.provider();
+                say(p,provider!=null&&provider.lightningReady()?"铁魔法连锁闪电可用":"连锁闪电使用地牢雷伤");
+                if(vault(p.m_284548_())&&session(p.m_284548_()).modern()){
+                    var raid=Raid.of(p);
+                    say(p,CritTrace.status(p,raid));
+                    say(p,raid.dive.style.spellReport());
+                }
                 say(p,(Weapon.Books.TYPE!=null?"铁魔法法术书已接入":"未检测到铁魔法法术书")+"  ·  B 切换自动移动");
                 return 1;
             }))

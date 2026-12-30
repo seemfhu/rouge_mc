@@ -22,6 +22,27 @@ final class Awakening {
     private static final Set<Class<?>> WARNED=new HashSet<>();
     private final Blessings b;
     private int strikes,rounds,blocks;
+    // Count successful world insertions, not damage ticks. Room resets preserve the diagnostic.
+    private int nativeCasts,fallbacks,rejected;
+    private final EnumMap<Skill,Integer> launches=new EnumMap<>(Skill.class);
+    private MagicSchool.Dispatch track(Skill element,MagicSchool.Dispatch outcome){
+        switch(outcome){
+            case SENT -> {nativeCasts++;launches.merge(element,1,Integer::sum);}
+            case FALLBACK -> fallbacks++;
+            case REJECTED -> rejected++;
+        }
+        return outcome;
+    }
+    String spellReport(){
+        var detail=new StringJoiner("、");
+        launches.forEach((kind,count)->detail.add(switch(kind){
+            case LIGHTNING -> "连锁闪电";
+            case RIFT -> "魔法箭";
+            case COMET -> "彗星";
+            default -> kind.title;
+        }+" "+count));
+        return "铁魔法发射 "+nativeCasts+(detail.length()==0?"":"（"+detail+"）")+" · 地牢替代 "+fallbacks+" · 拦截 "+rejected;
+    }
     private Mob marked;
     private record Impact(Mob target,Weapon weapon,boolean fragment){}
     private final Deque<Impact> hits=new ArrayDeque<>();
@@ -83,7 +104,7 @@ final class Awakening {
         return raw*(.88f-.06f*b.rank(PARRY));
     }
     void retaliate(ServerPlayer p,Journey r,Mob m){
-        if(blade()&&b.rank(RIPOSTE)>0)hit(p,r,m,Skill.HOLY,4*b.rank(RIPOSTE));
+        if(blade()&&b.rank(RIPOSTE)>0)accent(p,r,m,Skill.HOLY,4*b.rank(RIPOSTE));
     }
     void echo(Mob m,Weapon weapon){
         if(weapon==b.weapon()&&hits.size()<24)hits.addLast(new Impact(m,weapon,false));
@@ -106,8 +127,12 @@ final class Awakening {
     private void proc(ServerPlayer p,Journey r,Mob target){
         int n=++strikes;
         if(b.rank(SPARK)>0&&n%(b.rank(STORM)>0?2:3)==0){
-            hit(p,r,target,Skill.LIGHTNING,3*b.rank(SPARK));
-            if(b.rank(STORM)>0)area(p,r,target,4,Skill.LIGHTNING,3*b.rank(SPARK));
+            int power=3*b.rank(SPARK);
+            boolean storm=b.rank(STORM)>0;
+            if(!lightning(p,r,target,power,0,storm)){
+                hit(p,r,target,Skill.LIGHTNING,power);
+                if(storm)area(p,r,target,4,Skill.LIGHTNING,power);
+            }
         }
         if(b.rank(RING)>0&&n%(b.rank(TIDE)>0?2:4)==0)
             area(p,r,target,4,Skill.HOLY,4*b.rank(RING));
@@ -129,10 +154,12 @@ final class Awakening {
             if(b.rank(SUNDER)>0)status(m).broken=60;
             hit(p,r,m,Skill.HOLY,(axe?7:5)+5*b.rank(HEAVY));
             if(b.rank(BLADESTORM)>0)hit(p,r,m,Skill.HOLY,6);
+            var provider=SkillBook.provider();
             for(int i=1;i<=10;i++){
                 double t=i*.1,angle=t*2*PI;
                 double x=axe?m.m_20185_()+cos(angle)*reach:p.m_20185_()+ux*t*reach;
                 double z=axe?m.m_20189_()+sin(angle)*reach:p.m_20189_()+uz*t*reach;
+                if(provider!=null&&provider.impactParticles(p,Skill.HOLY,x,p.m_20186_()+.72,z,2))continue;
                 p.m_284548_().m_8767_(axe?ParticleTypes.f_123744_:ParticleTypes.f_123810_,
                     x,p.m_20186_()+.72,z,2,.11,.16,.11,.012);
             }
@@ -230,7 +257,8 @@ final class Awakening {
         double z=sky?m.m_20189_()-1.6-side:p.m_20189_()-side*.45;
         var shot=new Shot(form,damage,primary,x,y,z);
         var provider=SkillBook.provider();
-        if(provider!=null)switch(provider.fire(p,r,m,shot)){
+        Skill spell=switch(form){case MISSILE->Skill.ARCANE;case ARROW->Skill.RIFT;case CASCADE->Skill.COMET;};
+        switch(track(spell,provider==null?MagicSchool.Dispatch.FALLBACK:provider.fire(p,r,m,shot))){
             case SENT -> {return true;}
             case REJECTED -> {return false;}
             case FALLBACK -> {}
@@ -314,21 +342,61 @@ final class Awakening {
         if(next!=null)for(int i=0;i<stars;i++)
             release(p,r,next,Form.MISSILE,b.arcane()*.45f,false,(i%2==0?1:-1)*(.48+.28*i));
         int thunder=b.rank(CHAIN)+(b.affinity()==Skill.LIGHTNING?1:0);
-        if(thunder>0){
+        if(thunder>0&&!lightning(p,r,m,4,thunder,false)){
             hit(p,r,m,Skill.LIGHTNING,4);
             chain(p,r,m,Skill.LIGHTNING,thunder,5);
-            if(b.rank(ARC)>0)status(m).shock=60;
+            charged(m);
         }
         int fire=b.rank(EMBER)+(b.affinity()==Skill.FIRE?1:0);
         int frost=b.rank(RIME)+(b.affinity()==Skill.ICE?1:0);
-        if(fire>0){
-            Debuff effect=status(m);effect.burn=fire*2;effect.heat=12;
-            hit(p,r,m,Skill.FIRE,2*fire);
-        }
-        if(frost>0){
+        if(fire>0)accent(p,r,m,Skill.FIRE,2*fire);
+        if(frost>0)accent(p,r,m,Skill.ICE,3*frost);
+    }
+    private boolean dispatched(ServerPlayer p,Journey r,Mob target,Skill kind,float damage,Mob origin){
+        var provider=SkillBook.provider();
+        return track(kind,provider==null?MagicSchool.Dispatch.FALLBACK:provider.accent(p,r,target,kind,damage,origin))
+                !=MagicSchool.Dispatch.FALLBACK;
+    }
+    private void accent(ServerPlayer p,Journey r,Mob target,Skill kind,float damage){
+        if(valid(p,r,target)&&!dispatched(p,r,target,kind,damage,null)&&hit(p,r,target,kind,damage))
+            accentLanded(p,r,target,kind,damage);
+    }
+    // Native impacts arrive via LivingDamageEvent. Neither a miss nor a veto arms a debuff.
+    void accentLanded(ServerPlayer p,Journey r,Mob m,Skill kind,float damage){
+        if(kind==Skill.FIRE){
+            Debuff effect=status(m);effect.burn=(int)damage;effect.heat=12;
+        }else if(kind==Skill.ICE){
             status(m).ice=60;r.encounter.chill(m,30,b.rank(SHATTER)>0);
-            hit(p,r,m,Skill.ICE,3*frost);
         }
+    }
+    void charged(Mob target){
+        if(b.rank(ARC)>0)status(target).shock=60;
+    }
+    private boolean lightning(ServerPlayer p,Journey r,Mob target,float power,int jumps,boolean storm){
+        var cause=jumps>0?MagicSchool.Bolt.RESONANCE:storm?MagicSchool.Bolt.STORM:MagicSchool.Bolt.SPARK;
+        var provider=SkillBook.provider();
+        if(provider==null){track(Skill.LIGHTNING,MagicSchool.Dispatch.FALLBACK);return false;}
+        if(!valid(p,r,target)){
+            // A queued killing blow can leave only the surrounding guards alive.
+            // Do not spawn a chain on a corpse. Keep the same initial radius.
+            if(!storm&&jumps==0)return false;
+            if(!provider.lightningReady())return false;
+            if(storm){
+                for(var other:Raid.guards(p,r.id(),18))
+                    if(other!=target&&other.m_20280_(target)<=16&&target.m_142582_(other)&&valid(p,r,other)
+                            &&!lightning(p,r,other,power,0,false))
+                        hit(p,r,other,Skill.LIGHTNING,power);
+                return true;
+            }
+            Mob next=null;double best=100;
+            for(var other:Raid.guards(p,r.id(),18)){
+                double d=target.m_20280_(other);
+                if(d<=best&&target.m_142582_(other)&&valid(p,r,other)){next=other;best=d;}
+            }
+            if(next==null)return true;
+            target=next;power=5;jumps--;
+        }
+        return track(Skill.LIGHTNING,provider.lightning(p,r,target,power,jumps,cause))!=MagicSchool.Dispatch.FALLBACK;
     }
     private void chain(ServerPlayer p,Journey r,Mob start,Skill element,int hops,float strength){
         var pool=new ArrayList<>(Raid.guards(p,r.id(),18));
@@ -342,10 +410,15 @@ final class Awakening {
             }
             if(next==null){
                 // Never lose every bounce on a single enemy. Return unused energy once.
-                if(valid(p,r,start))hit(p,r,start,element,strength*.4f*(hops-i));
+                if(valid(p,r,start)){
+                    float refund=strength*.4f*(hops-i);
+                    if(element!=Skill.ARCANE||!dispatched(p,r,start,element,refund,from==start?null:from))
+                        hit(p,r,start,element,refund);
+                }
                 break;
             }
             pool.remove(next);
+            if(element==Skill.ARCANE&&dispatched(p,r,next,element,strength,from)){from=next;continue;}
             for(int j=1;j<=5;j++){
                 double t=j/6d;
                 p.m_284548_().m_8767_(element==Skill.LIGHTNING?ParticleTypes.f_175830_:ParticleTypes.f_123810_,
@@ -353,7 +426,7 @@ final class Awakening {
                     from.m_20189_()*(1-t)+next.m_20189_()*t,2,.06,.08,.06,.02);
             }
             hit(p,r,next,element,strength);
-            if(element==Skill.LIGHTNING&&b.rank(ARC)>0)status(next).shock=60;
+            if(element==Skill.LIGHTNING)charged(next);
             from=next;
         }
     }
@@ -378,14 +451,17 @@ final class Awakening {
             if(other!=center&&other.m_20280_(center)<=radius*radius&&center.m_142582_(other))
                 hit(p,r,other,element,amount);
     }
-    private void hit(ServerPlayer p,Journey r,Mob m,Skill element,float amount){
-        if(!(amount>0)||!valid(p,r,m))return;
-        var particle=switch(element){
-            case FIRE->ParticleTypes.f_123744_;case ICE->ParticleTypes.f_175821_;
-            case LIGHTNING->ParticleTypes.f_175830_;case HOLY->ParticleTypes.f_123810_;
-            default->ParticleTypes.f_123745_;
-        };
-        p.m_284548_().m_8767_(particle,m.m_20185_(),m.m_20186_()+1,m.m_20189_(),5,.2,.18,.2,.04);
-        m.m_6469_(Elements.source(p,element),amount);
+    private boolean hit(ServerPlayer p,Journey r,Mob m,Skill element,float amount){
+        if(!(amount>0)||!valid(p,r,m))return false;
+        var provider=SkillBook.provider();
+        if(provider==null||!provider.impactParticles(p,element,m.m_20185_(),m.m_20186_()+1,m.m_20189_(),5)){
+            var particle=switch(element){
+                case FIRE->ParticleTypes.f_123744_;case ICE->ParticleTypes.f_175821_;
+                case LIGHTNING->ParticleTypes.f_175830_;case HOLY->ParticleTypes.f_123810_;
+                default->ParticleTypes.f_123745_;
+            };
+            p.m_284548_().m_8767_(particle,m.m_20185_(),m.m_20186_()+1,m.m_20189_(),5,.2,.18,.2,.04);
+        }
+        return m.m_6469_(Elements.source(p,element),amount);
     }
 }

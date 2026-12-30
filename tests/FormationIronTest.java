@@ -380,21 +380,23 @@ public class FormationIronTest {
         }
         style.tick(p,run);
         // Three leaders and two secondary comets, each with two contacts. Only one resonance.
-        approx(target.damage,11);approx(other.damage,0);
-        check(shots.size()==6&&shots.get(5).getClass()==missile.getClass(),"exactly one orbit from three primaries");
+        approx(target.damage,0);approx(other.damage,0);
+        check(shots.size()==8&&shots.get(5).getClass()==missile.getClass(),"exactly one orbit from three primaries");
+        approx(shots.get(6).getDamage(),2);approx(shots.get(7).getDamage(),9);
+        check(style.spellReport().contains("魔法箭 1")&&style.spellReport().contains("彗星 3"),"book diagnostics");
         style.reset();field.reject=true;target.damage=0;
         check(!style.launch(p,run,target),"vetoed starfall");
         field.reject=false;
         for(int t=0;t<15;t++)style.tick(p,run);
-        check(target.damage==0&&shots.size()==6,"no copies or fallback on entity veto");
+        check(target.damage==0&&shots.size()==8,"no copies or fallback on entity veto");
         var star=SpellRegistry.test.get("irons_spellbooks:starfall");
         star.enabled=false;
         check(style.launch(p,run,target),"disabled native family falls back");
         for(int t=0;t<13;t++)style.tick(p,run);
         star.enabled=true;
         approx(target.damage,b.arcane()*1.55f);
-        check(shots.size()==6,"no disabled family emitted");
-        field.time=14;
+        check(shots.size()==8,"no disabled family emitted");
+        field.time=20;
         var end=new TickEvent.LevelTickEvent();end.phase=TickEvent.Phase.END;end.level=field;
         listener.expire(end);
         check(shots.stream().allMatch(q->q.removed),"expire old book projectiles");

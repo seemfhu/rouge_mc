@@ -22,6 +22,46 @@ public final class IronSchool implements MagicSchool {
         }
         hooks=listeners;
     }
+    private final java.util.EnumSet<Skill> unavailable=java.util.EnumSet.noneOf(Skill.class);
+    @Override public Dispatch accent(ServerPlayer p,Journey run,Mob target,Skill element,float damage,Mob origin){
+        if(hooks==null||unavailable.contains(element))return Dispatch.FALLBACK;
+        boolean inserting=false;
+        try{
+            if(!enabled(element.path))return Dispatch.FALLBACK;
+            var q=IronSchoolAccents.make(p,target,element,damage,origin);
+            inserting=true;
+            return hooks.accent(p,run,q,element,target)?Dispatch.SENT:Dispatch.REJECTED;
+        }catch(LinkageError|RuntimeException ex){
+            unavailable.add(element);
+            System.getLogger("EmberCrypt").log(System.Logger.Level.WARNING,"Bonus projectile unavailable: "+element,ex);
+            return inserting?Dispatch.REJECTED:Dispatch.FALLBACK;
+        }
+    }
+    private boolean sparks=true;
+    @Override public boolean impactParticles(ServerPlayer p,Skill element,double x,double y,double z,int count){
+        if(!sparks)return false;
+        try{return IronSchoolAccents.particles(p,element,x,y,z,count);}
+        catch(LinkageError|RuntimeException ignored){sparks=false;return false;}
+    }
+    private boolean chainBroken;
+    @Override public boolean lightningReady(){
+        if(hooks==null||chainBroken)return false;
+        try{return enabled(Skill.CHAIN.path)&&IronSchoolChain.supported();}
+        catch(RuntimeException|LinkageError unavailable){return false;}
+    }
+    @Override public Dispatch lightning(ServerPlayer p,Journey run,Mob target,float power,int jumps,Bolt cause){
+        if(!lightningReady())return Dispatch.FALLBACK;
+        boolean inserting=false;
+        try{
+            var q=new IronSchoolChain(p,run,target,power,jumps,cause==Bolt.STORM);
+            inserting=true;
+            return hooks.lightning(p,run,q,cause==Bolt.RESONANCE)?Dispatch.SENT:Dispatch.REJECTED;
+        }catch(LinkageError|RuntimeException ex){
+            chainBroken=true;
+            System.getLogger("EmberCrypt").log(System.Logger.Level.WARNING,"Chain lightning unavailable",ex);
+            return inserting?Dispatch.REJECTED:Dispatch.FALLBACK;
+        }
+    }
     private final java.util.EnumSet<Blessings.Form> disabled=java.util.EnumSet.noneOf(Blessings.Form.class);
     @Override public Dispatch fire(ServerPlayer p,Journey run,Mob target,Awakening.Shot shot){
         if(hooks==null||disabled.contains(shot.form()))return Dispatch.FALLBACK;

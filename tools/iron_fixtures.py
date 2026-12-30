@@ -104,6 +104,7 @@ import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 public abstract class AbstractMagicProjectile extends Projectile{
+ protected boolean m_5603_(Entity e){return e!=caster;}
  private Entity caster;private float damage;public Vec3 direction;
  private final Level level;
  public double x,y,z;public boolean removed,noGravity;public LivingEntity tracking;public float radius;
@@ -162,11 +163,21 @@ api('api.util.Utils','''public class Utils {
  public static net.minecraft.world.item.ItemStack getPlayerSpellbookStack(net.minecraft.world.entity.player.Player player){return worn;}
  public static void createTremorBlock(net.minecraft.world.level.Level l,net.minecraft.core.BlockPos p,float speed){tremors++;}
 }''')
+api('entity.spells.ChainLightning','''import net.minecraft.world.entity.*;
+import net.minecraft.world.level.Level;
+public class ChainLightning extends AbstractMagicProjectile {
+ public int maxConnections,maxConnectionsPerWave;
+ public float range;
+ public final Entity initial;
+ public final java.util.Map<Entity,Float> shocks=new java.util.LinkedHashMap<>();
+ public ChainLightning(Level w,Entity owner,Entity target){super(w,owner);initial=target;}
+ public boolean hasAlreadyZapped(Entity target){return shocks.containsKey(target);}
+ public void doHurt(Entity target){shocks.put(target,getDamage());}
+}''')
 for path,proj,ctor,fields in [
     ('blood_needle.','BloodNeedle','LivingEntity p','public void setZRot(float angle){}'),
     ('small_magic_arrow.','SmallMagicArrow','Entity p',''),
     ('','WitherSkullProjectile','LivingEntity p',''),
-    ('','ChainLightning','Entity p,Entity target','public int maxConnections,maxConnectionsPerWave;public float range;')
 ]:
     api('entity.spells.'+path+proj,'''import io.redspace.ironsspellbooks.entity.spells.AbstractMagicProjectile;
 import net.minecraft.world.entity.*;
@@ -201,4 +212,10 @@ public interface ISpellContainer{
    stack.wear++;
    return samples.get(stack.type);
  }
+}''')
+
+api('util.ParticleHelper','''import net.minecraft.core.particles.ParticleOptions;
+public class ParticleHelper {
+ public static final ParticleOptions FIERY_SPARKS=new ParticleOptions(){}, SNOWFLAKE=new ParticleOptions(){},
+     ELECTRICITY=new ParticleOptions(){}, WISP=new ParticleOptions(){};
 }''')
