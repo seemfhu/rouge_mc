@@ -103,11 +103,7 @@ final class Treasure {
                 if(distance>2.65)continue;
                 var pos=new BlockPos(b.x(),deck+1,run.origin+b.z());
                 if(b.spring()){
-                    if(!level.m_8055_(pos).m_60795_()&&kit.spring(b.source())){
-                        p.m_5634_(8);
-                        level.m_8767_(ParticleTypes.f_175830_,p.m_20185_(),deck+2,p.m_20189_(),40,.7,.9,.7,.03);
-                        EmberCrypt.tip(p,"§a翡翠泉庭  §f恢复至多 4 颗心  §d药水 +1");
-                    }
+                    spring(p,run,kit,pos,b.source());
                 }else if(distance<=2.15)collect(p,run,kit,pos,true,b.source(),deck);
                 return;
             }
@@ -120,11 +116,7 @@ final class Treasure {
         int crossing=(int)round((-z-16)/GAP);
         boolean between=crossing>=0&&crossing%3!=2&&crossing/3==run.id()/3&&crossing<run.id()&&abs(z-center(crossing)+16)<3;
         if(between&&hypot(x+ISLE,z-center(crossing)+16)<=2.65){
-            if(!level.m_8055_(new BlockPos(-ISLE,deck+1,run.origin+center(crossing)-16)).m_60795_()&&kit.spring(crossing)){
-                p.m_5634_(8);
-                level.m_8767_(ParticleTypes.f_175830_,p.m_20185_(),deck+2,p.m_20189_(),40,.7,.9,.7,.03);
-                EmberCrypt.tip(p,"§a翡翠泉庭  §f恢复至多 4 颗心  §d药水 +1");
-            }
+            spring(p,run,kit,new BlockPos(-ISLE,deck+1,run.origin+center(crossing)-16),crossing);
         }
         int id=(int)round((5-z)/GAP);
         boolean treasury=between&&hypot(x-ISLE,z-center(crossing)+16)<=2.15;
@@ -136,25 +128,31 @@ final class Treasure {
         BlockPos pos=new BlockPos(treasury?ISLE:cx-3,deck+1,run.origin+(treasury?center(crossing)-16:center(id)+5));
         collect(p,run,kit,pos,treasury,treasury?crossing:id,deck);
     }
+    private void spring(ServerPlayer p,Journey run,Kit kit,BlockPos pos,int key){
+        var level=p.m_284548_();
+        if(level.m_8055_(pos).m_60795_())return;
+        var before=Rewards.before(kit);
+        if(!kit.spring(key))return;
+        before.send(p,run,kit,pos.m_123341_()+.5,pos.m_123342_(),pos.m_123343_()+.5,List.of());
+        p.m_5634_(8);
+        level.m_8767_(ParticleTypes.f_175830_,p.m_20185_(),pos.m_123342_()+1,p.m_20189_(),40,.7,.9,.7,.03);
+        EmberCrypt.tip(p,"§a翡翠泉庭  §f恢复至多 4 颗心");
+    }
     private void collect(ServerPlayer p,Journey run,Kit kit,BlockPos pos,boolean treasury,int key,int deck){
         var level=p.m_284548_();
         boolean approach=!pos.equals(last);
         if(!approach&&level.m_46467_()<nextCheck)return;
         if(!level.m_8055_(pos).m_60713_(Blocks.f_50087_)||!(level.m_7702_(pos) instanceof Container box))return;
         last=pos;nextCheck=level.m_46467_()+15;
+        var before=Rewards.before(kit);
         boolean reward=treasury?kit.vault(key):kit.chest(key);
         List<ItemStack> stacks=transfer(box,p.m_150109_());
-        if(!stacks.isEmpty()){
-            if(p.f_36096_!=null)p.f_36096_.m_38946_();
-            VaultNet.burst(p,new VaultNet.Burst(pos.m_123341_(),deck+1,pos.m_123343_(),stacks));
-        }
+        if(!stacks.isEmpty()&&p.f_36096_!=null)p.f_36096_.m_38946_();
         if(reward||!stacks.isEmpty()){
+            before.send(p,run,kit,pos.m_123341_()+.5,deck+1,pos.m_123343_()+.5,stacks);
             level.m_7696_(pos,Blocks.f_50087_,1,1);
             LIDS.computeIfAbsent(level,w->new HashMap<>()).put(pos,level.m_46467_()+16);
             level.m_8767_(ParticleTypes.f_175830_,pos.m_123341_()+.5,deck+2.25,pos.m_123343_()+.5,24,.45,.55,.45,.035);
-            new VaultWorld(level,run.origin).run("execute positioned "+pos.m_123341_()+" "+(deck+2)+" "+pos.m_123343_()+
-                " run playsound minecraft:entity.item.pickup players @a[distance=..10] ~ ~ ~ 0.6 1.2");
-            if(reward)EmberCrypt.tip(p,treasury?"§6琥珀宝库  金币 +12":"§6金币 +7  §d药水 +1");
         }
         if(approach&&!box.m_7983_())EmberCrypt.tip(p,"背包已满，剩余物品留在箱中。腾出空位后靠近即可领取。");
     }

@@ -386,6 +386,7 @@ public final class VaultView {
         var f=VaultNet.frame();
         if(camera!=null&&!choosing()){
             ThreatHud.ground(g,camera,f);
+            if(!sheet)Spoils.draw(g,camera,e.getPartialTick());
             if(!walking()&&!path.isEmpty())VaultHud.mark(g,camera,path.getLast(),0xff66f4dd);
             if(miss>0)VaultHud.mark(g,camera,rejected,0xffff6559);
             if(f!=null&&f.target()!=0){

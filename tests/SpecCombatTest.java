@@ -137,6 +137,6 @@ public final class SpecCombatTest {
         for(Spec spec:values())if(spec!=NONE)for(int flags=0;flags<4;flags++)
             assertSpecial(spec,(flags&1)!=0,(flags&2)!=0);
         crossTraining();passiveChoice();auto();
-        System.out.println("Pass: 32 awakening and alignment scenarios, 48 cross-school pairs, 384 branch draws, protocol 21, cooldowns and room cleanup.");
+        System.out.println("Pass: 32 awakening and alignment scenarios, 48 cross-school pairs, 384 branch draws, protocol 22, cooldowns and room cleanup.");
     }
 }

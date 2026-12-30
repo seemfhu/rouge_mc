@@ -80,9 +80,12 @@ public final class Raid {
             var r=of(p);var k=r.kit;
             r.skills.effects.stars.kill(p,run,k,m);
             if(k.has(Sigil.ASH))r.skills.effects.burst(p,run,m,8+run.id()/3,Skill.FIRE);
+            // Keep the leader bonus and kill roll together, separate from chained kills.
+            var before=Rewards.before(k);
             var foe=Bestiary.identify(m.m_19880_());
             if(foe!=null&&foe.leader()&&Encounter.tagged(m,run))k.gold+=run.id()%3==2?8:5;
             int heal=k.kill(ThreadLocalRandom.current())?2:0;
+            before.send(p,run,k,m);
             if(k.kills%3==0)heal+=2*RelicSet.BLOOM.level(k.relics);
             if(heal>0)p.m_5634_(heal);
         }
@@ -131,13 +134,17 @@ public final class Raid {
             kit.offer=0;kit.save();
         }
         kit.step();apply(p,true);
-        if(run.phase()==Journey.Phase.OPEN&&nearby)kit.award(run.id(),ThreadLocalRandom.current());
-        if(run.phase()==Journey.Phase.OPEN&&nearby&&kit.service(run.id(),run.role(),ThreadLocalRandom.current())){
-            if(run.role()==Branch.CAMP||run.role()==Branch.WELL)p.m_5634_(p.m_21233_());
-            EmberCrypt.tip(p,"§6"+run.role().title+"  §f"+run.role().info);
-        }
         // Let old saves collect pending services, shops and boss offers first.
         if(nearby&&run.phase()==Journey.Phase.OPEN){
+            kit.award(run.id(),ThreadLocalRandom.current());
+            if(run.id()%3==1&&kit.offer==0){
+                var before=Rewards.before(kit);
+                if(kit.service(run.id(),run.role(),ThreadLocalRandom.current())){
+                    before.send(p,run,kit,p);
+                    if(run.role()==Branch.CAMP||run.role()==Branch.WELL)p.m_5634_(p.m_21233_());
+                    EmberCrypt.tip(p,"§6"+run.role().title+"  §f"+run.role().info);
+                }
+            }
             kit.offerStyle();
             // Alternate first-room rewards so growth doesn't add another dialog to each hall.
             boolean study=kit.path!=Discipline.NONE&&run.role()==Branch.HALL&&run.id()%6==0;
@@ -246,16 +253,22 @@ public final class Raid {
                 return;
             }
             if(k.offer==VaultNet.SHOP){
+                var before=Rewards.before(k);
                 if(!k.trade(msg.key(),ThreadLocalRandom.current()))EmberCrypt.tip(p,"金币不足，可选择离开。");
-                else if(msg.key()<3)EmberCrypt.tip(p,"已成交。");
+                else if(msg.key()<3){
+                    before.send(p,EmberCrypt.session(level),k,p);
+                    EmberCrypt.tip(p,"已成交。");
+                }
                 return;
             }
             if(msg.key()==VaultNet.REROLL){
                 if(!k.reroll(ThreadLocalRandom.current()))EmberCrypt.tip(p,"重抽需要 8 金币");
                 return;
             }
+            var before=Rewards.before(k);
             Relics relic=k.pick(msg.key());
             if(relic==null)return;
+            before.send(p,EmberCrypt.session(level),k,p);
             r.apply(p,true);p.m_5634_(relic==HEART?p.m_21233_():2);
             RelicSet set=RelicSet.of(relic);
             EmberCrypt.tip(p,"§6获得「"+relic.name+"」  §f"+(set.level(k.relics)>0?

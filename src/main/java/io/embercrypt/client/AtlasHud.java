@@ -18,7 +18,7 @@ final class AtlasHud {
     private static final int MAP_W=114, GAP=5;
     private AtlasHud(){}
 
-    private record Row(int x,int y,int width,int height,int count){
+    record Row(int x,int y,int width,int height,int count){
         int left(int i){return x+(width+GAP)*i;}
         int slot(int px,int py){
             if(py<y||py>=y+height||px<x)return -1;
@@ -26,7 +26,7 @@ final class AtlasHud {
             return i<count&&px-left(i)<width?i:-1;
         }
     }
-    private static Row row(int w,int h,VaultNet.Frame f){
+    static Row row(int w,int h,VaultNet.Frame f){
         Atlas plan=f.atlas();
         if(plan==null||f.offer()!=0||VaultView.sheet||VaultView.guide||VaultView.book||VaultView.spellMenu
                 ||w<180||h<130||f.phase()!=Journey.Phase.OPEN.ordinal()||Crossing.next(f)<0)return null;

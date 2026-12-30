@@ -46,17 +46,43 @@ public final class VaultNet {
         channel.send(PacketDistributor.PLAYER.with(()->player),cue);
     }
     public static Burst pollBurst(){return drops.poll();}
-    public record Burst(int x,int y,int z,List<ItemStack> items){
+    /** Owner-only visual receipt. Source coordinates denote the feet or chest base. */
+    public record Burst(double x,double y,double z,List<ItemStack> items,int origin,int seed,int tier,
+                        int gold,int potions,int smith,int magic,int relic){
+        public Burst(int x,int y,int z,List<ItemStack> items){
+            this(x+.5,y,z+.5,items,0,0,0,0,0,0,0,0);
+        }
+        public Burst {
+            if(!Double.isFinite(x)||!Double.isFinite(y)||!Double.isFinite(z)||
+               Math.abs(x)>30000000||Math.abs(z)>30000000||Math.abs(y)>4096||
+               tier<0||tier>=Arena.TIERS||items.size()>27||relic<0||relic>Relics.values().length||
+               gold<0||gold>65535||potions<0||potions>65535||smith<0||smith>65535||magic<0||magic>65535)
+                throw new IllegalArgumentException("Invalid loot receipt");
+            items=List.copyOf(items);
+        }
+        private static void writePosition(FriendlyByteBuf b,double value){
+            long bits=Double.doubleToLongBits(value);
+            b.m_130130_((int)(bits>>>32));b.m_130130_((int)bits);
+        }
+        private static double readPosition(FriendlyByteBuf b){
+            return Double.longBitsToDouble(((long)b.m_130242_()<<32)|(b.m_130242_()&0xffffffffL));
+        }
         void encode(FriendlyByteBuf b){
-            b.m_130130_(x);b.m_130130_(y);b.m_130130_(z);b.m_130130_(items.size());
+            writePosition(b,x);writePosition(b,y);writePosition(b,z);
+            b.m_130130_(origin);b.m_130130_(seed);b.m_130130_(tier);
+            b.m_130130_(gold);b.m_130130_(potions);b.m_130130_(smith);b.m_130130_(magic);b.m_130130_(relic);
+            b.m_130130_(items.size());
             for(ItemStack stack:items)b.m_130055_(stack);
         }
         static Burst read(FriendlyByteBuf b){
-            int x=b.m_130242_(),y=b.m_130242_(),z=b.m_130242_(),n=b.m_130242_();
+            double x=readPosition(b),y=readPosition(b),z=readPosition(b);
+            int origin=b.m_130242_(),seed=b.m_130242_(),tier=b.m_130242_();
+            int gold=b.m_130242_(),potions=b.m_130242_(),smith=b.m_130242_(),magic=b.m_130242_(),relic=b.m_130242_();
+            int n=b.m_130242_();
             if(n<0||n>27)throw new IllegalArgumentException("Invalid loot count");
-            ArrayList<ItemStack> items=new ArrayList<>();
+            ArrayList<ItemStack> items=new ArrayList<>(n);
             for(int i=0;i<n;i++)items.add(b.m_130267_());
-            return new Burst(x,y,z,List.copyOf(items));
+            return new Burst(x,y,z,items,origin,seed,tier,gold,potions,smith,magic,relic);
         }
     }
     public static final int PICK=0, REROLL=3, POTION=4, SHOCK=5, DASH=6, FOCUS=7, CYCLE=8, AUTO=9, SELECT=10, HUNT=11, RESERVE=12;
@@ -144,7 +170,7 @@ public final class VaultNet {
         static Action read(FriendlyByteBuf b){return new Action(b.m_130242_(),b.m_130242_());}
     }
     static void register(){
-        channel=NetworkRegistry.newSimpleChannel(new ResourceLocation("embercrypt","vault"),()->"21","21"::equals,"21"::equals);
+        channel=NetworkRegistry.newSimpleChannel(new ResourceLocation("embercrypt","vault"),()->"22","22"::equals,"22"::equals);
         channel.registerMessage(4,PassageCue.class,PassageCue::encode,PassageCue::read,(msg,handle)->{
             var ctx=handle.get();
             ctx.enqueueWork(()->{
@@ -171,7 +197,7 @@ public final class VaultNet {
         },Optional.of(NetworkDirection.PLAY_TO_CLIENT));
         channel.registerMessage(2,Burst.class,Burst::encode,Burst::read,(msg,handle)->{
             var ctx=handle.get();
-            ctx.enqueueWork(()->{if(drops.size()<8)drops.addLast(msg);});
+            ctx.enqueueWork(()->{if(drops.size()<32)drops.addLast(msg);});
             ctx.setPacketHandled(true);
         },Optional.of(NetworkDirection.PLAY_TO_CLIENT));
         channel.registerMessage(1,Action.class,Action::encode,Action::read,(msg,handle)->{

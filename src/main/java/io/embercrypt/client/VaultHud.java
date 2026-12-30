@@ -279,7 +279,7 @@ final class VaultHud {
         int px=mx(x,a,d),py=my(y,a,d);
         gem(g,px,py,4,INK);gem(g,px,py,2,WHITE);
     }
-    private static int buttonY(int h){return max(64,h-103);}
+    static int buttonY(int h){return max(64,h-103);}
     static int nextChoice(int w,int h,VaultNet.Frame f){
         return f==null||f.atlas()==null?-1:AtlasHud.choice(w,h,f);
     }

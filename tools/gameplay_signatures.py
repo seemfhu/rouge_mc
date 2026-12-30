@@ -32,7 +32,7 @@ mc('client.MouseHandler','public boolean m_91600_(){return true;}')
 mc('client.gui.Font')
 mc('client.gui.GuiGraphics','''public int m_280182_(){return 400;} public int m_280206_(){return 240;}
 public void m_280509_(int x,int y,int x2,int y2,int color){} public int m_280488_(Font f,String s,int x,int y,int c){return 0;}''')
-extend('Minecraft','public Font f_91062_; public MouseHandler f_91067_=new MouseHandler();')
+extend('Minecraft','public Font f_91062_=new Font(); public MouseHandler f_91067_=new MouseHandler();')
 mc('nbt.Tag','','interface')
 extend('CompoundTag','private final java.util.Map<String,Integer> nums=new java.util.HashMap<>();public CompoundTag m_128469_(String key){return new CompoundTag();}public Tag m_128365_(String key,Tag t){return null;}',' implements Tag')
 mc('world.level.LevelAccessor','','interface',' extends BlockGetter')
@@ -246,3 +246,12 @@ extend('GuiGraphics','public void m_286007_(Runnable draw){draw.run();}')
 extend('ParticleTypes','public static SimpleParticleType f_123744_;')
 mc('client.gui.screens.PauseScreen','','class',' extends Screen')
 forge('client.event.ScreenEvent','public static class Opening extends ScreenEvent{public Screen getNewScreen(){return null;}}','class',' extends Event')
+
+# Partial-frame interpolation and local-only feedback for the owner's pickups.
+extend('RenderGuiEvent','public float getPartialTick(){return 0;}')
+extend('GuiGraphics','public void m_280480_(ItemStack stack,int x,int y){}')
+extend('SoundEvents','public static SoundEvent f_12019_;')
+extend('LocalPlayer','public void m_5496_(SoundEvent sound,float volume,float pitch){}')
+extend('Font','public int m_92895_(String text){return text.codePoints().map(c->c>255?9:c==32?4:6).sum();}')
+# Type marker inherited by Iron's ice projectile. No GeckoLib calls are made or packaged.
+api('software.bernie.geckolib.animatable.GeoEntity','','interface')
