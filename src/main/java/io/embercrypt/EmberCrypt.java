@@ -155,8 +155,10 @@ public final class EmberCrypt {
             if(run.pending()&&abs(abs(px)-ISLE)<7.9&&z<=7.7&&z>=-8.8)run.select(port,px<0?-1:1);
             double x=abs(px-run.x());
             boolean here=!run.pending()&&x<=8.4&&z<=3.6&&z>=-8.8&&p.m_20186_()<floor+9;
-            if(here)inside=true;
-            boolean chosen=Raid.of(p).update(p,run,x<=10&&abs(z)<12||inCourt(id,px-run.x(),z));
+            Raid raid=Raid.of(p);
+            if(run.phase()==Journey.Phase.READY||run.phase()==Journey.Phase.OPEN)raid.kit.offerPath();
+            boolean chosen=raid.update(p,run,x<=10&&abs(z)<12||inCourt(id,px-run.x(),z));
+            if(here&&chosen)inside=true;
             if(chosen&&(id%3==0?atExit(x,z):x<=2.9&&z<=-4.5&&z>=-10.5))near=true;
         }
         run.encounter.tick(level,run,port);

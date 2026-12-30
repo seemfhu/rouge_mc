@@ -6,9 +6,14 @@ import static io.embercrypt.Relics.*;
 
 /** Player-specific run ledger. Reward and choice bits are committed before the next frame. */
 final class Kit {
+    private static final String[] DELAY_KEYS=java.util.Arrays.stream(Skill.values())
+            .map(s->"delay_"+s.name()).toArray(String[]::new);
     int gold,potions=2,relics,kills,chests,vaults,springs,awards,offer,shock,dash,attack;
     int services,smith,magic,runes,runeRooms,sigils,sigilRooms;
     int formations,formationRooms;
+    Discipline path=Discipline.NONE;
+    int talent,learned,studyRooms;
+    final int[] delays=new int[DELAY_KEYS.length];
     boolean attuned;
     Doctrine style=Doctrine.NONE;
     Skill skill=Skill.SHOCK,reserve;
@@ -21,10 +26,24 @@ final class Kit {
         sigils=read("sigils")&(Sigil.MASK|Sigil.SCAR);sigilRooms=read("sigilRooms");
         formations=read("formations")&Formation.MASK;formationRooms=read("formationRooms");
         attuned=read("attuned")!=0;
+        // Before paths, every player could switch freely between the original eight spells.
+        boolean legacy=!data.m_128441_("path")&&(data.m_128441_("skill")||data.m_128441_("style")||
+                data.m_128441_("formations")||data.m_128441_("runes")||data.m_128441_("relics"));
+        path=Discipline.at(read("path")-1);
+        learned=legacy?Skill.NATIVE_MASK:read("learned")&Skill.ALL;
+        studyRooms=read("studyRooms");
+        for(int i=0;i<delays.length;i++)delays[i]=Math.max(0,read(DELAY_KEYS[i]));
         int saved=read("skill");
         skill=Skill.read(saved);
         int second=read("reserve")-1;
         if(second>=0&&second<Skill.ORDER.size())reserve=Skill.read(second);
+        if(path!=Discipline.NONE){
+            talent=Math.max(1,Math.min(3,read("talent")));
+            learned|=path.starter.bit()|Skill.SHOCK.bit();
+            if((learned&skill.bit())==0)skill=path.starter;
+            if(reserve!=null&&(learned&reserve.bit())==0)reserve=null;
+            attuned=true;
+        }
         if(reserve==skill||reserve==Skill.HEAL||skill==Skill.HEAL)reserve=null;
         automatic=read("skillAuto")==1&&skill.ordinal()==saved&&skill!=Skill.HEAL;
         style=Doctrine.from(read("style"));
@@ -37,6 +56,9 @@ final class Kit {
     int read(String k){return data.m_128451_(k);}
     void save(){
         if(data==null)return;
+        data.m_128405_("path",path.ordinal());data.m_128405_("talent",talent);
+        data.m_128405_("learned",learned);data.m_128405_("studyRooms",studyRooms);
+        for(int i=0;i<delays.length;i++)if(delays[i]!=read(DELAY_KEYS[i]))data.m_128405_(DELAY_KEYS[i],delays[i]);
         data.m_128405_("formations",formations);data.m_128405_("formationRooms",formationRooms);
         data.m_128405_("sigils",sigils);data.m_128405_("sigilRooms",sigilRooms);data.m_128405_("attuned",attuned?1:0);
         data.m_128405_("runes",runes);data.m_128405_("runeRooms",runeRooms);
@@ -101,6 +123,43 @@ final class Kit {
         if(slot<0||slot>2||offer!=VaultNet.STYLE||style!=Doctrine.NONE)return false;
         style=Doctrine.from(slot+1);offer=0;save();return true;
     }
+    boolean offerPath(){
+        if(path!=Discipline.NONE||offer!=0)return false;
+        offer=VaultNet.PATH;save();return true;
+    }
+    Discipline pickPath(int slot){
+        Discipline choice=Discipline.at(slot);
+        if(offer!=VaultNet.PATH||path!=Discipline.NONE||choice==Discipline.NONE)return Discipline.NONE;
+        path=choice;talent=1;attuned=true;
+        if(learned==0){skill=path.starter;reserve=null;}
+        learned|=path.starter.bit()|Skill.SHOCK.bit();
+        offer=0;save();return choice;
+    }
+    private boolean canStudy(int room){
+        return path!=Discipline.NONE&&room>=0&&room<Arena.COUNT&&room%3==0&&(studyRooms&(1<<room))==0;
+    }
+    boolean offerStudy(int room,int enabled,RandomGenerator rng){
+        if(offer!=0||!canStudy(room))return false;
+        int cards=Study.draw(room,this,enabled,rng);
+        if(cards==0)return false;
+        offer=cards;save();return true;
+    }
+    Study pickStudy(int slot){
+        Study choice=Study.card(offer,slot);
+        int room=Study.room(offer);
+        if(choice==null||!canStudy(room))return null;
+        if(choice==Study.TALENT){
+            if(talent>=3)return null;
+            talent++;
+        }else{
+            Skill active=choice.skill;
+            if((learned&active.bit())!=0)return null;
+            learned|=active.bit();
+            if(reserve==null&&skill!=Skill.HEAL&&active!=Skill.HEAL)reserve=active;
+        }
+        // A pending hand lives in offer until claimed. Mark the room only on a successful choice.
+        studyRooms|=1<<room;offer=0;save();return choice;
+    }
     boolean award(int room,RandomGenerator rng){
         if(room<0||room>=Arena.COUNT-1||room%3!=2||offer!=0||(awards&(1<<room))!=0)return false;
         awards|=1<<room;offer=Relics.draw(relics,0,rng);save();return true;
@@ -147,6 +206,7 @@ final class Kit {
         formations=f.raise(formations);offer=0;save();return f;
     }
     boolean reroll(RandomGenerator rng){
+        if(offer==VaultNet.PATH||Study.draft(offer))return false;
         if(Formation.draft(offer)){
             if(gold<8||Formation.refreshed(offer))return false;
             int cards=Formation.draw(Formation.room(offer),formations,offer,rng);
@@ -169,12 +229,12 @@ final class Kit {
         relics|=r.bit();offer=0;save();return r;
     }
     void step(){
-        if(attack+shock+dash==0)return;
-        if(attack>0)attack--;
-        if(shock>0)shock--;
-        if(dash>0)dash--;
-        save();
+        if(attack>0)tick("attack",--attack);
+        if(shock>0)tick("shock",--shock);
+        if(dash>0)tick("dash",--dash);
+        for(int i=0;i<delays.length;i++)if(delays[i]>0)tick(DELAY_KEYS[i],--delays[i]);
     }
+    private void tick(String key,int value){if(data!=null)data.m_128405_(key,value);}
     double radius(){return has(THUNDER)?6:4;}
     int shockTime(){return Math.max(30,(has(CORE)?70:100)-magic*15-10*RelicSet.STORM.level(relics));}
     int dashTime(){int base=(has(VOID)?24:36)-6*RelicSet.WIND.level(relics);return has(Sigil.GALE)?Math.round(base*.8f):base;}

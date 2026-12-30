@@ -158,7 +158,7 @@ public class IronTest {
         var raid=Raid.of(p);var k=raid.kit;var book=raid.skills;var combat=raid.combat;
         var run=EmberCrypt.session(world);run.tick(new VaultWorld(world),true,false);
         var magic=MagicData.test;
-        check(school!=null&&book.tick(p,run,k,combat).mask()==Skill.ALL,"attached seven spells");
+        check(school!=null&&book.tick(p,run,k,combat).mask()==Skill.NATIVE_MASK,"attached seven spells");
         check(book.tick(p,run,k,combat).status()==Skill.Status.READY,"ready");
         check(k.skill==Skill.FIRE&&k.attuned,"default to native projectile");
         var activeHooks=school;
@@ -168,7 +168,7 @@ public class IronTest {
         Raid.action(p,new VaultNet.Action(VaultNet.SELECT,1<<8));
         check(k.skill==Skill.SHOCK&&book.tick(p,run,k,combat).skill()==Skill.SHOCK,"manual shock sticks");
         SpellRegistry.miss=true;
-        check(new SkillBook().tick(p,run,k,combat).mask()==Skill.ALL,"registry handle fallback");
+        check(new SkillBook().tick(p,run,k,combat).mask()==Skill.NATIVE_MASK,"registry handle fallback");
         SpellRegistry.miss=false;world.time++;
         Raid.action(p,new VaultNet.Action(VaultNet.SELECT,3));
         check(k.skill==Skill.ARCANE,"pick missile");

@@ -124,6 +124,10 @@ public final class Raid {
         return prey;
     }
     boolean update(ServerPlayer p,Journey run,boolean nearby){
+        // In co-op another player can advance while a teammate is still choosing.
+        if(Study.draft(kit.offer)&&Study.room(kit.offer)!=run.id()){
+            kit.offer=0;kit.save();
+        }
         kit.step();apply(p,true);
         if(run.phase()==Journey.Phase.OPEN&&nearby)kit.award(run.id(),ThreadLocalRandom.current());
         if(run.phase()==Journey.Phase.OPEN&&nearby&&kit.service(run.id(),run.role(),ThreadLocalRandom.current())){
@@ -133,7 +137,12 @@ public final class Raid {
         // Let old saves collect pending services, shops and boss offers first.
         if(nearby&&run.phase()==Journey.Phase.OPEN){
             kit.offerStyle();
-            kit.offerRune(run.id(),run.role(),ThreadLocalRandom.current());
+            // Alternate first-room rewards so growth doesn't add another dialog to each hall.
+            boolean study=kit.path!=Discipline.NONE&&run.role()==Branch.HALL&&run.id()%6==0;
+            if(study&&kit.offer==0&&(kit.studyRooms&(1<<run.id()))==0)
+                kit.offerStudy(run.id(),skills.pool(p),ThreadLocalRandom.current());
+            if(!study||(kit.studyRooms&(1<<run.id()))==0)
+                kit.offerRune(run.id(),run.role(),ThreadLocalRandom.current());
             kit.offerSigil(run.id(),run.role(),ThreadLocalRandom.current());
             kit.offerFormation(run.id(),ThreadLocalRandom.current());
         }
@@ -168,6 +177,20 @@ public final class Raid {
         r.lastAction=now;
         if(k.offer!=0){
             if(msg.argument()!=k.offer)return;
+            if(k.offer==VaultNet.PATH){
+                var path=k.pickPath(msg.key());
+                if(path!=Discipline.NONE)EmberCrypt.tip(p,"§6"+path.title+"  ·  "+path.talent+"   §f"+path.detail);
+                return;
+            }
+            if(Study.draft(k.offer)){
+                Journey run=EmberCrypt.session(level);
+                if(run.phase()!=Journey.Phase.OPEN||Study.room(k.offer)!=run.id())return;
+                Study card=k.pickStudy(msg.key());
+                if(card==Study.TALENT)EmberCrypt.tip(p,"§6"+k.path.talent+" "+k.talent+" 级  §f"+k.path.rankText(k.talent));
+                else if(card!=null)EmberCrypt.tip(p,"§b习得 "+card.skill.title+"  §f"+(card.skill==k.reserve?
+                        "已装入副槽  "+Discipline.link(k.skill,k.reserve):"按 O 装备"));
+                return;
+            }
             if(Formation.draft(k.offer)){
                 if(msg.key()==VaultNet.REROLL){
                     if(!k.reroll(ThreadLocalRandom.current()))EmberCrypt.tip(p,"被动技能可重抽一次，需要 8 金币。");

@@ -24,7 +24,11 @@ final class FormationEffects {
         LIGHT("guiding_bolt",Skill.HOLY,1.15,4.5f),
         CHAIN("chain_lightning",Skill.LIGHTNING,0,4),
         SKULL("wither_skull",Skill.ARCANE,1.05,5),
-        ORB("ball_lightning",Skill.LIGHTNING,.85,2.5f);
+        ORB("ball_lightning",Skill.LIGHTNING,.85,2.5f),
+        VENOM("poison_arrow",Skill.POISON,1.95,8),
+        FLAME("fire_arrow",Skill.FIRE,2,10),
+        FALL("ice_block",Skill.ICE,0,14),
+        SPARK("firebolt",Skill.FIRE,1.7,8);
         final String path;
         final Skill element;
         final double speed;
@@ -38,7 +42,11 @@ final class FormationEffects {
             return new Point(e.m_20185_(),(e.m_20186_()+e.m_20188_())*.5,e.m_20189_());
         }
     }
-    record Shot(Missile type,Point from,double vx,double vy,double vz,float damage,boolean copy,int hops){
+    record Shot(Missile type,Point from,double vx,double vy,double vz,float damage,boolean copy,int hops,
+                float radius,boolean tracking,int connections,float reach,Skill primary){
+        Shot(Missile type,Point from,double vx,double vy,double vz,float damage,boolean copy,int hops){
+            this(type,from,vx,vy,vz,damage,copy,hops,0,false,0,0,null);
+        }
         Shot(Missile type,Point from,double vx,double vy,double vz,float damage){
             this(type,from,vx,vy,vz,damage,false,0);
         }
@@ -46,9 +54,9 @@ final class FormationEffects {
     private enum Pattern { NORMAL, DROP, CIRCLE, SPIRAL }
     private enum Kind { ROOT, SPLIT, ECHO }
     private record Order(Missile type,long tick,int target,int lane,Point source,Pattern pattern,
-                         int spokes,Kind kind,float power){
+                         int spokes,Kind kind,float power,Skill cast,boolean tracking,float radius){
         Order copy(Kind kind,int id,long at,float damage){
-            return new Order(type,at,id,lane,source,pattern,spokes,kind,damage);
+            return new Order(type,at,id,lane,source,pattern,spokes,kind,damage,cast,tracking,radius);
         }
     }
     private static final int ROOT_LIMIT=32,COPY_LIMIT=48,BUDGET=4;
@@ -58,16 +66,18 @@ final class FormationEffects {
     private final ArrayList<Order> roots=new ArrayList<>(),copies=new ArrayList<>();
     private final long[] nextAuto=new long[Formation.values().length],nextTrigger=new long[nextAuto.length];
     private int room=-1,origin,hits,loadout=-1,nextIndex;
-    private long nextFusion,scan;
+    private long nextFusion,scan,nextLink,nextSeeker;
+    private int weaponHits,natureHits;
     private List<Fusion> spells=List.of();
     private void clear(){
-        roots.clear();copies.clear();hits=0;room=-1;
+        roots.clear();copies.clear();hits=weaponHits=natureHits=0;room=-1;
+        nextLink=nextSeeker=Long.MIN_VALUE;
         Arrays.fill(nextAuto,0);
         Arrays.fill(nextTrigger,0);
         scan=Long.MIN_VALUE;
     }
     private boolean active(ServerPlayer p,Journey run,Kit k){
-        if(k.formations==0||k.offer!=0||run.phase()!=Journey.Phase.COMBAT||!Raid.valid(p)){
+        if((k.formations==0&&k.path==Discipline.NONE)||k.offer!=0||run.phase()!=Journey.Phase.COMBAT||!Raid.valid(p)){
             if(room!=-1)clear();
             return false;
         }
@@ -98,7 +108,7 @@ final class FormationEffects {
         return room<0||spells.isEmpty()?0:(int)max(0,nextFusion-now);
     }
     private void queue(Missile type,long at,int target,int lane,Point source,Pattern path,int spokes){
-        if(roots.size()<ROOT_LIMIT)roots.add(new Order(type,at,target,lane,source,path,spokes,Kind.ROOT,0));
+        if(roots.size()<ROOT_LIMIT)roots.add(new Order(type,at,target,lane,source,path,spokes,Kind.ROOT,0,null,false,0));
     }
     // A qualifying event can beat the automatic timer, but both paths restart the same cooldown.
     // Store both deadlines even in manual mode so switching B cannot grant an extra attack.
@@ -136,6 +146,91 @@ final class FormationEffects {
     }
     private void wave(Missile missile,long start,int target,Pattern pattern,int count,int spacing){
         for(int i=0;i<count;i++)queue(missile,start+i*spacing,target,i,null,pattern,count);
+    }
+    // Only the leading projectile of an equipped cast can start talent, siphon or link effects.
+    private boolean emit(Missile type,long at,int id,Pattern pattern,int count,int spacing,Skill cast,boolean tracking,float radius){
+        if(roots.size()+count>ROOT_LIMIT)return false;
+        for(int i=0;i<count;i++)roots.add(new Order(type,at+i*spacing,id,i,null,pattern,count,Kind.ROOT,0,cast,tracking,radius));
+        return true;
+    }
+    boolean cast(ServerPlayer p,Journey run,Kit k,Skill skill,Mob target){
+        if(k.path==Discipline.NONE||target==null||!target.m_6084_()||!active(p,run,k)
+                ||(k.learned&skill.bit())==0||(skill!=k.skill&&skill!=k.reserve))return false;
+        int id=target.m_19879_();
+        long t=p.m_284548_().m_46467_()+1;
+        return switch(skill){
+            case POISON -> emit(Missile.VENOM,t,id,Pattern.NORMAL,1,0,skill,false,0);
+            case FLARE -> emit(Missile.FLAME,t,id,Pattern.NORMAL,1,0,skill,false,3);
+            case COMET -> emit(Missile.COMET,t,id,Pattern.DROP,2,4,skill,false,2.5f);
+            case GLACIER -> emit(Missile.FALL,t,id,Pattern.NORMAL,1,0,skill,false,3.5f);
+            case BLOOM -> emit(Missile.VENOM,t,id,Pattern.CIRCLE,4,1,skill,false,0);
+            case CHAIN -> emit(Missile.CHAIN,t,id,Pattern.NORMAL,1,0,skill,false,0);
+            case FIRE -> emit(Missile.SPARK,t,id,Pattern.NORMAL,1,0,skill,false,0);
+            case ARCANE -> emit(Missile.SEEKER,t,id,Pattern.NORMAL,1,0,skill,true,0);
+            case ICE -> emit(Missile.ICE,t,id,Pattern.NORMAL,1,0,skill,false,0);
+            default -> false;
+        };
+    }
+    void weaponHit(ServerPlayer p,Journey run,Kit k,Mob hit,Weapon weapon){
+        if(k.talent==0||!active(p,run,k))return;
+        if(k.path==Discipline.ICE&&++weaponHits>=3){
+            weaponHits=0;
+            wave(Missile.ICE,p.m_284548_().m_46467_()+1,hit.m_19879_(),Pattern.CIRCLE,k.talent+1,1);
+        }
+        if(k.path!=Discipline.FIRE||weapon!=Weapon.SWORD||++weaponHits<2)return;
+        weaponHits=0;
+        double x=p.m_20185_(),z=p.m_20189_(),angle=atan2(hit.m_20189_()-z,hit.m_20185_()-x);
+        double r=3+k.talent;
+        for(int i=-10;i<=10;i++){
+            double a=angle+i*PI/30;
+            p.m_284548_().m_8767_(ParticleTypes.f_123744_,x+r*cos(a),p.m_20186_()+1+.035*i,
+                    z+r*sin(a),3,.09,.11,.09,.015);
+        }
+        for(Mob m:Raid.guards(p,room,r)){
+            double dx=m.m_20185_()-x,dz=m.m_20189_()-z;
+            if(dx*cos(angle)+dz*sin(angle)>=.5*hypot(dx,dz))
+                m.m_6469_(Elements.source(p,Skill.FIRE),4+2*k.talent);
+        }
+    }
+    void spellHit(ServerPlayer p,Journey run,Kit k,Skill skill,Mob hit){
+        if(k.path==Discipline.NONE||!active(p,run,k)||skill==Skill.HEAL)return;
+        long now=p.m_284548_().m_46467_(),t=now+1;
+        int id=hit.m_19879_();
+        if(k.path==Discipline.ENDER&&k.talent>0&&now>=nextSeeker){
+            if(emit(Missile.SEEKER,t,id,Pattern.NORMAL,k.talent,2,null,true,0))nextSeeker=now+40;
+        }
+        if(k.path==Discipline.NATURE&&k.talent>0&&++natureHits>=3){
+            natureHits=0;
+            p.m_5634_(k.talent);
+            wave(Missile.VENOM,t,id,Pattern.CIRCLE,k.talent,2);
+        }
+        if(now<nextLink||(skill!=k.skill&&skill!=k.reserve))return;
+        var link=Discipline.pair(k.skill,k.reserve);
+        if(link==Discipline.Link.NONE)return;
+        nextLink=now+60;
+        switch(link){
+            case INFERNO -> wave(Missile.FLAME,t,id,Pattern.NORMAL,2,3);
+            case VOID -> emit(Missile.COMET,t,id,Pattern.DROP,1,0,null,false,3.5f);
+            case GARDEN -> {wave(Missile.VENOM,t,id,Pattern.CIRCLE,3,2);p.m_5634_(2);}
+            case WINTER -> wave(Missile.FALL,t,id,Pattern.NORMAL,1,0);
+            case NOVA -> emit(Missile.FLAME,t,id,Pattern.NORMAL,1,0,null,true,2.75f);
+            case SPORES -> wave(Missile.VENOM,t,id,Pattern.CIRCLE,4,1);
+            case MELT -> {
+                wave(Missile.ICE,t,id,Pattern.NORMAL,1,0);
+                wave(Missile.FLAME,t+2,id,Pattern.NORMAL,1,0);
+            }
+            case SEED -> emit(Missile.VENOM,t,id,Pattern.NORMAL,2,2,null,true,0);
+            case HAIL -> {
+                wave(Missile.COMET,t,id,Pattern.DROP,1,0);
+                wave(Missile.ICE,t+2,id,Pattern.NORMAL,1,0);
+            }
+            case BRIAR -> {
+                emit(Missile.ICE,t,id,Pattern.CIRCLE,1,0,null,false,0);
+                wave(Missile.VENOM,t+2,id,Pattern.NORMAL,1,0);
+            }
+            case STORM -> wave(Missile.CHAIN,t,id,Pattern.NORMAL,1,0);
+            default -> {}
+        }
     }
     private void castFusion(ServerPlayer p,Fusion spell,long t,Mob target){
         int id=target.m_19879_();
@@ -241,7 +336,11 @@ final class FormationEffects {
                 x=to.x+cos(a)*spread;z=to.z+sin(a)*spread;
                 y=to.y+(star?6:4.5);
             }
-            case SEEKER -> {if(o.source!=null){x=o.source.x;y=o.source.y+.3;z=o.source.z;}}
+            case FALL -> {x=to.x;y=mob.m_20186_()+3.5;z=to.z;}
+            case SEEKER -> {
+                if(o.source!=null){x=o.source.x;y=o.source.y+.3;z=o.source.z;}
+                else if(o.tracking){x-=dz/r*side;z+=dx/r*side;y+=.4;}
+            }
             case LIGHT,THORN,ICE -> {
                 x-=dz/r*side;z+=dx/r*side;
                 y+=o.type==Missile.LIGHT?1.15+.24*i:o.type==Missile.ICE?.5+.2*i:.1;
@@ -253,10 +352,25 @@ final class FormationEffects {
         dx=to.x-x;dz=to.z-z;
         double dy=to.y-y,length=sqrt(dx*dx+dy*dy+dz*dz);
         if(length<.01){y+=.5;dy=to.y-y;length=sqrt(dx*dx+dy*dy+dz*dz);}
-        double v=o.type.speed/length;
-        float power=o.kind==Kind.ROOT?o.type.power*(1+.075f*(run.id()/3)+.08f*min(6,k.rankBonus())):o.power;
-        int hops=o.kind==Kind.ROOT?Rune.CHAIN.rank(k.runes)+(k.has(Sigil.ARC)?1:0):0;
-        return new Shot(o.type,new Point(x,y,z),dx*v,dy*v,dz*v,power,o.kind!=Kind.ROOT,hops);
+        int bonus=min(6,k.rankBonus());
+        double v=o.type.speed*(o.cast==null?1:1+.04*bonus)/length;
+        float base=o.cast==null?o.type.power:switch(o.cast){
+            case ICE,ARCANE,CHAIN,COMET -> 8;
+            case BLOOM -> 4;
+            default -> o.type.power;
+        };
+        boolean root=o.kind==Kind.ROOT;
+        float power=root?base*(1+.075f*(run.id()/3)+.08f*bonus):o.power;
+        int links=Rune.CHAIN.rank(k.runes);
+        int hops=root?links+(k.has(Sigil.ARC)?1:0):0;
+        boolean chain=o.type==Missile.CHAIN&&k.path!=Discipline.NONE;
+        float radius=o.radius;
+        if(o.type==Missile.FLAME||o.type==Missile.COMET){
+            if(radius==0)radius=o.type==Missile.FLAME?3:2.5f;
+            if(o.cast!=null)radius+=.15f*bonus;
+        }
+        return new Shot(o.type,new Point(x,y,z),dx*v,dy*v,dz*v,power,!root,hops,radius,o.tracking,
+                chain?min(7,3+hops):0,chain?(k.has(Sigil.ARC)?8:5+links):0,root&&i==0?o.cast:null);
     }
     private void copies(Kit k,Order o,Mob victim,List<Mob> pool,long now,float power){
         boolean prism=k.has(Sigil.PRISM);
@@ -329,6 +443,7 @@ final class FormationEffects {
             Shot shot=aim(p,run,k,o,victim);
             var result=school==null?MagicSchool.Dispatch.FALLBACK:school.conjure(p,run,victim,shot);
             if(result==MagicSchool.Dispatch.REJECTED)continue;
+            if(shot.primary!=null)release(p,run,k,victim.m_19879_());
             if(!shot.copy)copies(k,o,victim,pool,now,shot.damage);
             if(result==MagicSchool.Dispatch.FALLBACK)fallback(p,run,pool,victim,shot);
         }
@@ -348,15 +463,28 @@ final class FormationEffects {
         }
         Mob landed=damage(p,victim,shot,shot.damage)?victim:null;
         boolean chain=shot.type==Missile.CHAIN;
-        if(chain||shot.type==Missile.COMET||shot.type==Missile.SKULL){
-            int left=chain?2:4;
-            for(Mob other:pool)if(other!=victim&&other.m_6084_()&&victim.m_20280_(other)<=(chain?25:6.25)){
-                if(damage(p,other,shot,shot.damage*(chain?1f:.75f))&&landed==null)
-                    landed=other;
-                if(--left==0)break;
+        if(chain||shot.type==Missile.COMET||shot.type==Missile.SKULL||shot.type==Missile.FLAME||shot.type==Missile.FALL){
+            int left=chain?(shot.connections>0?shot.connections-1:2):4;
+            double reach=chain?(shot.reach>0?shot.reach:5):shot.radius>0?shot.radius:shot.type==Missile.FALL?3.5:2.5;
+            var candidates=new ArrayList<>(pool);
+            candidates.remove(victim);
+            Mob from=victim;
+            while(left-->0){
+                Mob next=null;
+                double limit=reach*reach;
+                for(Mob m:candidates)if(m.m_6084_()&&from.m_20280_(m)<=limit&&from.m_142582_(m)){
+                    next=m;limit=from.m_20280_(m);
+                }
+                if(next==null)break;
+                if(damage(p,next,shot,shot.damage*(chain?1f:shot.type==Missile.FLAME?.5f:.75f))&&landed==null)
+                    landed=next;
+                candidates.remove(next);
+                if(chain)from=next;
             }
         }
-        if(landed!=null&&shot.hops>0)
+        if(landed!=null&&shot.primary!=null)
+            Raid.of(p).skills.effects.impact(p,run,Raid.of(p).kit.runes,shot.primary,landed,shot.damage);
+        else if(landed!=null&&shot.hops>0&&shot.connections==0)
             Raid.of(p).skills.effects.chain(p,run,shot.type.element,landed,shot.damage,shot.hops);
     }
 }

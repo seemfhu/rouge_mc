@@ -11,14 +11,51 @@ public enum Skill {
     HEAL("治疗","heal",0xff79e5ab),
     BLOOD("猩红斩击","blood_slash",0xffff637b),
     HOLY("曳光弹","guiding_bolt",0xffffdc78),
-    LIGHTNING("闪电球","ball_lightning",0xff86cfff);
+    LIGHTNING("闪电球","ball_lightning",0xff86cfff),
+    POISON("毒箭","poison_arrow",0xff89e785),
+    FLARE("爆炎射击","fire_arrow",0xffff814f),
+    COMET("引星术","starfall",0xffc8a1ff),
+    GLACIER("落冰术","ice_block",0xff86e8ff),
+    BLOOM("荆棘花环","poison_arrow",0xff72e8a8),
+    CHAIN("连锁闪电","chain_lightning",0xffffde69);
 
     // Ordinals remain stable in saves and packets, regardless of the display order.
-    public static final java.util.List<Skill> ORDER=java.util.List.of(FIRE,ICE,ARCANE,BLOOD,HOLY,LIGHTNING,HEAL,SHOCK);
+    public static final java.util.List<Skill> ORDER=java.util.List.of(FIRE,ICE,ARCANE,BLOOD,HOLY,LIGHTNING,HEAL,SHOCK,POISON,FLARE,COMET,GLACIER,BLOOM,CHAIN);
     public static final int ALL=(1<<values().length)-1;
+    static final int NATIVE_MASK=(1<<8)-1;
+    public boolean direct(){return ordinal()>=POISON.ordinal();}
+    public String summary(){
+        return switch(this){
+            case SHOCK -> "近身震击，免法力";
+            case FIRE -> "远程火焰弹";
+            case ARCANE -> "末影魔法飞弹";
+            case ICE -> "直射冰锥";
+            case BLOOD -> "贯穿斩击，汲取生命";
+            case HOLY -> "施加神圣指引";
+            case LIGHTNING -> "弹墙后持续攻击";
+            case HEAL -> "恢复生命，仅手动";
+            case POISON -> "高速毒箭，不留毒云";
+            case FLARE -> "爆炎矢，范围溅射";
+            case COMET -> "双彗星先后坠落";
+            case GLACIER -> "追踪悬冰，落地冲击";
+            case BLOOM -> "四向毒箭合围";
+            case CHAIN -> "闪电跳向附近敌人";
+        };
+    }
+    public int delay(){
+        return switch(this){
+            case FIRE,ICE,ARCANE,POISON -> 36;
+            case FLARE -> 70;
+            case COMET -> 96;
+            case GLACIER -> 90;
+            case BLOOM -> 80;
+            case CHAIN -> 72;
+            default -> 0;
+        };
+    }
     public static Skill at(int slot,int mask){
         if(slot<0||slot>=ORDER.size())return null;
-        if(mask==1)return slot==0?SHOCK:ORDER.get(slot-1);
+        if(mask==1&&slot<8)return slot==0?SHOCK:ORDER.get(slot-1);
         return ORDER.get(slot);
     }
 
@@ -27,7 +64,7 @@ public enum Skill {
     public final int color;
     final String path;
     Skill(String title,String path,int color){this.title=title;this.path=path;this.color=color;}
-    int bit(){return 1<<ordinal();}
+    public int bit(){return 1<<ordinal();}
     public boolean missile(){return this!=SHOCK&&this!=HEAL;}
     static Skill read(int id){return id>=0&&id<values().length?values()[id]:SHOCK;}
     Skill next(int mask){
@@ -44,7 +81,15 @@ public enum Skill {
         public final String title;
         Status(String title){this.title=title;}
     }
-    public record Panel(Skill skill,int mask,int rank,int mana,int cost,int cooldown,boolean automatic,boolean busy,Status status,Skill reserve){
+    public record Panel(Skill skill,int mask,int rank,int mana,int cost,int cooldown,boolean automatic,boolean busy,Status status,Skill reserve,
+                        Discipline path,int talent,int learned){
+        public Panel(Skill s,int mask,int rank,int mana,int cost,int cooldown,boolean automatic,boolean busy,Status status,Skill reserve){
+            this(s,mask,rank,mana,cost,cooldown,automatic,busy,status,reserve,Discipline.NONE,0,mask);
+        }
+        Panel loadout(Kit kit){
+            return new Panel(skill,mask,rank,mana,cost,cooldown,automatic,busy,status,reserve,kit.path,kit.talent,
+                kit.path==Discipline.NONE?mask:kit.learned);
+        }
         public Panel(Skill s,int mask,int rank,int mana,int cost,int cooldown,boolean automatic,boolean busy,Status status){
             this(s,mask,rank,mana,cost,cooldown,automatic,busy,status,null);
         }
@@ -57,12 +102,12 @@ public enum Skill {
         public boolean expanded(){return mask!=1;}
         public boolean low(){return mana>=0&&mana<cost;}
         void encode(FriendlyByteBuf b){
-            for(int i:new int[]{skill.ordinal(),mask,rank,mana,cost,cooldown,(automatic?1:0)|(busy?2:0)|(status.ordinal()<<2)|(reserve==null?0:(reserve.ordinal()+1)<<6)})b.m_130130_(i);
+            for(int i:new int[]{skill.ordinal(),mask,rank,mana,cost,cooldown,(automatic?1:0)|(busy?2:0)|(status.ordinal()<<2)|(reserve==null?0:(reserve.ordinal()+1)<<6),path.ordinal(),talent,learned})b.m_130130_(i);
         }
         static Panel read(FriendlyByteBuf b){
             Skill s=Skill.read(b.m_130242_());
             int mask=b.m_130242_(),level=b.m_130242_(),mana=b.m_130242_(),cost=b.m_130242_(),delay=b.m_130242_(),bits=b.m_130242_();
-            return new Panel(s,mask,level,mana,cost,delay,(bits&1)!=0,(bits&2)!=0,Status.values()[(bits>>>2)&15],bits>>>6==0?null:Skill.read((bits>>>6)-1));
+            return new Panel(s,mask,level,mana,cost,delay,(bits&1)!=0,(bits&2)!=0,Status.values()[(bits>>>2)&15],bits>>>6==0?null:Skill.read((bits>>>6)-1),Discipline.at(b.m_130242_()-1),b.m_130242_(),b.m_130242_());
         }
     }
 }

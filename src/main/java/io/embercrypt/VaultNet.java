@@ -32,7 +32,7 @@ public final class VaultNet {
         }
     }
     public static final int PICK=0, REROLL=3, POTION=4, SHOCK=5, DASH=6, FOCUS=7, CYCLE=8, AUTO=9, SELECT=10, HUNT=11, RESERVE=12;
-    public static final int SHOP=65536, STYLE=65537;
+    public static final int SHOP=65536, STYLE=65537, PATH=65538;
     public static final int[] PRICES={8,16,24,0};
     // Five bits per timer, rounded up to 0.2 s. Quantize before Frame.equals so the
     // passive timers alone do not force a full HUD packet on every server tick.
@@ -107,7 +107,7 @@ public final class VaultNet {
         static Action read(FriendlyByteBuf b){return new Action(b.m_130242_(),b.m_130242_());}
     }
     static void register(){
-        channel=NetworkRegistry.newSimpleChannel(new ResourceLocation("embercrypt","vault"),()->"17","17"::equals,"17"::equals);
+        channel=NetworkRegistry.newSimpleChannel(new ResourceLocation("embercrypt","vault"),()->"18","18"::equals,"18"::equals);
         channel.registerMessage(3,Battle.class,Battle::encode,Battle::read,(msg,handle)->{
             var ctx=handle.get();
             ctx.enqueueWork(()->{battle=msg;});

@@ -19,7 +19,19 @@ final class CollectionBook {
     static void icon(GuiGraphics g,int id,int x,int y,int size){
         g.m_280411_(SHEET,x,y,size,size,(id%8)*16f,(id/8)*16f,16,16,128,96);
     }
-    static int spell(Skill s){return s==Skill.SHOCK?3:s.ordinal()>=5?32+s.ordinal()-5:22+s.ordinal();}
+    static int spell(Skill s){
+        return switch(s){
+            case SHOCK -> 3;
+            case FIRE, ICE, ARCANE, HEAL -> 22+s.ordinal();
+            case BLOOD, HOLY, LIGHTNING -> 32+s.ordinal()-5;
+            case POISON -> 11;
+            case FLARE -> 7;
+            case COMET -> 40;
+            case GLACIER -> 46;
+            case BLOOM -> 2;
+            case CHAIN -> 17;
+        };
+    }
     static void frame(GuiGraphics g,int x,int y,int w,int h,int fill,int line){
         box(g,x+2,y,w-4,h,line);box(g,x,y+2,w,h-4,line);
         box(g,x+1,y+1,w-2,h-2,fill);
@@ -37,6 +49,7 @@ final class CollectionBook {
         tab=0;recipes=false;
         if(id<0)for(Relics relic:ITEMS)if(relic.owned(f.relics())){id=relic.ordinal();break;}
         last[0]=Math.max(0,id);
+        if(f.skills().path()!=Discipline.NONE){last[1]=-1;return;}
         last[1]=0;
         for(var skill:STARS)if(skill.rank(f.formations())>0){last[1]=RUNES.length+skill.ordinal();break;}
     }
@@ -84,7 +97,10 @@ final class CollectionBook {
             int link=RelicPanel.setLink(dx,dy,last[0]);
             if(link>=0)last[0]=link;
         }else if(tab==1){
-            if(dx>=0&&dx<118&&dy>=0&&dy<20){VaultView.openSpells();return false;}
+            if(dx>=0&&dx<118&&dy>=0&&dy<20){
+                if(f.skills().path()!=Discipline.NONE&&dx<54){last[1]=-1;return true;}
+                VaultView.openSpells();return false;
+            }
             if(last[1]>=RUNES.length&&dx>=136&&dx<278&&dy>=93&&dy<114){
                 recipes=true;recipeIndex=-1;
             }
@@ -108,10 +124,19 @@ final class CollectionBook {
     }
     private static void skills(GuiGraphics g,int a,int b,int r,int id,VaultNet.Frame f){
         var slot=f.skills();
-        frame(g,a,b,118,20,SLATE,EDGE);
-        label(g,a+5,b+6,"主动",DIM);
-        icon(g,spell(slot.skill()),a+26,b+2,16);
-        if(slot.reserve()!=null)icon(g,spell(slot.reserve()),a+44,b+2,16);
+        if(slot.path()!=Discipline.NONE){
+            var path=slot.path();
+            frame(g,a,b,52,20,id<0?0xff35445a:SLATE,id<0?path.color:EDGE);
+            icon(g,path.icon,a+4,b+2,16);
+            label(g,a+24,b+6,path.title,path.color);
+            frame(g,a+55,b,63,20,SLATE,EDGE);
+        }else{
+            if(id<0)id=0;
+            frame(g,a,b,118,20,SLATE,EDGE);
+            label(g,a+5,b+6,"主动",DIM);
+            icon(g,spell(slot.skill()),a+26,b+2,16);
+            if(slot.reserve()!=null)icon(g,spell(slot.reserve()),a+44,b+2,16);
+        }
         label(g,a+65,b+6,"O  换法术",GOLD);
         label(g,a,b+24,"技能强化",DIM);
         for(var rune:RUNES){
@@ -138,6 +163,7 @@ final class CollectionBook {
         }
         label(g,a,b+60,"被动技能",DIM);
         label(g,a+85,b+60,owned+" / 8",MINT);
+        if(id<0){PathPanel.talent(g,r,b,slot);return;}
         if(id<RUNES.length){
             var rune=RUNES[id];int n=rune.rank(f.runes());
             icon(g,16+id,r,b,22);

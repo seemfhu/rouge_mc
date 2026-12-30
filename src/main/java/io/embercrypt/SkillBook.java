@@ -23,6 +23,7 @@ final class SkillBook {
     }
     final RuneEffects effects=new RuneEffects();
     private final MagicSchool school;
+    private static final int DUNGEON=(Skill.ALL&~Skill.NATIVE_MASK)|Skill.FIRE.bit()|Skill.ICE.bit()|Skill.ARCANE.bit();
     private int mask=1,errors;
     private boolean nextReserve;
     private final String[] reasons=new String[Skill.values().length];
@@ -40,13 +41,13 @@ final class SkillBook {
         if(school==null)return Provider.INSTALLED?Skill.Status.ERROR:Skill.Status.OFF;
         if(mask==1)return errors!=0?Skill.Status.ERROR:Skill.Status.EMPTY;
         if(!school.projectiles())return Skill.Status.BASIC;
-        return mask==((1<<Skill.values().length)-1)?Skill.Status.READY:Skill.Status.PARTIAL;
+        return mask==Skill.NATIVE_MASK?Skill.Status.READY:Skill.Status.PARTIAL;
     }
     private void scan(long now){
         if(school==null||now<refreshAt)return;
         refreshAt=now+40;
         for(Skill s:Skill.values()){
-            if(s==Skill.SHOCK||now<retryAt[s.ordinal()])continue;
+            if(s==Skill.SHOCK||s.direct()||now<retryAt[s.ordinal()])continue;
             try{
                 reasons[s.ordinal()]=school.unavailable(s);
                 if(reasons[s.ordinal()]==null)mask|=s.bit();
@@ -58,33 +59,43 @@ final class SkillBook {
     void report(ServerPlayer p){
         scan(p.m_284548_().m_46467_());
         StringBuilder list=new StringBuilder();
-        for(Skill s:Skill.ORDER)if(s!=Skill.SHOCK){
+        for(Skill s:Skill.ORDER)if(s!=Skill.SHOCK&&!s.direct()){
             if((mask&s.bit())!=0)list.append(" §a").append(s.title);
             else{
                 String reason=reasons[s.ordinal()];
                 list.append(" §7").append(s.title).append("(").append(reason==null?"不可用":reason).append(")");
             }
         }
-        EmberCrypt.say(p,"0.14.0  ·  "+status().title+"  "+(Integer.bitCount(mask)-1)+"/"+(Skill.ORDER.size()-1)+"  ·  "+
+        EmberCrypt.say(p,"0.15.0  ·  "+status().title+"  "+(Integer.bitCount(mask)-1)+"/7  ·  地牢主动 6  ·  "+
             (Criticals.present(p)?"神化暴击":"地牢暴击")+"  ·  "+NumberRules.ensure());
         if(Provider.INSTALLED)EmberCrypt.say(p,list.toString());
-        EmberCrypt.say(p,"被动技能  ·  "+(school==null?"地牢元素":school.formations())+"  ·  I → 2 查看技能与组合");
+        EmberCrypt.say(p,"地牢弹体  ·  "+(school==null?"地牢元素":school.formations())+"  ·  I → 2 查看技能与组合");
         if(status()==Skill.Status.ERROR||errors!=0||status()==Skill.Status.BASIC)
             EmberCrypt.say(p,"请查看 logs/latest.log 中的 EmberCrypt 警告。");
-        if(mask!=1)EmberCrypt.say(p,"正交视角按 O 或点击右上技能栏选法术，Z 轮换。");
+        EmberCrypt.say(p,"正交视角按 O 或点击右上技能栏选法术，Z 轮换。");
+    }
+    int pool(ServerPlayer p){
+        scan(p.m_284548_().m_46467_());
+        return mask|DUNGEON;
+    }
+    private int usable(Kit kit){
+        return kit.path==Discipline.NONE?mask:((mask|DUNGEON)&kit.learned)|Skill.SHOCK.bit();
+    }
+    private boolean direct(Skill s){
+        return s.direct()||((mask&s.bit())==0&&(DUNGEON&s.bit())!=0);
     }
     private void available(ServerPlayer p,Kit kit,long now){
         scan(now);
-        if(!kit.attuned&&kit.skill==Skill.SHOCK&&!kit.automatic&&mask!=1){
+        if(kit.path==Discipline.NONE&&kit.offer!=VaultNet.PATH&&!kit.attuned&&kit.skill==Skill.SHOCK&&!kit.automatic&&mask!=1){
             for(Skill first:Skill.ORDER)if(first.missile()&&(mask&first.bit())!=0){
                 kit.skill=first;kit.attuned=true;kit.save();break;
             }
         }
-        if((mask&kit.skill.bit())==0){
+        if((usable(kit)&kit.skill.bit())==0){
             kit.skill=Skill.SHOCK;kit.reserve=null;kit.automatic=false;kit.save();
             EmberCrypt.tip(p,"原技能不可用，已恢复手动震击。输入 /ember status 查原因。");
         }
-        if(kit.reserve!=null&&((mask&kit.reserve.bit())==0||kit.reserve==kit.skill)){
+        if(kit.reserve!=null&&((usable(kit)&kit.reserve.bit())==0||kit.reserve==kit.skill)){
             kit.reserve=null;nextReserve=false;kit.save();
         }
     }
@@ -92,7 +103,7 @@ final class SkillBook {
         available(p,kit,p.m_284548_().m_46467_());
         int id=argument&255;
         if(kit.offer!=0||id>=Skill.ORDER.size()||kit.skill==Skill.HEAL||
-                argument>>>8!=kit.skill.ordinal()||(mask&(1<<id))==0)return;
+                argument>>>8!=kit.skill.ordinal()||(usable(kit)&(1<<id))==0)return;
         Skill chosen=Skill.read(id);
         if(chosen==Skill.HEAL)return;
         kit.reserve=chosen==kit.skill||chosen==kit.reserve?null:chosen;
@@ -110,8 +121,8 @@ final class SkillBook {
         available(p,kit,p.m_284548_().m_46467_());
         if((argument>>>8)!=kit.skill.ordinal())return;
         Skill choice=Skill.read(id);
-        if((mask&choice.bit())==0){
-            EmberCrypt.tip(p,"该法术暂不可用。输入 /ember status 查看接入状态。");return;
+        if((usable(kit)&choice.bit())==0){
+            EmberCrypt.tip(p,"该法术尚未学会或暂不可用。");return;
         }
         if(kit.skill!=choice)kit.automatic=false;
         primary(kit,choice);
@@ -124,19 +135,22 @@ final class SkillBook {
     }
     private Skill.Panel inspect(ServerPlayer p,Journey run,Kit kit,long now,Skill requested){
         int wait=now<readyAt?(int)min(8,readyAt-now):0;
+        if(direct(requested))return new Skill.Panel(requested,usable(kit),rank(run,kit),-1,0,
+                max(wait,kit.delays[requested.ordinal()]),kit.automatic,false,status(),kit.reserve).loadout(kit);
         if(requested!=Skill.SHOCK){
             boolean secondary=requested==kit.reserve;
             try{
                 var info=school.inspect(p,requested,rank(run,kit));
-                if(info!=null)return new Skill.Panel(requested,mask,info.rank(),info.mana(),info.cost(),
-                    max(wait,info.remaining()),kit.automatic,info.casting(),status(),kit.reserve);
+                if(info!=null)return new Skill.Panel(requested,usable(kit),info.rank(),info.mana(),info.cost(),
+                    max(wait,info.remaining()),kit.automatic,info.casting(),status(),kit.reserve).loadout(kit);
                 reasons[requested.ordinal()]=school.unavailable(requested);
                 mask&=~requested.bit();
             }catch(LinkageError|RuntimeException ex){failed(requested,now,ex);}
             available(p,kit,now);
+            if(kit.path!=Discipline.NONE&&direct(requested))return inspect(p,run,kit,now,requested);
             if(secondary)return null;
         }
-        return new Skill.Panel(Skill.SHOCK,mask,1+kit.rankBonus(),-1,0,max(kit.shock,wait),kit.automatic,false,status(),kit.reserve);
+        return new Skill.Panel(Skill.SHOCK,usable(kit),1+kit.rankBonus(),-1,0,max(kit.shock,wait),kit.automatic,false,status(),kit.reserve).loadout(kit);
     }
     void change(ServerPlayer p,Kit kit,boolean toggle){
         available(p,kit,p.m_284548_().m_46467_());
@@ -144,8 +158,8 @@ final class SkillBook {
             if(kit.skill==Skill.HEAL){EmberCrypt.tip(p,"治疗仅手动施放，避免误用法力。");return;}
             kit.automatic=!kit.automatic;
         }else{
-            if(mask==1){EmberCrypt.tip(p,"仅震击可用，按 O 查看法术。");return;}
-            kit.automatic=false;primary(kit,kit.skill.next(mask));
+            if(usable(kit)==1){EmberCrypt.tip(p,"仅震击可用，按 O 查看法术。");return;}
+            kit.automatic=false;primary(kit,kit.skill.next(usable(kit)));
         }
         kit.save();
         if(kit.hunt&&kit.skill!=Skill.HEAL){
@@ -199,6 +213,12 @@ final class SkillBook {
                 if(!auto)EmberCrypt.tip(p,"14 格内没有可见的本房守卫。");
                 return false;
             }
+        }
+        if(direct(panel.skill())){
+            if(!effects.stars.cast(p,run,kit,panel.skill(),target))return false;
+            kit.delays[panel.skill().ordinal()]=panel.skill().delay();
+            kit.save();readyAt=attemptAt=now+8;
+            return true;
         }
         try{
             if(!school.start(p,panel.skill(),rank(run,kit),target,run)){

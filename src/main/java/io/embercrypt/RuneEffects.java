@@ -83,7 +83,9 @@ final class RuneEffects {
         if(life>0&&p.m_21223_()<p.m_21233_())p.m_5634_(life);
         Kit k=Raid.of(p).kit;
         stars.impact(p,run,k,hit);
-        chain(p,run,skill,hit,power,CHAIN.rank(ranks)+(k.has(Sigil.ARC)?1:0));
+        stars.spellHit(p,run,k,skill,hit);
+        // Chain lightning already spends its extra jumps in the projectile's own victim list.
+        if(skill!=Skill.CHAIN)chain(p,run,skill,hit,power,CHAIN.rank(ranks)+(k.has(Sigil.ARC)?1:0));
         boolean star=k.has(Sigil.STAR);
         int rank=max(star?1:0,RESONANCE.rank(ranks));
         if(rank==0)return;

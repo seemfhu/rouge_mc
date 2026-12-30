@@ -46,13 +46,15 @@ final class VaultHud {
     }
     private static int card(int w){return max(70,min(117,(w-24)/3));}
     static boolean fourthChoice(int offer){
-        return offer!=VaultNet.STYLE&&!Sigil.draft(offer)
+        if(offer==VaultNet.PATH)return true;
+        return offer!=VaultNet.STYLE&&!Study.draft(offer)&&!Sigil.draft(offer)
             &&(!Rune.draft(offer)||!Rune.refreshed(offer))&&!Formation.refreshed(offer);
     }
     static int hover(int w,int h){
         if(w<1||h<1)return -1;
         int a=card(w),left=(w-a*3)/2,y=h/2-56;
         int offer=VaultNet.frame()==null?0:VaultNet.frame().offer();
+        if(offer==VaultNet.PATH||Study.draft(offer))return PathPanel.hover(w,h,offer==VaultNet.PATH);
         int px=sx(w,VaultView.u),py=sy(h,VaultView.v);
         if(abs(px-w/2)<56&&py>=y+82&&py<y+101)return fourthChoice(offer)?3:-1;
         int top=Formation.draft(offer)?y-10:y;
@@ -180,6 +182,7 @@ final class VaultHud {
         }else recipePreview(g,cx,y+109,preview,ranks);
     }
     private static void choices(GuiGraphics g,int w,int h,VaultNet.Frame f){
+        if(f.offer()==VaultNet.PATH||Study.draft(f.offer())){PathPanel.choices(g,w,h,f);return;}
         if(Formation.draft(f.offer())){formationChoices(g,w,h,f);return;}
         if(Sigil.draft(f.offer())){sigilChoices(g,w,h,f);return;}
         if(Rune.draft(f.offer())){runeChoices(g,w,h,f);return;}
@@ -370,51 +373,101 @@ final class VaultHud {
         int x=sx(w,VaultView.u)-w/2,y=sy(h,VaultView.v)-h/2;
         return x>=32&&x<142&&y>=73&&y<90;
     }
+    static int spellPageHit(int w,int h){
+        int x=sx(w,VaultView.u)-w/2+150,y=sy(h,VaultView.v)-h/2+99;
+        if(y<6||y>=25)return 0;
+        return x>=161&&x<182?-1:x>=214&&x<235?1:0;
+    }
     static int spellHit(int w,int h){
-        int dx=sx(w,VaultView.u)-w/2+140,dy=sy(h,VaultView.v)-h/2+54;
+        int dx=sx(w,VaultView.u)-w/2+140,dy=sy(h,VaultView.v)-h/2+66;
+        int step=VaultView.spellPage==0?29:39;
         var f=VaultNet.frame();
-        if(f==null||dx<0||dx>=282||dx%142>=138||dy<0||dy>=128||dy%32>=29)return -1;
-        return Skill.at(dy/32*2+dx/142,f.skills().mask()).ordinal();
+        if(f==null||dx<0||dx>=280||dx%142>=138||dy<0||dy%step>=step-2)return -1;
+        Skill s=VaultView.pageSkill(dy/step*2+dx/142,f.skills());
+        return s==null?-1:s.ordinal();
+    }
+    private static boolean needsIron(Skill.Panel slot,Skill s){
+        return slot.status()==Skill.Status.OFF&&(s==Skill.HEAL||s==Skill.BLOOD||s==Skill.HOLY||s==Skill.LIGHTNING);
+    }
+    private static boolean unlearned(Skill.Panel slot,Skill s){
+        return slot.path()!=Discipline.NONE&&!needsIron(slot,s)&&(slot.learned()&s.bit())==0;
+    }
+    private static String lockReason(Skill.Panel slot,Skill s){
+        if(slot.allows(s))return "仅主槽";
+        if(needsIron(slot,s))return "需铁魔法";
+        return unlearned(slot,s)?"未学":"不可用";
+    }
+    private static void linkPreview(GuiGraphics g,int x,int y,Skill.Panel slot,int hot){
+        Skill a=slot.skill(),b=slot.reserve();
+        if(hot>=0){
+            Skill s=Skill.values()[hot];
+            if(!slot.allows(s)){
+                String reason=lockReason(slot,s);
+                String preview=Discipline.link(a,s);
+                String detail=preview.isEmpty()?"通过成长选择学习":"搭配"+a.title+"   "+preview+"   / 3 秒";
+                label(g,x,y,reason+"  ·  "+(unlearned(slot,s)?detail:"/ember status 查看接入状态"),DIM);
+                return;
+            }
+            if(VaultView.secondSlot){
+                if(s==Skill.HEAL){label(g,x,y,"治疗仅限主槽，需手动施放",DIM);return;}
+                if(s==a||s==b){label(g,x,y,b==null?"请选择不同的副法术":"重选已装备的法术会清空副槽",GOLD);return;}
+                b=s;
+            }else{
+                if(s==Skill.HEAL){label(g,x,y,"治疗仅手动施放，装备会清空副槽",GOLD);return;}
+                if(s==b)b=a;
+                a=s;
+            }
+        }
+        if(b==null){
+            label(g,x,y,a==Skill.HEAL?"治疗仅限主槽，需手动施放":"主 "+a.title+"   ·   选择副法术可预览联动",DIM);
+            return;
+        }
+        String link=Discipline.link(a,b);
+        label(g,x,y,a.title+" + "+b.title+"    "+(link.isEmpty()?"无联动":link+"   / 3 秒"),link.isEmpty()?DIM:MINT);
     }
     static void spellPicker(GuiGraphics g,int w,int h,Skill.Panel slot){
-        int x=w/2-150,y=h/2-92,hot=spellHit(w,h);
+        int x=w/2-150,y=h/2-99,hot=spellHit(w,h),page=VaultView.spellPage;
         box(g,0,0,w,h,0xac070c18);
-        frame(g,x,y,300,184,0xff101625,0xffad8150);
-        icon(g,27,x+10,y+8,17);
-        label(g,x+33,y+12,"选择法术",GOLD);
-        label(g,x+105,y+12,slot.status().title,slot.expanded()?MINT:DIM);
-        label(g,x+244,y+12,"O  关闭",DIM);
-        box(g,x+10,y+29,280,1,0xff39455b);
-        for(int n=0;n<Skill.ORDER.size();n++){
-            Skill s=Skill.at(n,slot.mask());
-            int id=s.ordinal(),tx=x+10+n%2*142,ty=y+38+n/2*32;
-            boolean on=slot.allows(s)&&(!VaultView.secondSlot||s!=Skill.HEAL),current=slot.skill()==s;
-            int tint=on?s.color:0xff728096;
-            frame(g,tx,ty,138,29,!on?0xff141e2b:hot==id?0xff364961:current?0xff233e46:0xff192539,
-                    !on?0xff263348:hot==id?WHITE:current?MINT:0xff364560);
-            label(g,tx+5,ty+10,""+(n+1),tint);
-            icon(g,spell(s),tx+15,ty+4,20);
-            label(g,tx+40,ty+5,s.title,tint);
-            if(current)label(g,tx+107,ty+5,"主",MINT);
-            if(s==slot.reserve())label(g,tx+107,ty+5,"副",GOLD);
-            String detail=switch(s){
-                case SHOCK -> slot.expanded()?"地震波 · 免法力":"近身范围 · 免法力";
-                case FIRE -> "火焰弹 · 14 格";
-                case ICE -> "冰系弹 · 14 格";
-                case ARCANE -> "末影弹 · 14 格";
-                case HEAL -> "恢复生命 · 手动";
-                case BLOOD -> "贯穿 · 吸血";
-                case HOLY -> "命中施加指引";
-                case LIGHTNING -> "碰墙反弹 · 持续";
-            };
-            label(g,tx+40,ty+17,on?detail:"不可用",on?DIM:tint);
+        frame(g,x,y,300,198,0xff101625,0xffad8150);
+        icon(g,27,x+10,y+7,17);
+        label(g,x+32,y+11,"选择法术",GOLD);
+        label(g,x+82,y+11,slot.status().title,slot.status()==Skill.Status.READY?MINT:DIM);
+        for(int i=0;i<2;i++){
+            int u=x+161+i*53;
+            boolean active=spellPageHit(w,h)==(i==0?-1:1);
+            frame(g,u,y+6,21,19,active?0xff364961:0xff192539,active?WHITE:0xff516074);
+            label(g,u+6,y+11,i==0?"←":"→",GOLD);
         }
+        label(g,x+189,y+11,(page+1)+"/2",WHITE);
+        label(g,x+251,y+11,"O  关闭",DIM);
+        box(g,x+10,y+28,280,1,0xff39455b);
+        int step=page==0?29:39;
+        for(int n=0;n<8;n++){
+            Skill s=VaultView.pageSkill(n,slot);
+            if(s==null)break;
+            int id=s.ordinal(),tx=x+10+n%2*142,ty=y+33+n/2*step;
+            boolean on=slot.allows(s)&&(!VaultView.secondSlot||s!=Skill.HEAL),current=slot.skill()==s;
+            int tint=on?s.color:0xff8794a7;
+            frame(g,tx,ty,138,step-2,!on?0xff141e2b:hot==id?0xff364961:current?0xff233e46:0xff192539,
+                    hot==id?WHITE:!on?0xff263348:current?MINT:0xff364560);
+            label(g,tx+5,ty+step/2-5,""+(n+1),tint);
+            icon(g,spell(s),tx+15,ty+step/2-11,20);
+            if(!on)box(g,tx+15,ty+step/2-11,20,20,0x9c141e2b);
+            label(g,tx+40,ty+4,s.title,tint);
+            if(current)label(g,tx+107,ty+4,"主",MINT);
+            else if(s==slot.reserve())label(g,tx+107,ty+4,"副",GOLD);
+            else if(!on)label(g,tx+98,ty+4,lockReason(slot,s),tint);
+            label(g,tx+40,ty+15,s.summary(),on?DIM:tint);
+            if(page==1)label(g,tx+40,ty+26,"基础冷却 "+s.delay()/20+"."+(s.delay()%20)/2+"s",on?MINT:tint);
+        }
+        box(g,x+10,y+150,280,1,0xff39455b);
+        linkPreview(g,x+12,y+156,slot,hot);
         boolean paired=slot.expanded()&&slot.skill()!=Skill.HEAL;
         if(paired){
-            label(g,x+12,y+169,VaultView.secondSlot?"选副法术 · 重选可清空":"1–8 选择 · 右键关闭",DIM);
-            frame(g,x+182,y+165,110,17,secondHit(w,h)?0xff38475d:0xff243149,VaultView.secondSlot?MINT:GOLD);
-            label(g,x+189,y+169,VaultView.secondSlot?"返回主法术":"副法术  "+(slot.reserve()==null?"＋ 添加":slot.reserve().title),GOLD);
-        }else label(g,x+12,y+169,slot.expanded()?"治疗仅手动施放  ·  右键关闭":"/ember status 查看接入状态  ·  右键关闭",DIM);
+            label(g,x+12,y+176,VaultView.secondSlot?"选副法术 · 重选可清空":page==0?"主动 2 槽 · 1–8 选择":"主动 2 槽 · 1–6 选择",DIM);
+            frame(g,x+182,y+172,110,17,secondHit(w,h)?0xff38475d:0xff243149,VaultView.secondSlot?MINT:GOLD);
+            label(g,x+189,y+176,VaultView.secondSlot?"返回主法术":"副法术  "+(slot.reserve()==null?"＋ 添加":slot.reserve().title),GOLD);
+        }else label(g,x+12,y+176,slot.expanded()?"治疗仅手动施放  ·  右键关闭":"/ember status 查看接入状态  ·  右键关闭",DIM);
     }
     private static void skillPanel(GuiGraphics g,int w,VaultNet.Frame f){
         int x=w-120;var slot=f.skills();Skill s=slot.skill();
@@ -440,15 +493,22 @@ final class VaultHud {
         }
         x=w-134;
         box(g,x,42,128,24,INK);
-        label(g,x+6,45,s==Skill.SHOCK?"震击 "+CombatStats.decimal(f.stats().shockPower()):"法力 "+slot.mana()+"   消耗 "+slot.cost(),WHITE);
+        label(g,x+6,45,s==Skill.SHOCK?"震击 "+CombatStats.decimal(f.stats().shockPower()):
+                slot.mana()<0?"独立冷却   "+cd(slot.cooldown()):"法力 "+slot.mana()+"   消耗 "+slot.cost(),WHITE);
         label(g,x+6,56,VaultKeys.DASH_NAME+" 闪避 "+cd(f.dash())+"   H 药水",DIM);
         int y=71;
         box(g,x,y,128,75,INK);
         label(g,x+7,y+5,slot.expanded()?"Z 轮换 · "+slot.status().title:slot.status().title,GOLD);
+        int nShown=0;
         for(int n=0;n<Skill.ORDER.size();n++){
             Skill other=Skill.at(n,slot.mask());
-            int u=x+4+n%2*61,v=y+20+n/2*13;
             if(!slot.allows(other))continue;
+            if(nShown==7&&Integer.bitCount(slot.learned()&slot.mask())>8){
+                label(g,x+69,y+59,"O 查看全部",GOLD);break;
+            }
+            if(nShown>=8)break;
+            int u=x+4+nShown%2*61,v=y+20+nShown/2*13;
+            nShown++;
             if(other==s||other==slot.reserve())box(g,u,v-2,59,12,other==s?0xff2c3e52:0xff503c26);
             icon(g,spell(other),u+1,v-2,11);
             label(g,u+15,v,other.title,other.color);

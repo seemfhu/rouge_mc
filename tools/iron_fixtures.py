@@ -7,7 +7,7 @@ def api(name,body):
     path=root/(p.replace('.','/')+'.java')
     path.parent.mkdir(parents=True,exist_ok=True)
     path.write_text("package "+p.rsplit('.',1)[0]+";\n"+body,"utf8")
-api('api.spells.CastType','public enum CastType {INSTANT,LONG}')
+api('api.spells.CastType','public enum CastType {INSTANT,LONG,CONTINUOUS}')
 api('api.spells.CastSource','public enum CastSource {SPELLBOOK,COMMAND}')
 api('capabilities.magic.CooldownInstance','''public class CooldownInstance{
  private final int time; public CooldownInstance(int ticks){time=ticks;}
@@ -46,7 +46,14 @@ public class AbstractSpell{
  public int getMaxLevel(){return 6;}
  public int getLevelFor(int level,LivingEntity p){return level+MagicData.test.bonus;}
  public int getManaCost(int rank){return 10+(rank-1)*2;}
- public CastType getCastType(){return CastType.INSTANT;}
+ public CastType getCastType(){
+   return switch(id){
+     case "irons_spellbooks:fire_arrow","irons_spellbooks:poison_arrow","irons_spellbooks:ice_block",
+          "irons_spellbooks:lightning_lance","irons_spellbooks:magic_arrow","irons_spellbooks:arrow_volley" -> CastType.LONG;
+     case "irons_spellbooks:starfall" -> CastType.CONTINUOUS;
+     default -> CastType.INSTANT;
+   };
+ }
  public boolean attemptInitiateCast(ItemStack it,int rank,Level l,Player p,CastSource source,boolean check,String slot){
    var data=MagicData.test;
    if(it!=ItemStack.f_41583_||source!=CastSource.SPELLBOOK||!check||!slot.equals("mainhand")||data.busy||!enabled)
@@ -65,11 +72,19 @@ import java.util.*;
 import net.minecraftforge.registries.RegistryObject;
 public class SpellRegistry{
  public static boolean miss;
- public static final RegistryObject<AbstractSpell> FIREBOLT_SPELL=ref("firebolt"),ICICLE_SPELL=ref("icicle"),MAGIC_MISSILE_SPELL=ref("magic_missile"),HEAL_SPELL=ref("heal"),BLOOD_SLASH_SPELL=ref("blood_slash"),GUIDING_BOLT_SPELL=ref("guiding_bolt"),BALL_LIGHTNING_SPELL=ref("ball_lightning");
- private static RegistryObject<AbstractSpell> ref(String path){return new RegistryObject<>(()->test.get("irons_spellbooks:"+path));}
  public static final Map<String,AbstractSpell> test=new HashMap<>();
- static{for(String path:List.of("firebolt","icicle","magic_missile","heal","blood_slash","guiding_bolt","ball_lightning","lightning_lance","magic_arrow","arrow_volley","blood_needles","wither_skull","chain_lightning","starfall")){
- String key="irons_spellbooks:"+path;test.put(key,new AbstractSpell(key));}}
+ private static RegistryObject<AbstractSpell> ref(String path){
+   String key="irons_spellbooks:"+path;
+   test.put(key,new AbstractSpell(key));
+   return new RegistryObject<>(()->test.get(key));
+ }
+ public static final RegistryObject<AbstractSpell>
+   FIREBOLT_SPELL=ref("firebolt"),ICICLE_SPELL=ref("icicle"),MAGIC_MISSILE_SPELL=ref("magic_missile"),
+   HEAL_SPELL=ref("heal"),BLOOD_SLASH_SPELL=ref("blood_slash"),GUIDING_BOLT_SPELL=ref("guiding_bolt"),
+   BALL_LIGHTNING_SPELL=ref("ball_lightning"),LIGHTNING_LANCE_SPELL=ref("lightning_lance"),
+   MAGIC_ARROW_SPELL=ref("magic_arrow"),ARROW_VOLLEY_SPELL=ref("arrow_volley"),BLOOD_NEEDLES_SPELL=ref("blood_needles"),
+   WITHER_SKULL_SPELL=ref("wither_skull"),CHAIN_LIGHTNING_SPELL=ref("chain_lightning"),STARFALL_SPELL=ref("starfall"),
+   FIRE_ARROW_SPELL=ref("fire_arrow"),POISON_ARROW_SPELL=ref("poison_arrow"),ICE_BLOCK_SPELL=ref("ice_block");
  public static AbstractSpell getSpell(ResourceLocation loc){return miss?null:test.get(loc.toString());}
 }''')
 api('api.events.SpellOnCastEvent','''import net.minecraft.world.entity.player.Player;
@@ -109,12 +124,30 @@ public abstract class AbstractMagicProjectile extends Projectile{
  public void shoot(Vec3 v){direction=v;}
  public void setDamage(float n){damage=n;} public float getDamage(){return damage;}
 }''')
-for path,proj in [('firebolt','FireboltProjectile'),('icicle','IcicleProjectile'),('magic_missile','MagicMissileProjectile'),('blood_slash','BloodSlashProjectile'),('guiding_bolt','GuidingBoltProjectile'),('ball_lightning','BallLightning'),('magic_arrow','MagicArrowProjectile'),('comet','Comet'),('lightning_lance','LightningLanceProjectile')]:
+for path,proj in [('firebolt','FireboltProjectile'),('fire_arrow','FireArrowProjectile'),('icicle','IcicleProjectile'),('magic_missile','MagicMissileProjectile'),('blood_slash','BloodSlashProjectile'),('guiding_bolt','GuidingBoltProjectile'),('ball_lightning','BallLightning'),('magic_arrow','MagicArrowProjectile'),('comet','Comet'),('lightning_lance','LightningLanceProjectile')]:
     api('entity.spells.'+path+'.'+proj,'''import io.redspace.ironsspellbooks.entity.spells.AbstractMagicProjectile;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.Level;
 public class '''+proj+''' extends AbstractMagicProjectile {
  public '''+proj+'''(Level w,LivingEntity p){super(w,p);}
+}''')
+
+api('entity.spells.poison_arrow.PoisonArrow','''import io.redspace.ironsspellbooks.entity.spells.AbstractMagicProjectile;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.Vec3;
+public class PoisonArrow extends AbstractMagicProjectile {
+ public int clouds;
+ public PoisonArrow(Level w,LivingEntity p){super(w,p);}
+ public void createPoisonCloud(Vec3 location){clouds++;}
+}''')
+api('entity.spells.ice_block.IceBlockProjectile','''import io.redspace.ironsspellbooks.entity.spells.AbstractMagicProjectile;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.level.Level;
+public class IceBlockProjectile extends AbstractMagicProjectile {
+ public int airTime;public final LivingEntity target;
+ public IceBlockProjectile(Level w,LivingEntity p,LivingEntity target){super(w,p);this.target=target;}
+ public void setAirTime(int ticks){airTime=ticks;}
 }''')
 
 api('particle.BlastwaveParticleOptions','''public class BlastwaveParticleOptions implements net.minecraft.core.particles.ParticleOptions {

@@ -38,6 +38,7 @@ public final class VaultView {
     private static boolean held;
     private static int holdTicks;
     static boolean sheet,spellMenu,book,guide,secondSlot;
+    static int spellPage;
     private static boolean pursuing,manual;
     private static int chaseTicks,lastPrey=-1,evadeTicks;
     private static void manualControl(){
@@ -201,7 +202,7 @@ public final class VaultView {
             if(!book&&!guide&&!introduced&&ready()&&state.skills().expanded()&&!walking()
                     &&(state.phase()==0||state.phase()==2)){
                 introduced=true;
-                if(!state.skills().automatic()&&state.hunt()<0)openSpells();
+                if(state.skills().path()==Discipline.NONE&&!state.skills().automatic()&&state.hunt()<0)openSpells();
             }
         }
         boolean can=ready()&&!choosing();
@@ -277,6 +278,15 @@ public final class VaultView {
     }
     static void openSpells(){
         stop();sheet=book=secondSlot=false;introduced=true;spellMenu=true;
+        spellPage=0;
+    }
+    static Skill pageSkill(int n,Skill.Panel slot){
+        if(n<0||n>=8)return null;
+        if(spellPage==0)return Skill.at(n,slot.mask());
+        return n+8<Skill.ORDER.size()?Skill.ORDER.get(n+8):null;
+    }
+    private static void turnPage(int direction){
+        spellPage=Math.floorMod(spellPage+direction,2);
     }
     private static void selectSpell(int id){
         var frame=VaultNet.frame();
@@ -315,7 +325,11 @@ public final class VaultView {
         }else if(spellMenu){
             if(e.getButton()==1)spellMenu=false;
             else if(VaultHud.secondHit(width,height))secondSlot=!secondSlot;
-            else selectSpell(VaultHud.spellHit(width,height));
+            else{
+                int direction=VaultHud.spellPageHit(width,height);
+                if(direction!=0)turnPage(direction);
+                else selectSpell(VaultHud.spellHit(width,height));
+            }
         }else if(e.getButton()==0&&!sheet&&FieldGuide.hit(width,height,VaultNet.frame())){
             showGuide();
         }else if(e.getButton()==0&&VaultNet.frame()!=null&&CollectionBook.huntHit(width,height)){
@@ -379,6 +393,11 @@ public final class VaultView {
         if(reward()){
             guide=book=spellMenu=false;
             if(key>=49&&key<=51)choose(key-49);
+            if(VaultNet.frame().offer()==VaultNet.PATH){
+                if(key==52)choose(3);
+                return;
+            }
+            if(Study.draft(VaultNet.frame().offer()))return;
             if(key==VaultKeys.REROLL)choose(3);
             if(key==263||key==262)VaultHud.browseRecipes(width,height,key==263?-1:1);
             return;
@@ -407,8 +426,11 @@ public final class VaultView {
         }
         if(key==66&&!spellMenu){toggleHunt();return;}
         if(spellMenu){
-            if(key>=49&&key<=56&&VaultNet.frame()!=null)
-                selectSpell(Skill.at(key-49,VaultNet.frame().skills().mask()).ordinal());
+            if(key==263||key==262)turnPage(key==263?-1:1);
+            if(key>=49&&key<=56&&VaultNet.frame()!=null){
+                Skill item=pageSkill(key-49,VaultNet.frame().skills());
+                if(item!=null)selectSpell(item.ordinal());
+            }
             if(key==90){spellMenu=false;skill(VaultNet.CYCLE);}
             return;
         }

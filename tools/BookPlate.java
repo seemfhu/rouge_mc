@@ -30,6 +30,9 @@ public class BookPlate extends GuiGraphics {
     public void m_280411_(ResourceLocation loc,int x,int y,int w,int h,float u,float v,int rw,int rh,int tw,int th){
         g.drawImage(atlas,x*S,y*S,(x+w)*S,(y+h)*S,(int)u,(int)v,(int)u+rw,(int)v+rh,null);
     }
+    static VaultNet.Frame example(CombatStats stats,int offer,Skill.Panel slot){
+        return new VaultNet.Frame(0,offer==0?1:2,12,3,0,offer,0,0,0,0,0,0,0,0,0,0,0,0,stats,slot);
+    }
     static void save(String file,VaultNet.Frame f)throws Exception{
         var draw=new BookPlate();
         CollectionBook.render(draw,W,H,f);
@@ -78,5 +81,30 @@ public class BookPlate extends GuiGraphics {
         VaultHud.formationChoices(cards,W,H,new VaultNet.Frame(10,2,51,3,mask,offer,0,0,0,0,0,30,0,0,0,1,2,1,
                 stats,slot,0x159,0,-1,0x51,0x12));
         ImageIO.write(cards.surface,"png",new File(args[0]+6+".png"));
+
+        // New run, first growth offer, second picker page, and the talent pane of the skills tab.
+        var opening=new BookPlate();
+        VaultView.u=VaultView.v=-1;
+        PathPanel.choices(opening,W,H,example(stats,VaultNet.PATH,slot));
+        ImageIO.write(opening.surface,"png",new File(args[0]+9+".png"));
+        int learned=Skill.FIRE.bit()|Skill.SHOCK.bit();
+        var first=new Skill.Panel(Skill.FIRE,learned,1,100,12,0,true,false,Skill.Status.READY,null,Discipline.FIRE,1,learned);
+        var rewards=new BookPlate();
+        VaultView.u=-190d/W;VaultView.v=0;
+        PathPanel.choices(rewards,W,H,example(stats,Study.preview(Study.FLARE,Study.TALENT,Study.COMET),first));
+        ImageIO.write(rewards.surface,"png",new File(args[0]+10+".png"));
+        learned|=Skill.FLARE.bit()|Skill.GLACIER.bit()|Skill.CHAIN.bit();
+        var fire=new Skill.Panel(Skill.FIRE,learned,4,76,18,0,true,false,Skill.Status.READY,Skill.FLARE,Discipline.FIRE,2,learned);
+        var build=new VaultNet.Frame(10,1,51,3,mask,0,0,0,0,0,0,52,0,0,0,1,2,1,
+                stats,fire,0x159,0,1,0x51,0x126);
+        latest.set(null,build);
+        VaultView.u=VaultView.v=-1;
+        VaultView.spellPage=1;
+        var second=new BookPlate();
+        VaultHud.spellPicker(second,W,H,fire);
+        ImageIO.write(second.surface,"png",new File(args[0]+11+".png"));
+        CollectionBook.open(-1,build);
+        CollectionBook.page(1);
+        save(args[0]+12,build);
     }
 }

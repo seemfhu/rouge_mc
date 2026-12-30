@@ -75,7 +75,9 @@ public final class IronSchoolHooks {
         int owner=p.m_19879_(),count=0;
         for(Flight f:flights.values())if(f.conjured()&&f.owner==owner&&++count>=(shot.copy()?MAX_ACTIVE-6:MAX_ACTIVE))return false;
         q.getPersistentData().m_128405_(MARK,1);
-        flights.put(q,new Flight(run.id(),run.origin,level.m_46467_(),shot.type().element,0,shot.damage(),false,true,owner,shot.hops()));
+        boolean primary=shot.primary()!=null;
+        flights.put(q,new Flight(run.id(),run.origin,level.m_46467_(),primary?shot.primary():shot.type().element,
+                primary?Raid.of(p).kit.runes:0,shot.damage(),primary,true,owner,shot.connections()>0?0:shot.hops()));
         if(level.m_7967_(q))return true;
         flights.remove(q);return false;
     }
@@ -108,7 +110,7 @@ public final class IronSchoolHooks {
         }
     }
     private static int lifetime(Flight f){
-        if(f.conjured())return f.skill==Skill.LIGHTNING?55:30;
+        if(f.conjured())return f.skill==Skill.LIGHTNING||f.skill==Skill.CHAIN?55:30;
         return f.skill==Skill.LIGHTNING?100:60;
     }
     // Only the matching native projectile in this release tick can open a new sequence.
