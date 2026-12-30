@@ -1,6 +1,7 @@
 package io.embercrypt.client;
 
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import io.embercrypt.*;
 import io.embercrypt.Navigation.*;
 import static io.embercrypt.Navigation.Surface.*;
@@ -77,10 +78,17 @@ public final class VaultView {
             if(pursuing)stop();
             return;
         }
-        if(evadeTicks>0)return;
         Point at=playerPos(),goal;
         if(water()){
             var battle=VaultNet.battle();
+            if(battle!=null&&!battle.matches(f))battle=null;
+            if(evadeTicks>0&&planned!=null&&!path.isEmpty()){
+                // A fresh warning can land on the escape route before the first
+                // wind-up finishes. Retire the old walk even if a new one fails.
+                if(WaterDodge.clear(planned,battle)
+                        &&(!WaterDodge.clear(at,battle)||WaterDodge.clear(path.peekFirst(),battle)))return;
+                stop();evadeTicks=0;
+            }
             var dodge=WaterDodge.escape(f,battle,at,VaultView::terrain);
             if(!dodge.isEmpty()){
                 stop();pursuing=true;path.addAll(dodge);planned=dodge.get(dodge.size()-1);
@@ -89,6 +97,7 @@ public final class VaultView {
                 return;
             }
         }
+        if(evadeTicks>0)return;
         var room=f.atlas()==null?null:f.atlas().node(f.node());
         int cx=room==null?f.side()*Arena.ISLE:room.x();
         int cz=f.origin()+(room==null?Arena.center(f.room()):room.z());
@@ -105,6 +114,10 @@ public final class VaultView {
             boolean weapon=stats.weapon()==Weapon.SPELL||stats.weapon().enabled()&&!stats.emptyBow();
             double range=weapon?stats.radius():f.skills().canAim()&&!f.skills().low()?Skill.RANGE:
                     f.skills().skill()==Skill.SHOCK||f.skills().reserve()==Skill.SHOCK?4:f.formations()!=0?Skill.RANGE:0;
+            if(water()){
+                formation(f,foe,at,goal,new Point(cx+.5,cz+.5),range);
+                return;
+            }
             boolean insideCourt=Arena.inCourt(f.room(),at.x()-cx-.5,at.z()-cz-.5);
             if(range<=0||insideCourt&&mc.f_91074_.m_20280_(foe)<pow(Math.max(1.4,range-.5),2)&&mc.f_91074_.m_142582_(foe)){
                 if(pursuing)stop();return;
@@ -118,6 +131,28 @@ public final class VaultView {
         var next=Navigation.route(at,goal,VaultView::terrain);
         path.clear();path.addAll(next);planned=goal;
         stalled=0;best=Double.MAX_VALUE;
+    }
+    private static void formation(VaultNet.Frame f,Entity foe,Point at,Point goal,Point center,double reach){
+        var alerts=VaultNet.battle();
+        if(alerts!=null&&!alerts.matches(f))alerts=null;
+        if(pursuing&&lastPrey==f.hunt()&&chaseTicks-->0
+                &&(path.isEmpty()||WaterDodge.clear(path.peekFirst(),alerts)))return;
+        var mc=Minecraft.m_91087_();
+        Weapon w=f.stats().weapon();
+        var others=new ArrayList<Point>(4);
+        if(w==Weapon.AXE||w==Weapon.BOW||w==Weapon.SPELL){
+            int y=ground();
+            var zone=new AABB(center.x()-9.5,y-3,center.z()-9.5,center.x()+9.5,y+4,center.z()+9.5);
+            for(var m:mc.f_91073_.m_45976_(Mob.class,zone)){
+                if(m==foe||!m.m_6084_()||!mc.f_91074_.m_142582_(m))continue;
+                others.add(new Point(m.m_20185_(),m.m_20189_()));
+                if(others.size()==8)break;
+            }
+        }
+        var next=WaterStyle.route(w,reach,at,goal,others,center,mc.f_91074_.m_142582_(foe),alerts,VaultView::terrain);
+        if(next.isEmpty()||!next.get(0).equals(path.peekFirst())){stalled=0;best=Double.MAX_VALUE;}
+        path.clear();path.addAll(next);planned=path.peekLast();
+        pursuing=true;lastPrey=f.hunt();chaseTicks=4;
     }
     private static void showBook(int id){
         suspend();sheet=spellMenu=false;book=true;

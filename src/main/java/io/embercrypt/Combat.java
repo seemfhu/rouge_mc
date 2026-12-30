@@ -119,18 +119,18 @@ final class Combat {
                 ||p.m_6117_()||p.f_36096_!=p.f_36095_)return new State(null,stats);
         var guards=Raid.guards(p,run.id(),max(8,stats.radius()));
         if(guards.isEmpty())return new State(null,stats);
-        Mob target=guards.get(0);
+        Mob target=Awakening.target(p,guards,stats.radius(),w);
         face(p,target);
         if(kit.attack<=0&&p.m_20280_(target)<=stats.radius()*stats.radius()){
             boolean fired;
             if(w==Weapon.SPELL){
-                fired=Raid.of(p).dive.launch(p,run,target);
+                fired=Raid.of(p).dive.style.launch(p,run,target);
             }else{
                 var hit=DamageRules.Hit.roll(stats,kit,run,0);
                 if(w==Weapon.BOW){
                     int punch=EnchantmentHelper.m_44843_(Enchantments.f_44989_,stack);
                     boolean flame=EnchantmentHelper.m_44843_(Enchantments.f_44990_,stack)>0;
-                    fired=shoot(p,target,stack,new Ammo(-2,null),hit,CombatStats.arrowDamage(kit.blessings,power),punch,flame);
+                    fired=Raid.of(p).dive.style.volley(p,guards,target,stack,hit,power,punch,flame);
                 }else fired=melee(p,target,stack,null,hit);
             }
             if(fired){
@@ -151,35 +151,36 @@ final class Combat {
                     p.m_20189_()*(1-u)+mob.m_20189_()*u,2,.05,.07,.05,.01);
             }
         }
-        // Keep the vanilla player attack, its item hooks, durability and damage events.
+        // Keep the vanilla attack and all its item hooks. Only VaultWear cancels modern weapon wear.
         // No fallback hurt() when a Forge listener rejects the attack.
         DamageRules.strike(p,mob,hit);
         return true;
     }
     private static boolean shoot(ServerPlayer p,Mob mob,ItemStack bow,Ammo ammo,DamageRules.Hit hit){
-        return shoot(p,mob,bow,ammo,hit,3,0,false);
-    }
-    private static boolean shoot(ServerPlayer p,Mob mob,ItemStack bow,Ammo ammo,DamageRules.Hit hit,
-                                 double damage,int punch,boolean flame){
+
         if(ammo.count==0||ammo.count>0&&(ammo.first==null||ammo.first.m_41619_()))return false;
         var level=p.m_284548_();
         var arrow=new Arrow(level,p);
+        arrow.m_36781_(3);
+        aim(arrow,p,mob,hit,true);
+        if(!level.m_7967_(arrow))return false;
+        if(ammo.count>0){
+            ammo.first.m_41774_(1);p.m_150109_().m_6596_();
+            bow.m_41622_(1,p,who->who.m_21190_(HAND));
+        }
+        release(p);
+        return true;
+    }
+    static void aim(AbstractArrow arrow,ServerPlayer p,Mob mob,DamageRules.Hit hit,boolean primary){
         double dx=mob.m_20185_()-p.m_20185_(),dz=mob.m_20189_()-p.m_20189_();
         double flight=hypot(dx,dz)/3;
         double dy=(mob.m_20186_()+mob.m_20188_())*.5-p.m_20188_()+.1+.025*flight*max(0,flight-1);
         arrow.m_6686_(dx,dy,dz,3f,0f);
-        arrow.m_36781_(damage);
-        if(punch>0)arrow.m_36735_(punch);
-        if(flame)arrow.m_20254_(100);
         arrow.f_36705_=AbstractArrow.Pickup.DISALLOWED;
-        DamageRules.mark(arrow,hit,level.m_46467_());
-        if(!level.m_7967_(arrow))return false;
-        if(ammo.count>0){
-            ammo.first.m_41774_(1);p.m_150109_().m_6596_();
-        }
-        if(ammo.count>0||ammo.count==-2&&!p.m_7500_())bow.m_41622_(1,p,who->who.m_21190_(HAND));
-        level.m_6263_(null,p.m_20185_(),p.m_20186_(),p.m_20189_(),SoundEvents.f_11687_,SoundSource.PLAYERS,.75f,1f);
+        DamageRules.mark(arrow,hit,p.m_284548_().m_46467_(),primary);
+    }
+    static void release(ServerPlayer p){
+        p.m_284548_().m_6263_(null,p.m_20185_(),p.m_20186_(),p.m_20189_(),SoundEvents.f_11687_,SoundSource.PLAYERS,.75f,1f);
         p.m_21011_(HAND,true);
-        return true;
     }
 }

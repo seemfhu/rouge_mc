@@ -6,7 +6,8 @@ import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.*;
-import net.minecraft.world.entity.projectile.Arrow;
+import net.minecraft.world.entity.projectile.AbstractArrow;
+import net.minecraft.world.item.ItemStack;
 import net.minecraftforge.event.entity.living.*;
 import net.minecraftforge.eventbus.api.*;
 import net.minecraftforge.fml.common.Mod;
@@ -38,25 +39,42 @@ public final class DamageRules {
         final Mob target;
         final Hit hit;
         DamageSource primary;
+        ItemStack protectedStack;
         Swing(ServerPlayer player,Mob target,Hit hit){
             this.player=player;this.target=target;this.hit=hit;
         }
     }
-    private record Flight(Hit hit,long tick){}
+    private static final class Flight {
+        final Hit hit;
+        final long tick;
+        final boolean primary;
+        int contacts;
+        Flight(Hit hit,long tick,boolean primary){this.hit=hit;this.tick=tick;this.primary=primary;}
+    }
     private static final ThreadLocal<Swing> ACTIVE=new ThreadLocal<>();
     // No level, owner or projectile in values. An orphan reloaded from disk is inert.
-    private static final Map<Arrow,Flight> FLIGHTS=new WeakHashMap<>();
-    static void mark(Arrow arrow,Hit h,long time){
-        arrow.getPersistentData().m_128405_(MARK,1);FLIGHTS.put(arrow,new Flight(h,time));
+    private static final Map<AbstractArrow,Flight> FLIGHTS=new WeakHashMap<>();
+    static void mark(AbstractArrow arrow,Hit h,long time){mark(arrow,h,time,true);}
+    static void mark(AbstractArrow arrow,Hit h,long time,boolean primary){
+        arrow.getPersistentData().m_128405_(MARK,1);FLIGHTS.put(arrow,new Flight(h,time,primary));
     }
     static void strike(ServerPlayer p,Mob target,Hit hit){
         var previous=ACTIVE.get();
-        ACTIVE.set(new Swing(p,target,hit));
+        var swing=new Swing(p,target,hit);
+        var run=EmberCrypt.current(p.m_284548_());
+        if(run!=null&&run.modern()&&run.phase()==Journey.Phase.COMBAT
+                &&(hit.stats.weapon()==Weapon.SWORD||hit.stats.weapon()==Weapon.AXE))
+            swing.protectedStack=p.m_21205_();
+        ACTIVE.set(swing);
         try{p.m_5706_(target);}
         finally{if(previous==null)ACTIVE.remove();else ACTIVE.set(previous);}
     }
+    public static boolean keepsEdge(LivingEntity actor,ItemStack stack){
+        var swing=ACTIVE.get();
+        return swing!=null&&actor==swing.player&&stack!=null&&stack==swing.protectedStack;
+    }
     private static boolean marked(Entity e){
-        return e instanceof Arrow a&&a.getPersistentData().m_128441_(MARK);
+        return e instanceof AbstractArrow a&&a.getPersistentData().m_128441_(MARK);
     }
     private static boolean melee(DamageSource s){
         var swing=ACTIVE.get();
@@ -71,7 +89,7 @@ public final class DamageRules {
             var swing=ACTIVE.get();
             if(swing.target!=mob)return null;
             h=swing.hit;
-        }else if(s.m_7640_() instanceof Arrow a&&marked(a)){
+        }else if(s.m_7640_() instanceof AbstractArrow a&&marked(a)){
             var flight=FLIGHTS.get(a);
             if(flight==null||p.m_284548_().m_46467_()-flight.tick>40)return null;
             h=flight.hit;
@@ -138,7 +156,10 @@ public final class DamageRules {
             float factor=1;
             if(!nativeRoll&&blessings.critChance()>0)
                 factor=Criticals.fallback(blessings.critChance(),blessings.critDamage(),ThreadLocalRandom.current().nextInt(100));
-            e.setAmount(e.getAmount()*blessings.power()*factor);
+            var shot=s.m_7640_() instanceof AbstractArrow a?FLIGHTS.get(a):null;
+            boolean firstArrow=shot!=null&&shot.primary&&shot.contacts==0;
+            float awakened=raid.dive==null?1:raid.dive.style.scale(p,mob,melee(s),firstArrow);
+            e.setAmount(e.getAmount()*blessings.power()*factor*awakened);
             CritTrace.track(e,raid.feedback,nativeRoll,factor);
             return;
         }
@@ -155,13 +176,20 @@ public final class DamageRules {
         if(heal>0&&p.m_21223_()<p.m_21233_())p.m_5634_(heal);
         var raid=Raid.of(p);
         if(raid.kit.blessings.active()){
-            raid.echo(p,(Mob)m,hit.stats().weapon(),e.getAmount());
+            var flight=s.m_7640_() instanceof AbstractArrow arrow?FLIGHTS.get(arrow):null;
+            if(flight==null||flight.primary&&flight.contacts==0)
+                raid.echo(p,(Mob)m,hit.stats().weapon(),e.getAmount());
+            else if(raid.dive!=null&&flight.primary&&raid.kit.blessings.rank(Blessings.Card.FRAG)>0)
+                raid.dive.style.fragment((Mob)m);
         }else{
             raid.skills.effects.stars.strike(p,EmberCrypt.session(p.m_284548_()),raid.kit,(Mob)m);
             raid.skills.effects.stars.weaponHit(p,EmberCrypt.session(p.m_284548_()),raid.kit,(Mob)m,hit.stats().weapon());
             raid.skills.effects.weaponHit(p,EmberCrypt.session(p.m_284548_()),raid.kit,(Mob)m);
         }
         if(hit.critical)p.m_284548_().m_8767_(ParticleTypes.f_123797_,m.m_20185_(),m.m_20188_(),m.m_20189_(),13,.28,.26,.28,.09);
-        if(s.m_7640_() instanceof Arrow arrow)FLIGHTS.remove(arrow);
+        if(s.m_7640_() instanceof AbstractArrow arrow){
+            var shot=FLIGHTS.get(arrow);
+            if(shot!=null&&++shot.contacts>arrow.m_36796_())FLIGHTS.remove(arrow);
+        }
     }
 }

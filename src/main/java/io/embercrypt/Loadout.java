@@ -24,17 +24,28 @@ public final class Loadout {
     private static final AtomicInteger NEXT=new AtomicInteger();
     private List<Candidate> offered=List.of();
     private Weapon mode=Weapon.OTHER;
-    private int origin,source=-1,hand=-1,previous=-1,slots;
+    private int origin,source=-1,hand=-1,previous=-1,park=-1;
+    private Weapon.BookView book=Weapon.NO_BOOK;
+    private float power=1;
     private String key="";
     private ItemStack live,displaced;
     public Weapon weapon(){return mode;}
-    public int bookSlots(){return slots;}
+    public int bookSlots(){return book.slots();}
+    public Skill affinity(){return book.affinity();}
+    public float spellPower(){return power;}
 
     private static boolean bar(int slot){return slot>=0&&slot<9;}
     private static boolean usable(int slot){return slot>=0&&slot<36||slot==OFFHAND;}
     private static boolean permitted(Weapon w){return w.enabled()||w==Weapon.SPELL;}
     private static ItemStack stack(ServerPlayer p,int slot){
         return slot==WORN?Weapon.Books.worn(p):p.m_150109_().m_8020_(slot);
+    }
+    // A worn book stays in Curios. Never park a weapon in the offhand, where its
+    // modifiers might activate. Prefer selecting a free hotbar slot without a swap.
+    private static int free(Inventory bag){
+        if(bar(bag.f_35977_)&&bag.m_8020_(bag.f_35977_).m_41619_())return bag.f_35977_;
+        for(int i=0;i<36;i++)if(bag.m_8020_(i).m_41619_())return i;
+        return -1;
     }
     private static void swap(Inventory bag,int a,int b){
         ItemStack first=bag.m_8020_(a),second=bag.m_8020_(b);
@@ -68,6 +79,7 @@ public final class Loadout {
             if(i==selected||i>=0&&!usable(i)&&i!=WORN)continue;
             int slot=i<0?selected:i;
             if(!usable(slot)&&slot!=WORN)continue;
+            if(slot==WORN&&(empty<0||empty==OFFHAND))continue;
             ItemStack item=stack(p,slot);
             if(item==null||item.m_41619_()){
                 if(slot!=WORN&&empty<0)empty=slot;
@@ -89,13 +101,16 @@ public final class Loadout {
                     !ItemStack.m_150942_(c.choice.icon,item))return false;
             Inventory bag=p.m_150109_();
             if(!bar(bag.f_35977_))return false;
-            previous=bag.f_35977_;source=c.slot;hand=bar(source)?source:previous;
-            if(source!=WORN&&hand!=source){
+            int from=c.slot==WORN?free(bag):c.slot;
+            if(from<0)return false; // Inventory changed since the offer.
+            previous=bag.f_35977_;source=c.slot;hand=bar(from)?from:previous;
+            park=hand==from?-1:from;
+            if(park>=0){
                 displaced=bag.m_8020_(hand);
-                swap(bag,source,hand);
+                swap(bag,park,hand);
             }
+            sync(p,hand,park>=0);
             track(p,item);
-            sync(p,hand,source!=WORN&&source!=hand);
             remember(p);
             return true;
         }
@@ -103,7 +118,8 @@ public final class Loadout {
     }
     private void track(ServerPlayer p,ItemStack item){
         live=item;mode=Weapon.of(item);key=Weapon.key(item);
-        slots=mode==Weapon.SPELL?Weapon.Books.capacity(item):0;
+        book=mode==Weapon.SPELL?Weapon.book(item):Weapon.NO_BOOK;
+        power=mode==Weapon.SPELL?Weapon.Power.multiplier(p,book):1;
         offered=List.of();ACTIVE.put(p,this);
     }
     private void remember(ServerPlayer p){
@@ -112,6 +128,7 @@ public final class Loadout {
         t.m_128405_(KEY+"active",1);t.m_128405_(KEY+"origin",origin);
         t.m_128405_(KEY+"source",source);t.m_128405_(KEY+"hand",hand);
         t.m_128405_(KEY+"previous",previous);
+        t.m_128405_(KEY+"park",park+1);
         t.m_128359_(KEY+"item",key);
         t.m_128359_(KEY+"swap",displaced==null?"":Weapon.key(displaced));
     }
@@ -124,41 +141,51 @@ public final class Loadout {
         if(!bar(h)||!bar(old)||(!usable(src)&&src!=WORN)||bar(src)&&src!=h)return;
         ItemStack item=stack(p,src==WORN?WORN:h);
         if(!permitted(Weapon.of(item))||!Weapon.key(item).equals(t.m_128461_(KEY+"item")))return;
-        if(src==WORN&&Weapon.of(item)!=Weapon.SPELL)return;
+        if(src==WORN&&(Weapon.of(item)!=Weapon.SPELL||!stack(p,h).m_41619_()))return;
         source=src;hand=h;previous=old;
-        if(source!=WORN&&source!=hand&&t.m_128461_(KEY+"swap").equals(Weapon.key(stack(p,source))))
-            displaced=stack(p,source);
-        track(p,item);sync(p,hand,false);
+        // Before 2.1 carried stacks used their source as the swap destination.
+        int saved=src==WORN?t.m_128451_(KEY+"park")-1:src;
+        if(((saved>=9&&saved<36)||(saved==OFFHAND&&src==OFFHAND))&&
+                t.m_128461_(KEY+"swap").equals(Weapon.key(stack(p,saved)))){
+            park=saved;displaced=stack(p,saved);
+        }
+        sync(p,hand,false);track(p,item);
     }
     /** Called before any targeting or attack. Stop if the weapon broke or left the inventory. */
     public boolean maintain(ServerPlayer p){
         if(hand<0)return false;
         ItemStack current=stack(p,source==WORN?WORN:hand);
-        if((current!=live&&mode!=Weapon.FIST)||Weapon.of(current)!=mode){
+        boolean occupied=source==WORN&&!stack(p,hand).m_41619_();
+        if(occupied||(current!=live&&mode!=Weapon.FIST)||Weapon.of(current)!=mode){
             // Don't fight a player dragging an item in an open menu. Once closed,
             // an actual move inside the bag can be reversed without cloning the item.
             if(p.f_36096_!=p.f_36095_)return false;
             if(source!=WORN&&mode!=Weapon.FIST&&Weapon.of(live)==mode){
                 for(int i=0;i<=OFFHAND;i++)if(usable(i)&&i!=hand&&stack(p,i)==live){
                     swap(p.m_150109_(),i,hand);
-                    sync(p,hand,true);return true;
+                    sync(p,hand,true);
+                    if(mode==Weapon.SPELL)power=Weapon.Power.multiplier(p,book);
+                    return true;
                 }
             }
             release(p);return false;
         }
-        sync(p,hand,false);return true;
+        sync(p,hand,false);
+        if(mode==Weapon.SPELL)power=Weapon.Power.multiplier(p,book);
+        return true;
     }
     /** Undo our own swap only if no other item would be displaced by doing so. */
     public void release(ServerPlayer p){
         ACTIVE.remove(p,this);offered=List.of();
         if(hand<0)return;
-        boolean undo=displaced!=null&&stack(p,source)==displaced&&
-                (stack(p,hand)==live||stack(p,hand).m_41619_());
-        if(undo)swap(p.m_150109_(),source,hand);
+        boolean undo=park>=0&&displaced!=null&&stack(p,park)==displaced&&
+                (stack(p,hand).m_41619_()||source!=WORN&&stack(p,hand)==live);
+        if(undo)swap(p.m_150109_(),park,hand);
         sync(p,previous,undo);
         var t=p.getPersistentData();
         if(t!=null)t.m_128405_(KEY+"active",0);
-        hand=source=previous=-1;slots=0;mode=Weapon.OTHER;live=displaced=null;key="";
+        hand=source=previous=park=-1;book=Weapon.NO_BOOK;power=1;
+        mode=Weapon.OTHER;live=displaced=null;key="";
     }
     /** Forge already detached the stack before ItemTossEvent. Cancellation alone would delete it. */
     @SubscribeEvent(priority=EventPriority.LOWEST)

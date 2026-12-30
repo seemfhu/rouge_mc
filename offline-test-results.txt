@@ -1,10 +1,10 @@
-EmberCrypt 2.0.0-alpha.3 | OpenJDK 21 compiler | Java 17 bytecode | protocol 25
-tools/build.py succeeded. All 60 test suites passed directly against the packaged JAR with -Xverify:all.
-597 unique archive entries. README, license, compiled classes, and resources verified byte-for-byte.
+EmberCrypt 2.1.0 | OpenJDK 21 compiler | Java 17 bytecode | protocol 26
+tools/build.py succeeded. All 64 test suites passed directly against the packaged JAR with -Xverify:all.
+608 unique archive entries. README, license, compiled classes, and resources verified byte-for-byte.
 Tests use offline Forge, Minecraft and optional mod fixtures. They do not test a real Minecraft client,
 Forge startup, production Mixin weaving, GPU rendering, multiplayer latency or external mod JARs.
 Legacy scenario tests cover compatibility code. WaterRun, WaterDodge, WaterRoute, WaterHud, Loadout,
-BlessingCrit, CritTrace, Tide, Bloom and Passage cover the new campaign or shared travel behavior.
+Awakening, WaterStyle, WaterSquad, SpellGear, BlessingCrit, CritTrace, Tide, Bloom and Passage cover this release.
 Static interface checks against compiled Apothic Attributes 1.3.7 and ImpactNumbers 0.1.15 passed.
 EGL software GL validation: all three passage shader paths linked. Revealed area increased monotonically from
 0 to 96000 pixels on a 400x240 test image. This is not an in-game recording.
@@ -12,7 +12,7 @@ The packaged bloom class and GLSL were exercised through a JNI test adapter on M
 OpenGL 3.2 and 4.5 against a simulated world texture. GPU state and alpha were preserved. No GL errors.
 Verified soft and vivid settings, neutral/dark controls, amber/cyan hue, falloff, scissor/stencil bypass,
 repeatability and resize (960x540, 161x119, 1299x731, 1583x1451). No physical GPU or modpack tested.
-fdc9ff8f6fad341ef06a5d8f2dacd1fd729eb465f6ee3cc9922ea3886e873103  EmberCrypt-2.0.0-alpha.3-Forge-1.20.1.jar
+1806b2202b9a3c55e8db08b281a1608d95cd268c52a8c86f7243f4540a3364b6  EmberCrypt-2.1.0-Forge-1.20.1.jar
 
 [AimTest]
 Pass (test doubles): mouse-to-body projection, range, Tab press/release, style choices and route buttons.
@@ -27,6 +27,8 @@ Pass: 8000 random floors, 6 to 11 rooms, no overlapping rows, stranded nodes or 
 Pass (server doubles): 36 visits with cache eviction, 20 distinct services, saved routes, packets, lift migration, blocked skips and one passive per floor.
 [AtlasWalkTest]
 Pass (client doubles): 158 automatic atlas trips, 39519 motion ticks, 4 schools, growth and rune gates, auto exits, compact route clicks, disabled old keys, all eight tiers, shifted replay origin and +18% acceleration.
+[AwakeningTest]
+Pass: melee chains, parry, native speed, scoped durability, real volleys, pierce, single-target returns, four affinities, refunds and 256 drafts through all 48 cards.
 [BlessingCritTest]
 Pass (event doubles): manual steering with auto attacks, enchanted free arrows, weapon, spell and secondary damage before native crit, fallback, cleanup and display modes.
 [BloomTest]
@@ -126,6 +128,8 @@ Pass: 72 specialization paths, awakening cap, cross-training, exclusive spells, 
 Pass (HUD doubles): specializations, 2/3-way choices, charge, sets, passive bonuses, awakening, J isolation, two equipped slots and compact layouts.
 [SpecIronTest]
 Pass (Iron API doubles): eight specialization volleys, target spread, homing, radii, Grove healing, Pyre trigger, split and echo limits.
+[SpellGearTest]
+Pass: Iron book slots, weighted affinities, optional power, nonmutating reads, worn hand reservation, reconnect and no-loss release.
 [StudyTest]
 Pass: four paths, 256 eight-floor runs with full and fallback spell pools, linked offers, talent cap, two equipped slots, stale hands, legacy saves and cooldowns.
 [ThreatHudTest]
@@ -137,10 +141,14 @@ Pass (test doubles): 46 automatic trips with prebuilt floors and inertial input,
 [WaterDodgeTest]
 Pass: automatic water dodge, five footprints, impact timing, overlapping casts, walls, water, court bounds, reach and scan limits.
 [WaterHudTest]
-Water HUD OK: item names, hover, keys, clicks, stale offers and completion in 4 resolutions
+Water HUD OK: grouped gear, stable ids, passive and evolution cards, all details, hover, keys, clicks and completion in 4 resolutions
 [WaterRouteTest]
 Pass: 128 water routes, 9447 path steps, both banks, manual detours, party receipts and same-seed lifts.
 [WaterRunTest]
 Pass (water campaign): global keepInventory command, isolated save, starter equipment, sprint modifier, veto, fresh after death and restart, 4 weapon pools, evolution gates, draft persistence and packet.
+[WaterSquadTest]
+Pass: 486 generated spawns, 8 floors, both gate orders, headroom, ground, isolation, approach, 87/71 monsters.
+[WaterStyleTest]
+Pass: sword reach, axe clusters, bow spacing, caster sidesteps, terrain, red zones, controls, inertial recovery.
 [WildPatternsTest]
 Pass (open court): 16 new boss moves, 6144 snapshots at multiple headings, ranges and phases with counterplay, shared timers and reachable escape samples.

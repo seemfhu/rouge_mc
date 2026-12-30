@@ -192,13 +192,36 @@ enum Bestiary {
         if(Moon.city(map)&&map.tier()==Moon.TIER)return LUNAR;
         return boss(map.tier(),origin/2,alternate);
     }
+    // Keep the seeded opening pair/trio, then add a small second line. Every
+    // body arrives at the start, so split arrows and ricochets have targets.
+    private static final Bestiary[][] DOCK_SUPPORT={
+        {MITE},{SPINNER},{BLADE,IMP},{HOUND},{BURROW,BREWER},{IMP},{SEER,MITE},{SPINNER,COAL}
+    };
+    private static final Bestiary[][] SLUICE_PATROLS={
+        {LANCER,BREWER,SPINNER}, {ARCHER,WARDEN,HOUND},
+        {LANCER,BREWER,IMP}, {ARCHER,WARDEN,HOUND,SEER},
+        {LANCER,BREWER,BURROW,COAL}, {ARCHER,WARDEN,SPINNER,REAPER},
+        {LANCER,BREWER,MITE,MAUL}, {ARCHER,WARDEN,IMP,HERALD}
+    };
+    private static final Bestiary[] ESCORTS={MITE,HOUND,ARCHER,IMP,COAL,LANCER,BURROW,SEER};
     static List<Bestiary> mapParty(Atlas map,int origin,Branch role){
         if(Moon.series(map.seed())){
             int tier=map.tier();
             return switch(role){
-                case HALL -> party(tier*3,origin/2,0);
-                case HUNT -> tier%2==0?List.of(LANCER,BREWER):List.of(ARCHER,WARDEN);
-                case BOSS -> List.of(mapBoss(map,origin,false));
+                case HALL -> {
+                    var patrol=new ArrayList<>(party(tier*3,origin/2,0));
+                    Collections.addAll(patrol,DOCK_SUPPORT[tier]);
+                    yield List.copyOf(patrol);
+                }
+                case HUNT -> List.of(SLUICE_PATROLS[tier]);
+                case BOSS -> {
+                    var chief=mapBoss(map,origin,false);
+                    yield switch(tier){
+                        case 3 -> List.of(chief,SPINNER);
+                        case 5 -> List.of(chief,WARDEN);
+                        default -> List.of(chief);
+                    };
+                }
                 default -> List.of();
             };
         }
@@ -229,8 +252,12 @@ enum Bestiary {
     }
     static List<Bestiary> party(Journey run){
         if(Moon.city(run.atlas())&&Moon.gate(run.node())&&Moon.gates(run.visited())>0
-                &&Moon.first(run.visited())!=run.node())return List.of(run.modern()&&run.atlas().tier()!=Moon.TIER?
-                        HUNTERS[Math.floorMod(run.seed()+run.atlas().tier(),HUNTERS.length)]:LOCKKEEPER);
+                &&Moon.first(run.visited())!=run.node()){
+            if(!run.modern())return List.of(LOCKKEEPER);
+            int tier=run.atlas().tier();
+            Bestiary captain=tier==Moon.TIER?LOCKKEEPER:HUNTERS[floorMod(run.seed()+tier,HUNTERS.length)];
+            return List.of(captain,ESCORTS[tier]);
+        }
         return run.atlas()==null?party(run.id(),run.origin,run.side()):mapParty(run.atlas(),run.origin,run.role());
     }
     static Bestiary identify(Set<String> tags){
@@ -247,7 +274,16 @@ enum Bestiary {
     }
     String placed(int room,int origin,int x,int z,int slot,net.minecraft.server.level.ServerLevel level){
         if(leader())z-=2;
-        else{x+=slot==0?-3:slot==1?3:0;z-=slot==2?6:3;}
+        // The gate mouths at z = +/-6 must be clear for either approach.
+        // Original hall slots and every legacy formation keep their offsets.
+        else switch(slot){
+            case 0 -> {x-=3;z-=3;}
+            case 1 -> {x+=3;z-=3;}
+            case 2 -> {if(room%3==1){x-=3;z+=3;}else z-=6;}
+            case 3 -> {if(room%3==1){x+=3;z+=3;}else{x-=5;z++;}}
+            case 4 -> {x+=5;z++;}
+            default -> throw new IllegalArgumentException("Unexpected guard slot "+slot);
+        }
         int hp=health(room/3);
         String color=leader()?"gold":stop>=5?"aqua":"white";
         String gear=weapon.isEmpty()?"":",HandItems:[{id:\"minecraft:"+weapon+"\",Count:1b},{}],HandDropChances:[0f,0f]";

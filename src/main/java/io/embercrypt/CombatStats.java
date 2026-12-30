@@ -17,8 +17,12 @@ public record CombatStats(Weapon weapon,Doctrine style,int normal,int reach,int 
         var blessings=kit.blessings;
         boolean ranged=w==Weapon.BOW,spell=w==Weapon.SPELL;
         int interval=blessings.interval(spell?16:w.ticks);
-        // The real attack speed already includes haste. Wait for a full vanilla attack.
-        if(!ranged&&!spell&&w.enabled())interval=max(interval,(int)min(1200,ceil(20/max(.01,speed)-.5)));
+        // The actual attribute includes the held item's speed, affixes and haste.
+        // Keep the weapon fully charged. Bound extreme modded attack rates separately.
+        if(!ranged&&!spell&&w.enabled()){
+            int floor=w==Weapon.AXE?12:w==Weapon.SWORD?8:14;
+            interval=max(blessings.interval(floor),(int)min(1200,ceil(20/max(.01,speed)-.5)));
+        }
         // A launch-speed estimate only. Scale the actual impact in DamageRules.
         float base=spell?blessings.arcane():ranged?(float)(3*arrowDamage(blessings,bowPower)):w.enabled()?(float)max(0,attack):0;
         return new CombatStats(w,Doctrine.NONE,round(100*base*blessings.power()),spell?1400:w.reach,

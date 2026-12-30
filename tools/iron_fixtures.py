@@ -40,6 +40,8 @@ public class AbstractSpell{
  private final String id;
  public AbstractSpell(String key){id=key;}
  public boolean enabled=true;
+ public SchoolType school=new SchoolType("ender");
+ public SchoolType getSchoolType(){return school;}
  public String getSpellId(){return id;}
  public boolean isEnabled(){return enabled;}
  public int getMinLevel(){return 1;}
@@ -156,6 +158,8 @@ api('particle.BlastwaveParticleOptions','''public class BlastwaveParticleOptions
 }''')
 api('api.util.Utils','''public class Utils {
  public static int tremors;
+ public static net.minecraft.world.item.ItemStack worn;
+ public static net.minecraft.world.item.ItemStack getPlayerSpellbookStack(net.minecraft.world.entity.player.Player player){return worn;}
  public static void createTremorBlock(net.minecraft.world.level.Level l,net.minecraft.core.BlockPos p,float speed){tremors++;}
 }''')
 for path,proj,ctor,fields in [
@@ -170,4 +174,31 @@ import net.minecraft.world.level.Level;
 public class '''+proj+''' extends AbstractMagicProjectile {
  '''+fields+'''
  public '''+proj+'''(Level w,'''+ctor+'''){super(w,p);}
+}''')
+
+# Spellbook profile API. Only visible on the optional Iron test classpath.
+api('api.item.ISpellbook','public interface ISpellbook {}')
+api('item.SpellBook','''public class SpellBook extends net.minecraft.world.item.Item implements io.redspace.ironsspellbooks.api.item.ISpellbook {
+ public int getMaxSpellSlots(){return 8;}
+}''')
+api('api.spells.SchoolType','''import net.minecraft.resources.ResourceLocation;
+public record SchoolType(String school){
+ public ResourceLocation getId(){return new ResourceLocation("irons_spellbooks",school);}
+}''')
+api('api.spells.SpellSlot','''public record SpellSlot(AbstractSpell spell,int level){
+ public AbstractSpell getSpell(){return spell;}
+ public int getLevel(){return level;}
+}''')
+api('api.spells.ISpellContainer','''import java.util.*;
+import net.minecraft.world.item.ItemStack;
+public interface ISpellContainer{
+ Map<Integer,ISpellContainer> samples=new HashMap<>();
+ int getMaxSpellCount();
+ List<SpellSlot> getActiveSpells();
+ static ISpellContainer get(ItemStack stack){
+   if(stack.type==999)throw new IllegalStateException("Damaged book data");
+   // Older containers can migrate their NBT upon reading.
+   stack.wear++;
+   return samples.get(stack.type);
+ }
 }''')

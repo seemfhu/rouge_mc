@@ -24,6 +24,7 @@ final class Encounter {
         final Bestiary kind;
         final FoeMotion walk=new FoeMotion();
         int phase=1,index,casts,rest,wait,delay,remaining,strafe;
+        int chilled,frozen;
         List<Cast> zones=List.of();
         Actor(Bestiary kind,int delay){this.kind=kind;this.delay=delay;}
     }
@@ -35,6 +36,12 @@ final class Encounter {
         Actor actor=actors.get(m.m_19879_());
         return actor!=null&&actor.kind.leader()&&actor.rest>0&&m.m_6084_()
             &&m.m_19880_().contains("ec_guard_"+room)&&Bestiary.identify(m.m_19880_())==actor.kind;
+    }
+    void chill(Mob mob,int duration,boolean root){
+        Actor actor=actors.get(mob.m_19879_());
+        if(actor==null)return;
+        actor.chilled=max(duration,actor.chilled);
+        if(root&&!actor.kind.leader())actor.frozen=max(actor.frozen,12);
     }
     void reset(){
         actors.clear();room=-1;location=0;spacing=0;previous=null;lastTick=Long.MIN_VALUE;
@@ -131,6 +138,8 @@ final class Encounter {
         Bestiary kind=a.kind;
         boolean locked=!a.zones.isEmpty();
         double speed=locked||a.rest>0?0:kind.speed*(1+.09*(a.phase-1));
+        if(a.frozen>0){speed=0;a.frozen--;}
+        if(a.chilled>0){speed*=kind.leader()?.78:.58;a.chilled--;}
         // Skirmishers take a short lateral step only after the full punish window.
         boolean reposition=a.strafe>0&&!locked&&a.rest==0;
         int direction=reposition?((a.index&1)==0?1:-1):0;
@@ -160,7 +169,7 @@ final class Encounter {
         if(a.delay>0){a.delay--;return;}
         if(!visible||!m.m_142582_(p)||spacing>0)return;
         // Count committed attacks, not attempts. A phase change must not postpone the third cast.
-        boolean surge=(kind==Bestiary.LUNAR||r.modern()&&r.node()==Moon.BOSS)&&Moon.city(r.atlas())&&Moon.gates(r.visited())==1&&a.casts%3==2;
+        boolean surge=(kind==Bestiary.LUNAR||r.modern()&&kind.rank==Bestiary.Rank.BOSS&&r.node()==Moon.BOSS)&&Moon.city(r.atlas())&&Moon.gates(r.visited())==1&&a.casts%3==2;
         Move move=surge?Move.SURGE:kind.pattern(a.phase,a.index,false);
         boolean selfArea=move==Move.QUAKE||move==Move.HAMMER||move==Move.WARD;
         boolean far=d>move.reach-.2;
@@ -208,13 +217,10 @@ final class Encounter {
             // Each attack is a single hit, including the centre of overlapping lanes.
             for(var cast:a.zones)if(cast.contains(player.m_20185_(),player.m_20189_())){
                 var source=new DamageSource(level.m_9598_().m_175515_(Registries.f_268580_).m_246971_(MOB_ATTACK),m);
-                float scale=1;
-                if(r.modern()){
-                    var b=Raid.of(player).kit.blessings;
-                    if(b.weapon()==Weapon.SWORD||b.weapon()==Weapon.AXE||b.weapon()==Weapon.FIST)
-                        scale-=.07f*b.rank(Blessings.Card.PARRY);
-                }
-                player.m_6469_(source,amount*scale);
+                var style=r.modern()?Raid.of(player).dive.style:null;
+                float scaled=style==null?amount:style.defend(amount);
+                boolean landed=scaled<=0||player.m_6469_(source,scaled);
+                if(landed&&style!=null&&Raid.valid(player))style.retaliate(player,r,m);
                 break;
             }
         }

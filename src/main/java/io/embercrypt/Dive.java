@@ -2,10 +2,8 @@ package io.embercrypt;
 
 import java.util.*;
 import java.util.concurrent.ThreadLocalRandom;
-import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Mob;
 import static io.embercrypt.Blessings.Card.*;
 import static io.embercrypt.Journey.Phase.*;
@@ -19,28 +17,21 @@ final class Dive {
     private final CompoundTag data;
     private VaultNet.Water panel;
     private VaultNet.Frame last;
-    private int strikes;
-    private record Impact(Mob mob,Weapon weapon){}
-    private final Deque<Impact> hits=new ArrayDeque<>();
-    private final List<Bolt> bolts=new ArrayList<>();
-    private static final class Bolt {
-        final Mob target;
-        double x,y,z;
-        int age;
-        Bolt(ServerPlayer p,Mob m){
-            target=m;x=p.m_20185_();y=p.m_20188_()-.24;z=p.m_20189_();
-        }
+    final Awakening style;
+    private void equipped(){
+        build.equip(gear.weapon(),gear.bookSlots());
+        build.focus(gear.spellPower(),gear.affinity());
     }
     Dive(ServerPlayer p,Kit kit,CompoundTag data,int origin){
         this.kit=kit;this.data=data;build=kit.blessings;
-        build.bind(data);gear.bind(p,origin);build.activate(gear.weapon());
+        style=new Awakening(build);build.bind(data);gear.bind(p,origin);build.activate(gear.weapon());
         kit.hunt=data.m_128451_("manual")==0;
         kit.offer=-1;
     }
     void action(ServerPlayer p,VaultNet.Action msg){
         if(msg.key()==VaultNet.EQUIP){
             if(kit.offer==-1&&gear.choose(p,msg.argument())){
-                build.equip(gear.weapon(),gear.bookSlots());
+                equipped();
                 kit.offer=build.token();panel=null;
             }
         }else if(msg.key()==VaultNet.HUNT){
@@ -73,15 +64,15 @@ final class Dive {
     }
     boolean prepare(ServerPlayer p,Journey run){
         if(run.phase()==COMPLETE){
-            kit.offer=0;hits.clear();bolts.clear();return true;
+            kit.offer=0;style.reset();return true;
         }
         boolean ready=gear.maintain(p);
         if(!ready){
-            kit.offer=-1;build.activate(Weapon.OTHER);hits.clear();bolts.clear();return false;
+            kit.offer=-1;build.activate(Weapon.OTHER);style.reset();return false;
         }
-        build.equip(gear.weapon(),gear.bookSlots());
+        equipped();
         if(run.phase()!=COMBAT){
-            hits.clear();bolts.clear();
+            style.reset();
             if(run.phase()==OPEN)settle(p,run);
             build.draft(ThreadLocalRandom.current());
         }
@@ -90,8 +81,7 @@ final class Dive {
     void tick(ServerPlayer p,Journey run,Raid raid,boolean ready){
         if(kit.attack>0&&ready)kit.attack--;
         if(ready&&run.phase()==COMBAT){
-            fly(p,run);
-            while(!hits.isEmpty())proc(p,run,hits.removeFirst());
+            style.tick(p,run);
         }
         var state=ready?raid.combat.tick(p,run,kit):new Combat.State(null,CombatStats.EMPTY);
         var target=state.target();
@@ -109,68 +99,5 @@ final class Dive {
             if(!next.equals(panel)||refresh){VaultNet.water(p,next);panel=next;}
         }
     }
-    boolean launch(ServerPlayer p,Journey run,Mob target){
-        if(build.weapon()!=Weapon.SPELL||run.phase()!=COMBAT||!valid(p,run,target)||bolts.size()>=4)return false;
-        p.m_21011_(InteractionHand.MAIN_HAND,true);
-        bolts.add(new Bolt(p,target));return true;
-    }
-    private static boolean valid(ServerPlayer p,Journey run,Mob m){
-        return m.m_6084_()&&m.m_9236_()==p.m_284548_()&&p.m_20280_(m)<=18*18
-            &&Encounter.tagged(m,run)&&Encounter.inCourt(run,p)&&p.m_142582_(m);
-    }
-    // The server advances a seeking spell at a bounded speed and checks line of sight again on impact.
-    private void fly(ServerPlayer p,Journey run){
-        for(var it=bolts.iterator();it.hasNext();){
-            Bolt b=it.next();Mob m=b.target;
-            if(++b.age>20||!valid(p,run,m)){it.remove();continue;}
-            double dx=m.m_20185_()-b.x,dy=(m.m_20186_()+m.m_20188_())*.5-b.y,dz=m.m_20189_()-b.z;
-            double len=sqrt(dx*dx+dy*dy+dz*dz),step=min(1,1.7/max(.001,len));
-            for(int i=0;i<3;i++){
-                b.x+=dx*step/3;b.y+=dy*step/3;b.z+=dz*step/3;
-                p.m_284548_().m_8767_(ParticleTypes.f_175830_,b.x,b.y+.12*sin(b.age+i*2),b.z,2,.04,.04,.04,.01);
-            }
-            if(step<1)continue;
-            it.remove();
-            if(m.m_6469_(Elements.source(p,Skill.ARCANE),build.arcane()))echo(m,Weapon.SPELL);
-        }
-    }
-    // Defer additional hits until the original LivingDamageEvent and armor calculation have returned.
-    void echo(Mob m,Weapon type){
-        if(type==build.weapon()&&hits.size()<16)hits.addLast(new Impact(m,type));
-    }
-    private void pulse(ServerPlayer p,Journey run,Mob m,Skill skill,float amount){
-        if(amount<=0||!valid(p,run,m))return;
-        p.m_284548_().m_8767_(skill==Skill.LIGHTNING?ParticleTypes.f_175830_:ParticleTypes.f_123745_,
-                m.m_20185_(),m.m_20186_()+1,m.m_20189_(),6,.19,.16,.19,.03);
-        m.m_6469_(Elements.source(p,skill),amount);
-    }
-    private void proc(ServerPlayer p,Journey run,Impact hit){
-        Mob m=hit.mob;
-        if(hit.weapon!=gear.weapon()||!Encounter.tagged(m,run))return;
-        int count=++strikes;
-        boolean blade=hit.weapon!=Weapon.SPELL&&hit.weapon!=Weapon.BOW;
-        boolean storm=build.rank(STORM)>0,heavy=blade&&count%3==0;
-        boolean spark=count%(storm?2:3)==0&&build.rank(SPARK)>0;
-        if(spark)pulse(p,run,m,Skill.LIGHTNING,3*build.rank(SPARK));
-        if(heavy)pulse(p,run,m,Skill.HOLY,6*build.rank(HEAVY));
-        if(!blade&&count%2==0)pulse(p,run,m,Skill.ARCANE,4*build.rank(hit.weapon==Weapon.SPELL?DOUBLE:VOLLEY));
-        int area=count%(build.rank(TIDE)>0?2:4)==0?4*build.rank(RING):0;
-        if(heavy)area+=8*build.rank(BLADESTORM);
-        if(spark&&storm)area+=3*build.rank(SPARK);
-        int sweep=blade?3*build.rank(SWEEP):0;
-        int extra=blade?0:build.rank(hit.weapon==Weapon.SPELL?BOUNCE:SPLIT);
-        if(area+sweep+extra==0)return;
-        Mob from=m;
-        for(Mob other:Raid.guards(p,run.id(),18)){
-            if(other==m)continue;
-            if(other.m_20280_(m)<=16)pulse(p,run,other,Skill.LIGHTNING,area);
-            if(other.m_20280_(p)<=16)pulse(p,run,other,Skill.HOLY,sweep);
-            if(extra>0&&other.m_20280_(from)<=100&&from.m_142582_(other)){
-                boolean mage=hit.weapon==Weapon.SPELL;
-                pulse(p,run,other,Skill.ARCANE,(mage?build.arcane()*.6f:5f)*(1+build.rank(mage?NOVA:RAIN)));
-                if(mage)from=other;
-                extra--;
-            }
-        }
-    }
+    void echo(Mob m,Weapon type){style.echo(m,type);}
 }

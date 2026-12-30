@@ -59,7 +59,8 @@ final class WaterDodge {
         }
         return List.of();
     }
-    private static boolean clear(Point p,Battle battle){
+    static boolean clear(Point p,Battle battle){
+        if(battle==null)return true;
         double x=p.x(),z=p.z();
         for(var c:battle.casts())if(c.left()>0&&(c.contains(x,z)||c.contains(x-MARGIN,z)||c.contains(x+MARGIN,z)
                 ||c.contains(x,z-MARGIN)||c.contains(x,z+MARGIN)))return false;

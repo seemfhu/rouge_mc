@@ -1,0 +1,338 @@
+package io.embercrypt;
+
+import java.util.*;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.projectile.Arrow;
+import net.minecraft.world.entity.projectile.AbstractArrow;
+import net.minecraft.world.item.BowItem;
+import net.minecraft.world.item.ItemStack;
+import static io.embercrypt.Blessings.Card.*;
+import static java.lang.Math.*;
+
+/**
+ * One attack chain per diver. Only the original swing, leading arrow or primary
+ * missile advances the shared counter. Extra hits go through the normal hurt and
+ * crit events but never recursively schedule a fresh volley.
+ */
+final class Awakening {
+    private static final Set<Class<?>> WARNED=new HashSet<>();
+    private final Blessings b;
+    private int strikes,rounds,blocks;
+    private Mob marked;
+    private record Impact(Mob target,Weapon weapon,boolean fragment){}
+    private final Deque<Impact> hits=new ArrayDeque<>();
+    private final List<Bolt> bolts=new ArrayList<>();
+    private final Map<Mob,Debuff> effects=new IdentityHashMap<>();
+    private static final class Debuff {
+        int broken,shock,ice,heat,burn;
+        boolean active(){return broken+shock+ice+heat>0;}
+    }
+    Awakening(Blessings build){b=build;}
+    void reset(){
+        strikes=rounds=blocks=0;marked=null;hits.clear();bolts.clear();effects.clear();
+    }
+    private boolean blade(){
+        return switch(b.weapon()){case FIST,SWORD,AXE -> true;default -> false;};
+    }
+    private static boolean valid(ServerPlayer p,Journey r,Mob m){
+        return r.phase()==Journey.Phase.COMBAT&&Raid.valid(p)&&m.m_6084_()
+            &&m.m_9236_()==p.m_284548_()&&p.m_20280_(m)<=18*18&&Encounter.tagged(m,r)
+            &&Encounter.inCourt(r,p)&&p.m_142582_(m);
+    }
+    private Debuff status(Mob m){return effects.computeIfAbsent(m,k->new Debuff());}
+
+    /** All candidates are visible guards in this encounter. Don't pass up a reachable swing. */
+    static Mob target(ServerPlayer p,List<Mob> visible,double reach,Weapon weapon){
+        Mob first=visible.get(0);
+        if(weapon!=Weapon.AXE||visible.size()<2)return first;
+        boolean ready=p.m_20280_(first)<=reach*reach;
+        Mob best=first;double value=-Double.MAX_VALUE;
+        for(Mob m:visible){
+            double d=sqrt(p.m_20280_(m));
+            if(ready&&d>reach)continue;
+            double score=-d*.3;
+            for(Mob other:visible)if(other!=m&&m.m_20280_(other)<=12.25)score++;
+            if(score>value){value=score;best=m;}
+        }
+        return best;
+    }
+    // Native weapon, enchantment and affix math is already present in the event amount.
+    float scale(ServerPlayer p,Mob m,boolean melee,boolean firstArrow){
+        var debuff=effects.get(m);
+        float scale=1;
+        if(debuff!=null){
+            if(debuff.broken>0)scale+=.08f*b.rank(SUNDER);
+            if(debuff.shock>0)scale+=.18f;
+        }
+        if(melee&&blade()){
+            if(p.m_21223_()<p.m_21233_()*.5f)scale+=.18f*b.rank(FURY);
+            if(m.m_21223_()<m.m_21233_()*.3f)scale+=.16f*b.rank(REAP);
+            if(b.weapon()==Weapon.AXE&&m.m_21223_()>=.8*m.m_21233_())scale+=.35f;
+        }
+        if(firstArrow&&b.weapon()==Weapon.BOW&&marked==m)scale+=.12f*b.rank(MARK);
+        return scale;
+    }
+    float defend(float raw){
+        if(!blade())return raw;
+        if(b.rank(AEGIS)>0&&++blocks%3==0)return 0;
+        return raw*(.88f-.06f*b.rank(PARRY));
+    }
+    void retaliate(ServerPlayer p,Journey r,Mob m){
+        if(blade()&&b.rank(RIPOSTE)>0)hit(p,r,m,Skill.HOLY,4*b.rank(RIPOSTE));
+    }
+    void echo(Mob m,Weapon weapon){
+        if(weapon==b.weapon()&&hits.size()<24)hits.addLast(new Impact(m,weapon,false));
+    }
+    void fragment(Mob m){
+        if(b.weapon()==Weapon.BOW&&hits.size()<24)hits.addLast(new Impact(m,Weapon.BOW,true));
+    }
+    void tick(ServerPlayer p,Journey r){
+        if(r.phase()!=Journey.Phase.COMBAT||!Raid.valid(p)){reset();return;}
+        decay(p,r);
+        fly(p,r);
+        while(!hits.isEmpty()){
+            Impact x=hits.removeFirst();
+            if(x.weapon==b.weapon()&&Encounter.tagged(x.target,r)&&x.target.m_9236_()==p.m_284548_()){
+                if(x.fragment)blast(p,r,x.target);
+                else proc(p,r,x.target);
+            }
+        }
+    }
+    private void proc(ServerPlayer p,Journey r,Mob target){
+        int n=++strikes;
+        if(b.rank(SPARK)>0&&n%(b.rank(STORM)>0?2:3)==0){
+            hit(p,r,target,Skill.LIGHTNING,3*b.rank(SPARK));
+            if(b.rank(STORM)>0)area(p,r,target,4,Skill.LIGHTNING,3*b.rank(SPARK));
+        }
+        if(b.rank(RING)>0&&n%(b.rank(TIDE)>0?2:4)==0)
+            area(p,r,target,4,Skill.HOLY,4*b.rank(RING));
+        if(blade())slash(p,r,target,n);
+        else if(b.weapon()==Weapon.BOW){marked=target;blast(p,r,target);}
+        else if(b.weapon()==Weapon.SPELL)resonate(p,r,target,n);
+    }
+    private void slash(ServerPlayer p,Journey r,Mob m,int n){
+        if(n%3==0&&b.rank(LEECH)>0)p.m_5634_(b.rank(LEECH));
+        if(b.rank(FRENZY)>0&&p.m_21223_()<p.m_21233_()*.5)p.m_5634_(1);
+        boolean axe=b.weapon()==Weapon.AXE;
+        boolean heavy=n%((axe?2:3)-b.rank(TEMPEST))==0;
+        int sweep=b.rank(SWEEP);
+        if(!heavy&&sweep==0)return;
+        double reach=(axe?3.5:6)+b.rank(EDGE);
+        double dx=m.m_20185_()-p.m_20185_(),dz=m.m_20189_()-p.m_20189_();
+        double len=max(.001,hypot(dx,dz)),ux=dx/len,uz=dz/len;
+        if(heavy){
+            if(b.rank(SUNDER)>0)status(m).broken=60;
+            hit(p,r,m,Skill.HOLY,(axe?7:5)+5*b.rank(HEAVY));
+            if(b.rank(BLADESTORM)>0)hit(p,r,m,Skill.HOLY,6);
+            for(int i=1;i<=10;i++){
+                double t=i*.1,angle=t*2*PI;
+                double x=axe?m.m_20185_()+cos(angle)*reach:p.m_20185_()+ux*t*reach;
+                double z=axe?m.m_20189_()+sin(angle)*reach:p.m_20189_()+uz*t*reach;
+                p.m_284548_().m_8767_(axe?ParticleTypes.f_123744_:ParticleTypes.f_123810_,
+                    x,p.m_20186_()+.72,z,2,.11,.16,.11,.012);
+            }
+        }
+        boolean swept=false;
+        for(Mob other:Raid.guards(p,r.id(),12)){
+            if(other==m)continue;
+            if(sweep>0&&p.m_20280_(other)<=16){hit(p,r,other,Skill.HOLY,3*sweep);swept=true;}
+            if(!heavy)continue;
+            double x=other.m_20185_()-p.m_20185_(),z=other.m_20189_()-p.m_20189_();
+            double forward=x*ux+z*uz;
+            boolean close=axe?other.m_20280_(m)<=reach*reach:
+                forward>=0&&forward<=reach&&abs(x*uz-z*ux)<1.6+.4*b.rank(EDGE);
+            if(!close)continue;
+            if(b.rank(SUNDER)>0)status(other).broken=60;
+            hit(p,r,other,Skill.HOLY,axe?8:6);
+            if(b.rank(BLADESTORM)>0)hit(p,r,other,Skill.HOLY,6);
+        }
+        if(!swept&&sweep>0)hit(p,r,m,Skill.HOLY,sweep);
+    }
+
+    // Keep the actual bow's Forge arrow customization. Only the primary arrow
+    // advances the attack chain. Extra arrows can converge on an isolated boss.
+    boolean volley(ServerPlayer p,List<Mob> guards,Mob target,ItemStack bow,DamageRules.Hit event,
+                   int power,int punch,boolean flame){
+        double base=CombatStats.arrowDamage(b,power);
+        double damage=base*(1+.06*b.rank(PIERCE));
+        if(p.m_20280_(target)>=49)damage*=1.2+.15*b.rank(SIGHT);
+        if((rounds+1)%(3-b.rank(SNIPER))==0)damage*=1+.4*b.rank(CHARGE);
+        if(!arrow(p,target,bow,event,damage,punch,flame,true))return false;
+        rounds++;
+        int count=b.rank(SPLIT)+(rounds%(2-b.rank(SALVO))==0?b.rank(VOLLEY):0);
+        int cursor=0;
+        for(int i=0;i<count;i++){
+            while(cursor<guards.size()&&guards.get(cursor)==target)cursor++;
+            Mob victim=cursor<guards.size()?guards.get(cursor++):target;
+            double rate=victim==target?.19:.42;
+            arrow(p,victim,bow,event,base*rate*(1+.5*b.rank(RAIN)),0,false,false);
+        }
+        Combat.release(p);return true;
+    }
+    private boolean arrow(ServerPlayer p,Mob m,ItemStack bow,DamageRules.Hit event,
+                          double damage,int punch,boolean flame,boolean primary){
+        var world=p.m_284548_();
+        var plain=new Arrow(world,p);
+        plain.m_36781_(2);
+        AbstractArrow shot=plain;
+        if(bow.m_41720_() instanceof BowItem item){
+            try{
+                var custom=item.customArrow(plain);
+                if(custom!=null)shot=custom;
+            }catch(RuntimeException|LinkageError ex){
+                if(WARNED.add(item.getClass()))
+                    System.getLogger("embercrypt.bow").log(System.Logger.Level.WARNING,"Using a standard arrow for "+item.getClass().getName(),ex);
+                shot=new Arrow(world,p);
+                shot.m_36781_(2);
+            }
+        }
+        if(shot!=plain)shot.m_5602_(p);
+        // Modded replacement arrows inherit the same volley, distance and charge scaling.
+        // Limit exceptional mod multipliers; the secondary damage budget stays proportional.
+        double customBase=shot.m_36789_();
+        double weight=Double.isFinite(customBase)&&customBase>0?max(.5,min(1.6,customBase/2)):1;
+        shot.m_36781_(damage*weight);
+        if(punch>0)shot.m_36735_(punch);
+        if(flame)shot.m_20254_(100);
+        if(primary&&b.rank(PIERCE)>0)shot.m_36767_((byte)max(shot.m_36796_(),b.rank(PIERCE)));
+        Combat.aim(shot,p,m,event,primary);
+        return world.m_7967_(shot);
+    }
+    private void blast(ServerPlayer p,Journey r,Mob m){
+        if(b.rank(BLAST)==0)return;
+        int force=3*b.rank(BLAST)+2*b.rank(FRAG);
+        hit(p,r,m,Skill.FIRE,force);
+        area(p,r,m,3+b.rank(FRAG),Skill.FIRE,force);
+    }
+
+    private static final class Bolt {
+        Mob target;
+        final float damage;
+        final boolean primary;
+        double x,y,z;
+        int age;
+        Bolt(ServerPlayer p,Mob m,float amount,boolean leader,double side){
+            target=m;damage=amount;primary=leader;
+            x=p.m_20185_()+side;y=p.m_20188_()-.24+abs(side);z=p.m_20189_()-side*.45;
+        }
+    }
+    boolean launch(ServerPlayer p,Journey r,Mob target){
+        if(b.weapon()!=Weapon.SPELL||!valid(p,r,target)||bolts.size()>=12)return false;
+        p.m_21011_(InteractionHand.MAIN_HAND,true);
+        bolts.add(new Bolt(p,target,b.arcane(),true,0));
+        if(++rounds%2==0&&b.rank(DOUBLE)>0)
+            bolts.add(new Bolt(p,target,b.arcane()*.25f*b.rank(DOUBLE),false,-.6));
+        return true;
+    }
+    private void fly(ServerPlayer p,Journey r){
+        for(var it=bolts.iterator();it.hasNext();){
+            Bolt bolt=it.next();Mob m=bolt.target;
+            if(++bolt.age>20){it.remove();continue;}
+            if(!valid(p,r,m)){
+                var next=Raid.guards(p,r.id(),14);
+                if(next.isEmpty()||!valid(p,r,next.get(0))){it.remove();continue;}
+                m=bolt.target=next.get(0);
+            }
+            double dx=m.m_20185_()-bolt.x,dy=(m.m_20186_()+m.m_20188_())*.5-bolt.y,dz=m.m_20189_()-bolt.z;
+            double step=min(1,1.7/max(.001,sqrt(dx*dx+dy*dy+dz*dz)));
+            for(int i=0;i<3;i++){
+                bolt.x+=dx*step/3;bolt.y+=dy*step/3;bolt.z+=dz*step/3;
+                p.m_284548_().m_8767_(bolt.primary?ParticleTypes.f_175830_:ParticleTypes.f_123810_,
+                    bolt.x,bolt.y+.12*sin(bolt.age+i*2),bolt.z,2,.04,.04,.04,.01);
+            }
+            if(step<1)continue;
+            it.remove();
+            if(m.m_6469_(Elements.source(p,Skill.ARCANE),bolt.damage)&&bolt.primary)echo(m,Weapon.SPELL);
+        }
+    }
+    private void resonate(ServerPlayer p,Journey r,Mob m,int n){
+        var previous=effects.get(m);
+        if(previous!=null&&previous.ice>0&&b.rank(SHATTER)>0){
+            previous.ice=0;
+            hit(p,r,m,Skill.ICE,8);area(p,r,m,3,Skill.ICE,8);
+        }
+        if(b.rank(BOUNCE)>0)
+            chain(p,r,m,Skill.ARCANE,b.rank(BOUNCE),b.arcane()*.42f*(1+b.rank(NOVA)));
+        if(n%(3-b.rank(CHORUS))!=0)return;
+        int stars=b.rank(ORBIT)+(b.affinity()==Skill.ARCANE?1:0);
+        for(int i=0;i<stars&&bolts.size()<12;i++)
+            bolts.add(new Bolt(p,m,b.arcane()*.45f,false,(i%2==0?1:-1)*(.48+.28*i)));
+        int thunder=b.rank(CHAIN)+(b.affinity()==Skill.LIGHTNING?1:0);
+        if(thunder>0){
+            hit(p,r,m,Skill.LIGHTNING,4);
+            chain(p,r,m,Skill.LIGHTNING,thunder,5);
+            if(b.rank(ARC)>0)status(m).shock=60;
+        }
+        int fire=b.rank(EMBER)+(b.affinity()==Skill.FIRE?1:0);
+        int frost=b.rank(RIME)+(b.affinity()==Skill.ICE?1:0);
+        if(fire>0){
+            Debuff effect=status(m);effect.burn=fire*2;effect.heat=12;
+            hit(p,r,m,Skill.FIRE,2*fire);
+        }
+        if(frost>0){
+            status(m).ice=60;r.encounter.chill(m,30,b.rank(SHATTER)>0);
+            hit(p,r,m,Skill.ICE,3*frost);
+        }
+    }
+    private void chain(ServerPlayer p,Journey r,Mob start,Skill element,int hops,float strength){
+        var pool=new ArrayList<>(Raid.guards(p,r.id(),18));
+        pool.remove(start);
+        Mob from=start;
+        for(int i=0;i<hops;i++){
+            Mob next=null;double best=100;
+            for(Mob m:pool){
+                double dist=from.m_20280_(m);
+                if(dist<=best&&from.m_142582_(m)&&valid(p,r,m)){best=dist;next=m;}
+            }
+            if(next==null){
+                // Never lose every bounce on a single enemy. Return unused energy once.
+                if(valid(p,r,start))hit(p,r,start,element,strength*.4f*(hops-i));
+                break;
+            }
+            pool.remove(next);
+            for(int j=1;j<=5;j++){
+                double t=j/6d;
+                p.m_284548_().m_8767_(element==Skill.LIGHTNING?ParticleTypes.f_175830_:ParticleTypes.f_123810_,
+                    from.m_20185_()*(1-t)+next.m_20185_()*t,from.m_20186_()+1,
+                    from.m_20189_()*(1-t)+next.m_20189_()*t,2,.06,.08,.06,.02);
+            }
+            hit(p,r,next,element,strength);
+            if(element==Skill.LIGHTNING&&b.rank(ARC)>0)status(next).shock=60;
+            from=next;
+        }
+    }
+    private void decay(ServerPlayer p,Journey r){
+        for(var it=effects.entrySet().iterator();it.hasNext();){
+            var e=it.next();var effect=e.getValue();var m=e.getKey();
+            if(!m.m_6084_()||!Encounter.tagged(m,r)){it.remove();continue;}
+            if(effect.broken>0)effect.broken--;
+            if(effect.shock>0)effect.shock--;
+            if(effect.ice>0)effect.ice--;
+            if(effect.heat>0&&--effect.heat%6==0){
+                hit(p,r,m,Skill.FIRE,effect.burn);
+                if(b.rank(PYRE)>0){
+                    hit(p,r,m,Skill.FIRE,3);area(p,r,m,3.5,Skill.FIRE,effect.burn+3);
+                }
+            }
+            if(!effect.active())it.remove();
+        }
+    }
+    private void area(ServerPlayer p,Journey r,Mob center,double radius,Skill element,float amount){
+        for(Mob other:Raid.guards(p,r.id(),18))
+            if(other!=center&&other.m_20280_(center)<=radius*radius&&center.m_142582_(other))
+                hit(p,r,other,element,amount);
+    }
+    private void hit(ServerPlayer p,Journey r,Mob m,Skill element,float amount){
+        if(!(amount>0)||!valid(p,r,m))return;
+        var particle=switch(element){
+            case FIRE->ParticleTypes.f_123744_;case ICE->ParticleTypes.f_175821_;
+            case LIGHTNING->ParticleTypes.f_175830_;case HOLY->ParticleTypes.f_123810_;
+            default->ParticleTypes.f_123745_;
+        };
+        p.m_284548_().m_8767_(particle,m.m_20185_(),m.m_20186_()+1,m.m_20189_(),5,.2,.18,.2,.04);
+        m.m_6469_(Elements.source(p,element),amount);
+    }
+}

@@ -27,14 +27,15 @@ public final class WaterHudTest {
         return new Frame(10,phase,0,0,0,offer,0,0,0,0,0,0,ORIGIN,0,0,0,0,0,f.stats(),f.skills(),0,0,hunt)
             .route(0x82ed0001,Moon.WEST,Moon.mark(0,Moon.WEST));
     }
-    static Loadout.Choice item(int id){
+    static Loadout.Choice item(int id){return item(id,Weapon.SWORD);}
+    static Loadout.Choice item(int id,Weapon type){
         var stack=new ItemStack(id,1,1){
             public Component m_41786_(){return new Component(){public String getString(){return "霜月长剑";}};}
             public boolean m_41793_(){return id==21;}
             public int m_41776_(){return 250;}
             public int m_41773_(){return id;}
         };
-        return new Loadout.Choice(id,Weapon.SWORD,stack);
+        return new Loadout.Choice(id,type,stack);
     }
     static final class Canvas extends GuiGraphics{
         final int w,h;
@@ -69,34 +70,58 @@ public final class WaterHudTest {
         var canvas=new Canvas(w,h);
         var ranks=new ArrayList<Integer>(Collections.nCopies(Card.values().length,0));
         ranks.set(Card.CHANCE.ordinal(),2);
-        var equips=List.of(item(20),item(21),item(22),item(23));
+        var equips=List.of(item(20),item(21),item(22),item(23,Weapon.AXE),item(24,Weapon.BOW),item(25,Weapon.SPELL),item(26,Weapon.BOW));
         var start=frame(-1,0,0);set("latest",start);
         set("water",new Water(ORIGIN-1,-1,0,1,false,equips,List.of(),ranks));
         canvas.paint();WaterHud.key(49,start);
         check(canvas.labels.isEmpty()&&SimpleChannel.last==null,"ignore stale offer");
         set("water",new Water(ORIGIN,-1,0,1,false,equips,List.of(),ranks));
-        canvas.paint();check(canvas.labels.containsKey("霜月长剑"),"actual item name");
-        check(canvas.labels.containsKey("耐久 229/250"),"actual durability");
-        canvas.point("slot1");canvas.paint();
-        check(canvas.tooltip==equips.get(1).icon(),"native enchantment tooltip for second sword");
-        canvas.click("slot1");sent(VaultNet.EQUIP,21);
-        WaterHud.key(262,start);canvas.paint();
-        check(canvas.updates==1,"partial page");
-        WaterHud.key(50,start);check(SimpleChannel.last==null,"blank choice");
+        canvas.paint();
+        check(canvas.labels.containsKey("霜月长剑")&&canvas.updates==3,"weapon name, all classes visible");
+        check(canvas.labels.containsKey("剑势")&&canvas.labels.containsKey("魔力共鸣")&&canvas.labels.containsKey("猎手本能"),"passives");
+        canvas.point("slot0");canvas.paint();
+        check(canvas.tooltip==equips.get(0).icon(),"native item hover");
+        canvas.click("→");check(SimpleChannel.last==null,"cycle only");
+        canvas.point("slot0");canvas.paint();
+        check(canvas.tooltip==equips.get(1).icon(),"real tooltip after switching within family");
+        canvas.click("slot0");sent(VaultNet.EQUIP,21);
+        WaterHud.key(262,start);WaterHud.key(262,start);
+        canvas.paint();check(canvas.labels.containsKey("崩山"),"axes share one column");
         WaterHud.key(49,start);sent(VaultNet.EQUIP,23);
-        canvas.click("←");canvas.paint();canvas.click("slot2");sent(VaultNet.EQUIP,22);
+        canvas.click("→");WaterHud.key(49,start);sent(VaultNet.EQUIP,20);
+        // Keyboard can cycle another family without any mouse motion.
+        WaterHud.key(264,start);WaterHud.key(263,start);canvas.paint();
+        WaterHud.key(50,start);sent(VaultNet.EQUIP,26);
+        WaterHud.key(51,start);sent(VaultNet.EQUIP,25);
+        var sorted=List.of(equips.get(4),equips.get(6),equips.get(3),equips.get(5));
+        set("water",new Water(ORIGIN,-1,0,1,false,sorted,List.of(),ranks));
+        canvas.paint();canvas.click("slot0");sent(VaultNet.EQUIP,26);
+        canvas.click("slot1");sent(VaultNet.EQUIP,23);
+        set("water",new Water(ORIGIN,-1,0,1,false,List.of(item(27,Weapon.SPELL)),List.of(),ranks));
+        canvas.paint();check(canvas.updates==1,"only actual families");
+        WaterHud.key(50,start);check(SimpleChannel.last==null,"blank choice ignored");
+        WaterHud.key(49,start);sent(VaultNet.EQUIP,27);
         set("water",new Water(ORIGIN,-1,0,1,false,List.of(),List.of(),ranks));
         canvas.paint();check(canvas.labels.containsKey("没有可用武器"),"empty hand");
         var draft=frame(29,2,0);set("latest",draft);
         set("water",new Water(ORIGIN,29,5,3,true,List.of(),List.of(Card.CHANCE,Card.CRIT,Card.ECLIPSE),ranks));
-        canvas.paint();canvas.click("1");sent(0,29);
+        canvas.paint();check(canvas.labels.containsKey(Card.ECLIPSE.requires()),"evolution recipe");
+        canvas.click("1");sent(0,29);
         WaterHud.key(51,draft);sent(2,29);
         WaterHud.key(66,draft);check(SimpleChannel.last==null,"no combat during draft");
+        for(int i=0;i<Card.values().length;i+=3){
+            var all=Arrays.asList(Card.values());
+            set("water",new Water(ORIGIN,29,5,3,true,List.of(),all.subList(i,Math.min(i+3,all.size())),ranks));
+            canvas.paint();check(canvas.labels.keySet().stream().noneMatch(s->s.contains("…")),"all cards fit "+canvas.labels.keySet());
+        }
         var auto=frame(0,1,0);set("latest",auto);
         set("water",new Water(ORIGIN,0,3,4,false,List.of(),List.of(),ranks));
         canvas.point(13,58);canvas.paint();
         check(canvas.labels.containsKey("每级 "+Card.CHANCE.detail),"blessing tooltip");
+        check(canvas.labels.containsKey(Card.ECLIPSE.requires()+" → "+Card.ECLIPSE.title),"show reachable evolution");
         check(canvas.labels.containsKey("水闸 1/2")&&canvas.labels.containsKey("3/5"),"gates and xp");
+        canvas.point(14,15);canvas.paint();
+        check(canvas.labels.containsKey("徒手 · 剑势"),"passive on status hover");
         canvas.click("自动");sent(VaultNet.HUNT,0);
         var manual=frame(0,1,-1);set("latest",manual);
         WaterHud.key(66,manual);sent(VaultNet.HUNT,1);
@@ -108,6 +133,6 @@ public final class WaterHudTest {
         Minecraft.m_91087_().f_91074_=new LocalPlayer();
         set("channel",new SimpleChannel());
         exercise(256,180);exercise(320,240);exercise(427,240);exercise(854,480);
-        System.out.println("Water HUD OK: item names, hover, keys, clicks, stale offers and completion in 4 resolutions");
+        System.out.println("Water HUD OK: grouped gear, stable ids, passive and evolution cards, all details, hover, keys, clicks and completion in 4 resolutions");
     }
 }

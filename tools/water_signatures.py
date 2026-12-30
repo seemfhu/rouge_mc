@@ -15,3 +15,12 @@ mc("world.item.enchantment.EnchantmentHelper",'''public static int m_44843_(Ench
 }''')
 extend("AbstractArrow","public int punch;public void m_36735_(int n){punch=n;}")
 extend("Entity","public int fireSeconds;public void m_20254_(int n){fireSeconds=n;}")
+# Native Forge bow customization and Minecraft piercing projectiles.
+extend("BowItem","public AbstractArrow customArrow(AbstractArrow arrow){return arrow;}")
+extend("AbstractArrow",'''public byte pierce;
+public void m_36767_(byte n){pierce=n;}
+public byte m_36796_(){return pierce;}
+public double m_36789_(){return damage;}
+public void m_6686_(double x,double y,double z,float velocity,float spread){}
+public void m_5602_(Entity owner){}
+''')

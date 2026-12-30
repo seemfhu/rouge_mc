@@ -46,7 +46,11 @@ public final class VaultNet {
             count=b.m_130242_();
             if(count<0||count>3)throw new IllegalArgumentException("Invalid blessing count");
             var cards=new ArrayList<Blessings.Card>();
-            for(int i=0;i<count;i++)cards.add(Blessings.ALL[b.m_130242_()]);
+            for(int i=0;i<count;i++){
+                int card=b.m_130242_();
+                if(card<0||card>=Blessings.ALL.length)throw new IllegalArgumentException("Invalid blessing ID");
+                cards.add(Blessings.ALL[card]);
+            }
             var ranks=new ArrayList<Integer>();
             for(var c:Blessings.ALL)ranks.add(b.m_130242_());
             return new Water(origin,offer,xp,level,premium,choices,cards,ranks);
@@ -206,7 +210,7 @@ public final class VaultNet {
         static Action read(FriendlyByteBuf b){return new Action(b.m_130242_(),b.m_130242_());}
     }
     static void register(){
-        channel=NetworkRegistry.newSimpleChannel(new ResourceLocation("embercrypt","vault"),()->"25","25"::equals,"25"::equals);
+        channel=NetworkRegistry.newSimpleChannel(new ResourceLocation("embercrypt","vault"),()->"26","26"::equals,"26"::equals);
         channel.registerMessage(6,Water.class,Water::encode,Water::read,(msg,handle)->{
             var ctx=handle.get();
             ctx.enqueueWork(()->water=msg);

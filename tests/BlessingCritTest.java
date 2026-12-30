@@ -83,7 +83,7 @@ public class BlessingCritTest {
         check(p.swings==before&&kit.attack==0,"wait for vanilla cooldown");
         p.readiness=1;
         raid.combat.tick(p,run,kit);
-        check(p.swings==before+1&&kit.attack==13,"auto attack while steering");
+        check(p.swings==before+1&&kit.attack==10,"use actual equipped attack speed while steering");
         kit.blessings.activate(Weapon.BOW);kit.blessings.add(DRAW);
         var bow=gear(new BowItem());p.held=bow;
         bow.enchantments.put(Enchantments.f_44988_,3);
@@ -98,14 +98,14 @@ public class BlessingCritTest {
         var fired=raid.combat.tick(p,run,kit);var shot=world.arrow;
         check(fired.target()==foe&&shot.owner==p&&shot.f_36705_==AbstractArrow.Pickup.DISALLOWED,"free uncollectable arrow");
         check(fired.stats().ammo()==-2&&fired.stats().recovery()==18&&kit.attack==18,"haste and free ammo");
-        check(shot.punch==2&&shot.fireSeconds==100&&bow.wear==1,"punch, flame, survival durability");
+        check(shot.punch==2&&shot.fireSeconds==100&&bow.wear==0,"punch, flame, protected survival bow");
         approx((float)shot.damage,5*1.15f);
         approx(scale(foe,arrow(p,shot)),2.24f);
         raid.combat.tick(p,run,kit);
-        check(world.arrow==shot&&bow.wear==1,"no second arrow during cooldown");
+        check(world.arrow==shot&&bow.wear==0,"no second arrow during cooldown");
         kit.attack=0;p.creative=true;
         raid.combat.tick(p,run,kit);
-        check(world.arrow!=shot&&bow.wear==1,"no creative durability");
+        check(world.arrow!=shot&&bow.wear==0,"no creative wear");
         p.creative=false;
         // A worn spellbook need not be the item in the player's main hand.
         kit.blessings.equip(Weapon.SPELL,6);kit.attack=0;
