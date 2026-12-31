@@ -1,8 +1,8 @@
 # 烬石地牢 3.0.1 · 火焰法师测试分支
 
-[下载上一版 3.0.0](dist/EmberCrypt-3.0.0-Forge-1.20.1.jar) · [玩法、安装和构建说明](firemage/README.md) · [校验值](dist/SHA256SUMS) · [2.9.1 构建底包](firemage/reference/base.jar)
+[下载 3.0.1 测试包](dist/EmberCrypt-3.0.1-Forge-1.20.1.jar) · [上一版 3.0.0](dist/EmberCrypt-3.0.0-Forge-1.20.1.jar) · [玩法、安装和构建说明](firemage/README.md) · [校验值](dist/SHA256SUMS) · [2.9.1 构建底包](firemage/reference/base.jar)
 
-Minecraft Java 1.20.1 · Forge 47.x · Java 17。此分支提供 3.0.1 源码更新，3.0.1 测试包可通过下方脚本在本地构建。请先备份世界。
+Minecraft Java 1.20.1 · Forge 47.x · Java 17。安装时只放入 3.0.1 测试包。请先备份世界。
 
 3.0.1 支持暂缓祝福。点等级区或按 K 继续，E 装备页可关闭自动弹出。金币、经验分开上浮。结算可直接在船上选，云雾合拢后返航。地牢内停用饱食回血，保留回春和补给。Ctrl + F8 可切换湿地反光档位。
 
