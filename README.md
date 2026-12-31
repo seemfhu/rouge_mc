@@ -1,4 +1,12 @@
-# 烬石地牢 3.3.0 · 海岛奇兵
+# 烬石地牢 3.3.0 Daybreak · 拨云见日
+
+[下载完整测试包](dist/EmberCrypt-3.3.0-Daybreak-Forge-1.20.1.jar) · [光影设置、源码与构建](dawn/) · [离线复测](dawn/offline-checks.txt) · [SHA-256](dist/SHA256SUMS)
+
+Java 版 1.20.1，Forge 47.x。替换旧版，保留一份 EmberCrypt。以海岛奇兵为底包，模组列表仍显示 3.3.0。
+
+第五层首领战随战况积水，闪电短暂照亮远处海岸。击败首领后，选择进入无尽挑战才会停雨。暖光在约 4.8 秒内扫过场地，后续波次持续放晴。
+
+## 烬石地牢 3.3.0 · 海岛奇兵
 
 [下载完整测试包](dist/EmberCrypt-3.3.0-Forge-1.20.1.jar) · [花港事件与构建说明](voyage/) · [离线检查](voyage/offline-checks.txt) · [SHA-256](dist/SHA256SUMS) · [上一版 TideRise](dist/EmberCrypt-3.2.0-TideRise-Forge-1.20.1.jar)
 
