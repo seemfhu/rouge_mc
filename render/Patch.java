@@ -36,7 +36,19 @@ public final class Patch {
         l.add(new VarInsnNode(ALOAD,7));
         l.add(new MethodInsnNode(INVOKEVIRTUAL,PKG+"DepthCue$Quality","ordinal","()I",false));
         l.add(new VarInsnNode(ILOAD,18));l.add(new InsnNode(IMUL));
-        l.add(new MethodInsnNode(INVOKESTATIC,PKG+"Look","draw","([FFFFIIII)V",false));
+        // World and water use the identical, pause-aware 128-second level clock.
+        l.add(new VarInsnNode(ALOAD,4));
+        l.add(new FieldInsnNode(GETFIELD,"net/minecraft/client/Minecraft","f_91073_","Lnet/minecraft/client/multiplayer/ClientLevel;"));
+        l.add(new MethodInsnNode(INVOKEVIRTUAL,"net/minecraft/client/multiplayer/ClientLevel","m_46467_","()J",false));
+        l.add(new LdcInsnNode(2560));
+        l.add(new MethodInsnNode(INVOKESTATIC,"java/lang/Math","floorMod","(JI)I",false));
+        l.add(new InsnNode(I2F));
+        l.add(new VarInsnNode(ALOAD,1));
+        l.add(new MethodInsnNode(INVOKEVIRTUAL,"net/minecraftforge/client/event/RenderLevelStageEvent","getPartialTick","()F",false));
+        l.add(new InsnNode(FADD));
+        l.add(new LdcInsnNode(.05f));
+        l.add(new InsnNode(FMUL));
+        l.add(new MethodInsnNode(INVOKESTATIC,PKG+"Look","draw","([FFFFIIIIF)V",false));
         return l;
     }
     static void change(ClassNode c,String type){
@@ -47,6 +59,10 @@ public final class Patch {
         if(floor||type.equals("LagoonMap"))
             c.fields.add(new FieldNode(ACC_PRIVATE,"stillLife",PLAN,null,null));
         for(MethodNode m:c.methods){
+            if(type.equals("Lagoon") && m.name.equals("close")){
+                m.instructions.insert(new MethodInsnNode(INVOKESTATIC,PKG+"Drift","close","()V",false));
+                edits++;
+            }
             if(type.equals("DepthCue")&&m.name.equals("close")){
                 m.instructions.insert(new MethodInsnNode(INVOKESTATIC,PKG+"WorldGrade","close","()V",false));
                 edits++;
@@ -91,6 +107,26 @@ public final class Patch {
                     if(type.equals("Lagoon")){m.instructions.set(n,call("side","()I"));edits++;}
                 }
                 if(n instanceof MethodInsnNode a){
+                    if(type.equals("Lagoon")&&m.name.equals("draw")){
+                        if(a.owner.equals(PKG+"PortalSurface")&&a.name.equals("uploadRGBA")){
+                            var l=new InsnList();
+                            l.add(new VarInsnNode(ALOAD,16));
+                            l.add(new MethodInsnNode(INVOKESTATIC,PKG+"Drift","install","(Ljava/nio/ByteBuffer;)V",false));
+                            m.instructions.insert(n,l);edits++;
+                        }
+                        if(a.name.equals("glDrawArrays")){
+                            var l=new InsnList();
+                            field(l,c,"program","I");field(l,c,"transform","[F");
+                            for(int idx=16;idx<=19;idx++)l.add(new VarInsnNode(FLOAD,idx));
+                            field(l,c,"center","I");
+                            l.add(new VarInsnNode(ALOAD,20));
+                            l.add(new MethodInsnNode(INVOKEVIRTUAL,PKG+"DepthCue$Quality","ordinal","()I",false));
+                            l.add(new VarInsnNode(ILOAD,21));field(l,c,"points","[F");field(l,c,"colors","[F");
+                            l.add(new MethodInsnNode(INVOKESTATIC,PKG+"Drift","start","(I[FFFFFIII[F[F)V",false));
+                            m.instructions.insertBefore(n,l);
+                            m.instructions.insert(n,new MethodInsnNode(INVOKESTATIC,PKG+"Drift","draw","()V",false));edits++;
+                        }
+                    }
                     if(surface && a.owner.equals("org/lwjgl/opengl/GL33C") && a.name.equals("glUseProgram")){
                         var l=new InsnList();
                         if(m.name.equals("prepare")){
@@ -143,7 +179,7 @@ public final class Patch {
                 }
             }
         }
-        int expected=switch(type){case "VaultAir" -> 2;case "DepthCue" -> 6;case "Lagoon","LagoonMap","ShadeField" -> 3;default -> 1;};
+        int expected=switch(type){case "VaultAir" -> 2;case "DepthCue" -> 6;case "Lagoon" -> 6;case "LagoonMap","ShadeField" -> 3;default -> 1;};
         if(edits!=expected)throw new IllegalStateException(type+" changed layout: "+edits);
     }
     // The client mappings are identical to the pinned DepthCue.save tail.
@@ -177,5 +213,8 @@ public final class Patch {
                 var target=Path.of(args[1],path);Files.createDirectories(target.getParent());Files.write(target,w.toByteArray());
             }
         }
+        LocksPatch.patch(args[0],args[1]);
+        StormPatch.patch(args[0],args[1]);
+        MoonGatePatch.patch(args[0],args[1]);
     }
 }

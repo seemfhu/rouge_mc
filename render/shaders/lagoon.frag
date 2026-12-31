@@ -10,6 +10,13 @@ uniform vec4 Sources[3];
 uniform vec4 Radiance[3];
 in vec2 water;
 flat in int nearby;
+flat in int hitMask;
+uniform int HitCount;
+uniform vec4 Impacts[8];
+uniform vec4 Coast; // tier, sluice x/z, elapsed time or -1
+// Same strike slots as StormFront. No projected glow on dry pixels.
+const vec2 seaStrike[8]=vec2[8](vec2(11.,39.),vec2(26.,8.),vec2(9.,26.),vec2(-25.,-5.),
+    vec2(26.,-6.),vec2(-9.,26.),vec2(22.,19.),vec2(18.,-24.));
 out vec4 color;
 float hash(vec2 p){
     vec3 a=fract(p.xyx*vec3(.1031,.11369,.13787));
@@ -106,6 +113,29 @@ void main(){
     float calm=smoothstep(0.,2.9,d);
     float windScale=(.36+.56*calm)*dot(s,vec4(1.04,.66,1.15,.93))+.68*Weather.x;
     vec2 offset=(vec2(.115*wave)+vec2(1.,-1.)*(.067*ripple+.051*glint))*windScale;
+    float rippleLight=0.;
+    if(hitMask!=0)for(int i=0;i<HitCount;i++){
+        if((hitMask & (1<<i))==0)continue;
+        vec4 event=Impacts[i];
+        vec2 delta=water-event.xy;
+        float dist=length(delta);
+        if(dist>1.14)continue;
+        float a=event.z,front=dist-(.055+.98*a);
+        float fade=(1.-a)*(1.-a)*event.w;
+        float crest=(1.-smoothstep(.008,.070,abs(front)))
+            +.49*(1.-smoothstep(.008,.047,abs(front+.205)));
+        rippleLight+=fade*crest;
+        offset+=delta/max(.08,dist)*(.082*crest*fade);
+    }
+    // A transient surge starts only on a closed-to-open gate change.
+    if(Coast.x==3. && Coast.w>=0.){
+        vec2 delta=water-Coast.yz;
+        float dist=length(delta);
+        float wavefront=dist-13.*Coast.w;
+        float band=(1.-smoothstep(.08,.92,abs(wavefront+.23*ripple)))*(1.-smoothstep(2.25,4.,Coast.w));
+        offset+=.17*band*delta/max(dist,.08);
+        rippleLight+=band*(.41+.23*grain);
+    }
     vec2 reflected=uv+offset/128.;
     vec4 ref=texture(Mirror,reflected);
     // Bilinear footprints must not mix empty texels into edge silhouettes.
@@ -189,6 +219,33 @@ void main(){
         surface+=vec3(.09,.18,.235)*Weather.z*(.53+.47*sea+.51*cap);
         foam=max(foam,foamLight);
     }
+    if(Weather.z>.001){
+        vec2 delta=water-seaStrike[int(mod(floor(Time/16.),8.))];
+        vec2 viewRay=vec2(delta.x-delta.y,delta.x+delta.y)*.7071;
+        float trail=1.-smoothstep(.035,.44+.4*calm,abs(viewRay.x+.35*wave+.19*glint));
+        trail*=smoothstep(-.7,.45,viewRay.y)*(1.-smoothstep(2.,14.,viewRay.y));
+        float core=1./(1.+1.9*dot(delta,delta));
+        surface+=vec3(.59,.83,1.17)*Weather.z*(core+trail*(.11+.73*crest+.31*grain));
+    }
+    if(Coast.x==1. || Coast.x==2.){
+        float front=.39+.33*sin(.78*water.x+.32*water.y-t*31.)+.13*wave;
+        float white=(1.-smoothstep(.012,.22,abs(d-front)))*(.32+.68*grain);
+        surface+=vec3(.32,.68,.73)*white*(Coast.x==1.?.65:.37);
+    }
+    if(Coast.x>=0. && Coast.x<4.){
+        // Fish pass beneath sunlit shallows, fading below walls and reflections.
+        vec2 f=vec2(p.x-Time*1.125,p.y);
+        vec2 cellID=floor(f/vec2(16.,9.));
+        float pick=hash(vec2(mod(cellID.x,9.),cellID.y));
+        vec2 q=mod(f,vec2(16.,9.))-vec2(8.,3.+pick*3.);
+        if(abs(q.x)<.9 && abs(q.y)<.7 && pick>.41){
+            q.y+=.09*sin(q.x*5.+t*117.);
+            float fish=1.-smoothstep(.75,1.1,length(q*vec2(2.25,6.9)));
+            if(q.x<-.23&&q.x>-.64&&abs(q.y)<(-q.x-.23)*.43)fish=1.;
+            surface*=1.-fish*.41*shoal*(1.-wall);
+        }
+    }
+    surface+=rippleLight*vec3(.50,.80,.93);
     if(nearby!=0)surface+=spell(wave,crest);
     // Hue-preserving shoulder on reflected lamps and spell flashes.
     surface=moonGrade(surface);

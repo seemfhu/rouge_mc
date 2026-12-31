@@ -4,6 +4,7 @@ uniform sampler2D Depth;
 uniform sampler2D Irradiance;
 uniform int Tier;
 uniform int Quality;
+uniform float WindTime;
 uniform vec4 Style; // moon, storybook, storm, twilight
 in vec3 nearPoint;
 in vec3 direction;
@@ -69,6 +70,25 @@ void main(){
         ao=min(1.,ao*.48);
         texel+=offset*(.174*focus);
     }
+    // Terrain itself stays fixed. Displace material detail inside a leaf or
+    // cloth face only. Reject fetches across a discontinuity in scene depth.
+    float flutter=0.;
+    bool tree=mat==3, textile=mat==9 && pos.y>2.2;
+    bool pendant=mat==6 && Tier==2 && pos.y>2.5;
+    if(WindTime>=0. && (tree||textile||pendant)){
+        float t=WindTime*.049087385;
+        float gust=sin(.32*pos.x+.17*pos.z-31.*t);
+        float ripple=sin(1.81*pos.y+pos.x*.72+pos.z*1.23-49.*t);
+        flutter=tree?.57*gust+.43*ripple:(pendant?gust:.24*gust+.76*ripple);
+        float sizeWorld=tree?.065:(pendant?.056:.098);
+        vec2 d=vec2(flutter,.38*ripple)*sizeWorld/max(.001,span);
+        if(Quality>=2){
+            ivec2 other=clamp(pixel+ivec2(round(d)),ivec2(0),size-1);
+            float stepZ=abs(texelFetch(Depth,other,0).r-z)*length(direction);
+            if(stepZ<.16)texel=mix(texel,texelFetch(Scene,other,0).rgb,.58);
+        }
+        texel*=1.+(tree?.119:.083)*flutter;
+    }
     // Project gaps in the cloud layer along Terrace's shadow rays. Same
     // world-space pattern across roofs and walls regardless of camera motion.
     vec2 plane=pos.xz+pos.y*vec2(1.1,.48);
@@ -107,6 +127,10 @@ void main(){
     if(mat==4 || mat==5)c+=.13*albedo*sky;
     float lip=smoothstep(.91,.996,fract(pos.y-.001))*(1.-top)*upper;
     c+=lip*(.022+.09*sun)*(sky+.43*direct);
+    if(WindTime>=0.&&Tier==1&&pos.y<1.03&&top>.68){
+        float swash=sin(pos.x*.78+pos.z*.32-WindTime*1.5217089);
+        c+=vec3(.011,.021,.031)*smoothstep(.35,.95,swash);
+    }
     c*=1.-.40*ao;
     if(mat==6){
         // The skylight nibble is a spectrum id on emissive blocks. Reserve

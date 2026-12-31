@@ -255,6 +255,7 @@ final class StillLife {
                 }
             }
         }
+        Orchard.publish(out,atlas,gates,center,blocks,highest,layout);
         return out;
     }
     // Upper hemisphere sampled along eight azimuths. Accumulate only the

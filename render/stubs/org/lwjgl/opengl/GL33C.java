@@ -33,6 +33,14 @@ public final class GL33C {
     public static native void glUniform4f(int id,float x,float y,float z,float w);
     public static native void glUniform3f(int id,float x,float y,float z);
     public static native void glUniformMatrix4fv(int id,boolean transpose,float[] data);
+    public static native void glUniform1f(int id,float x);
+    public static native void glUniform2f(int id,float x,float y);
+    public static native void glUniform4fv(int id,float[] data);
+    public static native void glEnable(int flag);
+    public static native void glBlendFuncSeparate(int srcRGB,int dstRGB,int srcAlpha,int dstAlpha);
+    public static native void glBlendEquationSeparate(int rgb,int alpha);
+    public static native void glDepthFunc(int func);
+    public static native void glCopyTexSubImage2D(int target,int level,int xoffset,int yoffset,int x,int y,int w,int h);
     public static native void glDisable(int flag);
     public static native void glDepthMask(boolean value);
     public static native void glDrawArrays(int mode,int first,int count);

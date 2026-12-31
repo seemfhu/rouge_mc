@@ -55,7 +55,8 @@ final class Look {
         }
         return key;
     }
-    static void draw(float[] camera,float x,float y,float z,int w,int h,int tier,int quality){
+    static void draw(float[] camera,float x,float y,float z,int w,int h,int tier,int quality,float time){
+        WorldGrade.wind=VaultAir.decorations()?time:-1;
         WorldGrade.draw(camera,x,y,z,w,h,tier,enabled?quality:0);
     }
 }

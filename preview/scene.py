@@ -27,14 +27,14 @@ def _atlas(g, path):
     return g.upload(data.reshape(side, side, 4))
 
 
-def _surfaces(g, root, folder, cam, tier, quality, strength, irradiance, style):
+def _surfaces(g, root, folder, cam, tier, quality, strength, irradiance, style, time=11.875, impacts=None, storm=None):
     def program(name):
         return g.program((root / (name + '.vert')).read_text(),
                          (root / (name + '.frag')).read_text())
 
     # Positions are local to the centre of the exported court, at the same
     # frozen wave phase and with no combat lights or walking puppet.
-    shared = dict(Camera=cam, Time=11.875, LightCount=0, Style=style)
+    shared = dict(Camera=cam, Time=time, LightCount=0, Style=style)
     surface = program('depthcue')
     maps = {'Shade': _atlas(g, folder/'shade.rgba'),
             'Irradiance': irradiance or _atlas(g, folder/'irradiance.rgba')}
@@ -53,8 +53,12 @@ def _surfaces(g, root, folder, cam, tier, quality, strength, irradiance, style):
     lagoon = program('lagoon')
     tiles = [(x, z, 0., 16.) for z in range(-64,64,16) for x in range(-64,64,16)]
     weather = (1., .52, 0.) if int(tier) == 5 else (0., 0., 0.)
+    if storm is not None:
+        weather=storm
+    if impacts is not None and len(impacts):
+        shared.update(HitCount=len(impacts),Impacts=impacts)
     g.draw(lagoon, uniforms=dict(shared, Base=(0., -1/9, 0.), Tiles=tiles, Strength=strength,
-                                 Weather=weather, DepthBias=4.e-6 if quality else 0.),
+                                 Weather=weather, Coast=(int(tier)-1,0.,0.,-1.), DepthBias=4.e-6 if quality else 0.),
            textures={'Mirror': _atlas(g, folder/'mirror.rgba')}, blend='alpha',
            depth=True, depth_write=bool(quality), count=6*len(tiles))
 

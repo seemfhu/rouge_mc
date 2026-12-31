@@ -15,7 +15,9 @@ public final class CheckBytecode {
     private static final String HELPER = "io/embercrypt/client/StillLife";
 
     private static final Set<String> OWNERS=Set.of(HELPER,"io/embercrypt/client/SurfaceTexture",
-        "io/embercrypt/client/Terrace","io/embercrypt/client/Look","io/embercrypt/client/Dusk","io/embercrypt/client/WorldGrade");
+        "io/embercrypt/client/Terrace","io/embercrypt/client/Look","io/embercrypt/client/Dusk",
+        "io/embercrypt/client/Drift","io/embercrypt/client/Tides","io/embercrypt/client/Orchard","io/embercrypt/client/Locks",
+        "io/embercrypt/client/Squall","io/embercrypt/client/MoonGate","io/embercrypt/client/WorldGrade");
     static void require(boolean condition, String what) {
         if (!condition) throw new AssertionError(what);
     }

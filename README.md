@@ -1,16 +1,20 @@
-# 烬石地牢 · 沉月光影 III
+# 烬石地牢 · 沉月光影 IV
 
-**3.1.0-render.3 · 独立光影分支 · Minecraft Java 1.20.1 · Forge 47.x · Java 17**
+**3.1.0-render.4 · 独立光影分支 · Minecraft Java 1.20.1 · Forge 47.x · Java 17**
 
-[下载 render.3 测试包](dist/EmberCrypt-3.1.0-render.3-Forge-1.20.1.jar) · [渲染源码、性能与验收](render/) · [SHA-256](dist/SHA256SUMS) · [render.2](dist/EmberCrypt-3.1.0-render.2-Forge-1.20.1.jar) · [render.1](dist/EmberCrypt-3.1.0-render.1-Forge-1.20.1.jar) · [上一版对比图](docs/rendering-v2/)
+[下载 render.4 测试包](dist/EmberCrypt-3.1.0-render.4-Forge-1.20.1.jar) · [四组离屏预览](docs/rendering-v4/) · [源码与配置说明](render/) · [校验值](dist/SHA256SUMS) · [上一版 render.3](dist/EmberCrypt-3.1.0-render.3-Forge-1.20.1.jar) · [render.2](dist/EmberCrypt-3.1.0-render.2-Forge-1.20.1.jar) · [render.1](dist/EmberCrypt-3.1.0-render.1-Forge-1.20.1.jar)
 
-先备份存档。将 mods 中原有的 EmberCrypt 替换为上方测试包，只保留一个版本，联机时同步替换服务端。保留 3.1.0 的玩法、五层地图和全存档死亡保留物品规则。无需另装光影包。
+备份存档后将 mods 中的旧版 EmberCrypt 替换为上方测试包，只保留一份，联机请同步替换服务端。沿用 3.1.0 玩法和全存档死亡保留物品规则。无需额外光影包。建议开新一局查看全部门的材质。
 
-默认随楼层从黄昏走入深夜。第一层花港映着暖阳，第二层长堤渐暗，第三层船队点灯，第四层水城保留暖色摊灯和偏蓝的月光，第五层在深夜暴雨中开战。
+花港与水城的树会飘落花瓣，花瓣触水后泛起涟漪。长堤可见拍岸浪花和飞鸟，船队有帆布迎风与船边泡沫，水城开闸会产生向外推进的水波。第五层加入斜雨、落地溅水、镜头水滴和带延迟雷声的海上闪电，环境雷不造成伤害。
 
-- 地牢内按 **Ctrl + F7** 循环切换自动、A 月夜写实、B 微缩童话、C 暗黑奇幻、D 暮色融合。**Ctrl + Shift + F7** 立即回到自动。第四层的蓝调 D 只在自动模式下出现，手动 D 可作对照。
-- **Ctrl + F8** 推荐先选均衡。若地形光影已关闭，按 **Shift + F8** 打开。**F7** 开关建筑光照，**Shift + F7** 左关右开同屏对比，双方共用地面和水反。**F9** 调泛光，**Shift + F9** 调水反。
-- 新旧版五层烘焙数据与水域边界已比对，着色器和切换已完成离屏及接口测试。真实 Forge 客户端和显卡帧率仍待验证。
+前三层的战斗隔断是水幕，第四层改为青铜机关，第五层为悬浮晶体。换层门亮起引导箭头，十二块环片拼合，水镜显示下一层的剪影。通行仍受原有规则控制。
+
+- **Ctrl + F8** 推荐先选均衡。精致档可见水滴内部的画面折射。F8 切换环境装饰，Shift + F8 切换地形光影，Shift + F9 调水反。落叶批次依赖开启水反。
+- **Ctrl + F7** 在自动、月夜写实、微缩童话、暗黑奇幻、暮色融合之间循环。**Ctrl + Shift + F7** 回到自动。保留第四层偏蓝 D 和五层由黄昏转向深夜的设计。
+- 进入地牢后在客户端的 `config/embercrypt-tides.properties` 中改颜色、时长、雷声、闪光、镜头雨滴等设置，重启游戏后生效。可用 `storm.flash=false` 关闭环境落雷和闪光。
+
+![第五层离屏暴雨测试，方块为示意材质](docs/rendering-v4/Tempest.jpg)
 
 ---
 

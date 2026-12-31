@@ -43,11 +43,11 @@ public class BakePair {
     }
     public static void main(String[] args)throws Exception{
         if(!ManagementFactory.getThreadMXBean().isThreadCpuTimeEnabled())throw new IllegalStateException("enable thread CPU timed sampling");
-        Trial[] pair={new Trial(2),new Trial(3)};
+        Trial[] pair={new Trial(3),new Trial(4)};
         System.out.println("round,floor,revision,shade_cpu_ms,water_cpu_ms,total_wall_ms");
         for(int pass=1;pass<=7;pass++)for(int i=0;i<5;i++)for(int j=0;j<2;j++){
             int index=(pass+i+j)&1;
-            pair[index].run(pass,i,index+2);
+            pair[index].run(pass,i,index+3);
         }
         for(Trial trial:pair)trial.loader.close();
     }

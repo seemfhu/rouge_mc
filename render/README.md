@@ -1,6 +1,6 @@
-# 沉月光影 III · 3.1.0-render.3
+# 沉月光影 IV · 3.1.0-render.4
 
-[测试包](../dist/EmberCrypt-3.1.0-render.3-Forge-1.20.1.jar) · [上一版测试包](../dist/EmberCrypt-3.1.0-render.2-Forge-1.20.1.jar) · [上一版设计记录](https://github.com/seemfhu/rouge_mc/blob/b4d70137464fe984e1e833013ee28ae330e4f590/render/README.md) · [SHA-256](../dist/SHA256SUMS)
+[测试包](../dist/EmberCrypt-3.1.0-render.4-Forge-1.20.1.jar) · [四组离屏预览](../docs/rendering-v4/) · [render.3 测试包](../dist/EmberCrypt-3.1.0-render.3-Forge-1.20.1.jar) · [上一版设计记录](https://github.com/seemfhu/rouge_mc/blob/e8512b45c75b0601818722a74c11403ecffdc1b0/render/README.md) · [SHA-256](../dist/SHA256SUMS)
 
 Minecraft Java 1.20.1，Forge 47.x，Java 17。备份存档后在 mods 内替换旧版 EmberCrypt，联机两端使用相同版本。无需外置光影包。继承 3.1.0 的玩法、全局死亡保留物品设置与 Skywake 可选返航过场。
 
@@ -32,43 +32,69 @@ Minecraft Java 1.20.1，Forge 47.x，Java 17。备份存档后在 mods 内替换
 
 若同屏左右相同，可在 logs/latest.log 搜索 `[embercrypt.grade]`。Active 表示至少一次建筑绘制成功，Frame skipped 会报告首次跳过原因。第三方渲染器替换主缓冲、多重采样或特殊颜色格式可能导致跳过。初始化失败后按 F7 手动重试，避免每帧重复编译。使用 `-Dembercrypt.skipGrade=true` 可固定关闭建筑光照。紧凑水反使用 `-Dembercrypt.mirrorScale=4`，方块贴图读取兼容性回退使用 `-Dembercrypt.paletteOnly=true`。
 
-## 接入方式与性能
+## 环境与门
 
-- [Patch.java](Patch.java) 在构建时为地面和水面绑定风格。建筑与地面读取当前光照图的层号，水面读取自己的地图层号，雾色沿用 VaultAir 的转场保护与 40% 混合。程序链接后缓存 uniform 位置，每个通道每次绘制前传一组四维权重。全部预设在初始化时构造，热键切换不重编着色器、不生成新贴图、不重烘焙。
-- [world.frag](shaders/world.frag) 基于客户端实际颜色、深度与预计算体素灯光，调整朝向光、云隙、灯色、远景和高光。均衡档每个有效像素至多读取 4 个纹素。精致档沿用 4 个邻近深度样本，含 B、D 的方案对视野外侧高处非灯具表面最多额外读取 4 次邻近颜色。以深度差限制柔化范围。
-- [depthcue.frag](shaders/depthcue.frag) 将阴影色、灯光、潮湿程度、岸边焦散与地面倒影纳入同一时间变化。保留脚下接触阴影、原有障碍标记和法术光色。[lagoon.frag](shaders/lagoon.frag) 复用岸线和镜像采样，改变水色、波幅、天光碎片与灯光拖影。倒影来自静态地图快照，法术光另行计算，不能映出所有实体。
-- 相比 render.2，本版没有增加绘制通道、缓冲或贴图，仍增加了像素运算。均衡和精致档沿用一次建筑全屏着色和一次颜色复制。RGBA8 缓冲在 1080p 约 7.91 MiB、1440p 约 14.06 MiB、4K 约 31.64 MiB。三张静态贴图约 12 MiB，紧凑水反约 9 MiB，均未计驱动开销。性能档跳过建筑光照和高阶地面烘焙。泛光和过场继续使用原绘制顺序。
+- [Orchard](src/io/embercrypt/client/Orchard.java) 在水面烘焙线程提取树冠、岸线和水闸坐标。用原始缓冲区身份关联小型轨迹表，避免过期任务串层。第一层和第四层的叶片从实际树块出发，水中落点经过水域掩码校验。叶片和波纹使用同一时钟和落点，落水后继续短距离漂浮。第二层有斜飞的海鸟和拍岸浪花，第三层有船边飞沫。第四层水闸由关闭变为打开时才发出水波。
+- [Drift](src/io/embercrypt/client/Drift.java) 在水面原有状态内批量绘制可见的叶片、光点、海鸟、飞沫和靠近水面的暖色法术光产生的蒸汽。F8 或水反关闭时会停用这批效果。树冠、船帆和高处灯光用材质明暗与局部偏移表现风吹，碰撞和几何不移动。水面另有鱼影、倒影扰动和岸边碎浪。
+- [Squall](src/io/embercrypt/client/Squall.java) 复用第五层的阵风和关卡时钟，暴雨有远处雾带、世界空间雨丝、场地水花和近镜头雨丝。雷柱落在预设海域，水面按同一坐标反光，雷声按距离延迟。这里不生成闪电实体，也不引入伤害或着火。陆地溅水按现有场地和栈桥轮廓裁剪，未逐滴模拟所有屋顶。菜单期间隐藏水滴。环境音复用原版音效与天气音量。
+- [Locks](src/io/embercrypt/client/Locks.java) 只观察已加载且在视野内的门，按客户端实际方块状态播放动画。关门时门心换用原版浅蓝色玻璃，碰撞和开门状态不变。前三层为退向两侧的水幕，第四层为旋转青铜锁，第五层有八颗悬浮晶体。关闭动效时玻璃仍在。
+- [MoonGate](src/io/embercrypt/client/MoonGate.java) 沿用原门所在平面和换层条件。通关时十二块环片归位、水珠逆升、门前箭头亮起。门中展示下一层的程序化剪影，不需要同时加载下一张地图。展开效果不阻塞通行。
 
-[预计算测试原始数据](bench/paired-3.csv) 来自同一 JVM 内隔离类加载器、逐层交替测试。每版 7 轮，每轮 5 层，前 3 轮预热，后 20 个样本取中位数。合计列先对每个样本求和，再取中位数。
+## 自定义
 
-| 版本 | 光照 CPU | 水反 CPU | 合计 CPU | 经过时间 |
+第一次使用新版效果时，客户端会尝试在 Forge 配置目录创建 [embercrypt-tides.properties](embercrypt-tides.properties)。已有文件保持不变，文件缺失或不可读时使用内置参数。编辑后重启，单人和联机均只影响本机显示。
+
+| 设置 | 作用 |
+|---|---|
+| `storm.flash`、`storm.thunder` | 分别控制环境雷柱及闪光、延迟雷声 |
+| `storm.lensDrops`、`storm.rainSound` | 分别控制镜头雨滴、雨声 |
+| `harbour.drift`、`harbour.ambience` | 前四层飘落与水面附加效果、港口环境音。关闭 drift 也会停用该批次附带的环境音 |
+| `gates.animated` | 战斗隔断门特效，保留实体障碍 |
+| `gate.openSeconds`、`gate.closeSeconds` | 开合动画时长，默认 0.65 秒、0.30 秒，允许 0.1–1.5 秒、0.1–1 秒 |
+| `portal.unfoldSeconds` | 月环展开用时，默认 1.45 秒，允许 0.1–4 秒 |
+| `gate.water`、`gate.brass`、`gate.amethyst` | 三类隔断主色，六位十六进制 RGB，例如 `gate.water=39D2EF` |
+| `portal.water`、`portal.gold`、`petal.tint` | 月渡水色、金色装饰和花瓣亮部颜色，留空恢复默认 |
+
+启动参数 `-Dembercrypt.noFlash=true`、`-Dembercrypt.noThunder=true`、`-Dembercrypt.noLensRain=true`、`-Dembercrypt.noRainSound=true`、`-Dembercrypt.noDrift=true`、`-Dembercrypt.noHarbourSound=true`、`-Dembercrypt.skipLocks=true` 可分别强制关闭对应项。
+
+## 开销和验证
+
+- 前四层在原水面通道上传最多 8 个接触波，只有相交的水面网格计算波纹。飞行物按视野裁剪，性能、均衡和精致档最多各 18、44、64 个，合计最多多绘制一批。隔断门无可见动效时不画，最多一批。换层门沿用原有的一次绘制。未增加服务端粒子或天气同步包。
+- 第五层性能档保留雨幕与雷柱。均衡增加地面水花、前景雨和镜头水滴高光。精致档额外复制宽高各四分之一的场景色用于折射，1080p 的 RGBA8 缓冲约 0.49 MiB。无 CPU 画面回读。高档树叶和帆布局部增加颜色、深度取样。
+- [预计算数据](bench/paired-4.csv) 在同一 JVM 用隔离类加载器逐层交替测量。各版七轮，前三轮预热，后四轮各 20 个样本。光照与水面先按样本求和再取中位数。未运行 Forge 客户端，数据仅对应换层和机关更新时的预计算，不能推算游戏帧率或显卡负载。
+
+| 版本 | 光照 CPU | 水面 CPU | 合计 CPU | 经过时间 |
 |---|---:|---:|---:|---:|
-| render.2 | 202.01 ms | 42.83 ms | 245.38 ms | 249.46 ms |
-| render.3 | 213.03 ms | 39.57 ms | 250.37 ms | 252.89 ms |
+| render.3 | 133.06 ms | 25.57 ms | 155.59 ms | 159.21 ms |
+| render.4 | 137.05 ms | 26.19 ms | 160.63 ms | 161.91 ms |
 
-以上仅测换层或机关改变时的离线预计算，未加载 Forge、资源包和实际显卡。相同条件下两档分辨率五层共 30 张烘焙贴图与 render.2 逐字节相同。计时有共享主机和 JVM 波动，无法据此推算实际帧率。
+验收覆盖 32 种子 × 5 层，共 95,200 次门方块更新和 1,812 个门面，开闭占用一致。五层水域边界和可行走行数据与上一版一致，第四层部分门的材质和墙面受光范围有预期变化。两个水反分辨率均检验落叶起点、入水点与批次数量。离屏 GL 验证了三种封印、四个目的地、水滴中心净区、雨幕和 128 秒循环接缝。真实 Forge 事件顺序、声音播放、第三方渲染器兼容性和帧时间需要实机确认。
 
-## 构建和复核
+## 复现
 
-在仓库根目录用 JDK 21、Bash 和 Python 3 构建，输出 Java 17 字节码。使用仓库内已校验的 3.1.0 底包。编译接口桩未打入测试包，缺少 Forge 注解时 javac 会提示 Dist.CLIENT 和 EventPriority.HIGH。离屏检查另需 Linux、Mesa EGL/OpenGL、NumPy 和 Pillow。
+在根目录用 JDK 21、Python 3、Bash 构建，输出 Java 17 字节码。使用仓库内已校验的 3.1.0 底包，构建期间对缺少 Forge 编译期注解的提示可忽略。签名桩不会进入 mod。预览测试另需 Mesa EGL/OpenGL、NumPy 和 Pillow。
 
 ```bash
 bash render/build.sh
 bash fixture/bytecode.sh
 bash fixture/texture.sh
 bash fixture/styles.sh
-old=dist/EmberCrypt-3.1.0-render.2-Forge-1.20.1.jar
-new=dist/EmberCrypt-3.1.0-render.3-Forge-1.20.1.jar
-bash fixture/run.sh "$old" fixture/after
-bash fixture/run.sh "$new" fixture/v3 1 0 check
-MIRROR_SCALE=4 bash fixture/run.sh "$new" fixture/compact3 1 0 check
-python3 fixture/verify.py fixture/after fixture/v3
-python3 fixture/verify.py fixture/after fixture/compact3
+bash fixture/tides.sh
+bash fixture/locks.sh
+old=dist/EmberCrypt-3.1.0-render.3-Forge-1.20.1.jar
+new=dist/EmberCrypt-3.1.0-render.4-Forge-1.20.1.jar
+bash fixture/run.sh "$old" fixture/v3
+bash fixture/run.sh "$new" fixture/v4 1 0 check
+MIRROR_SCALE=4 bash fixture/run.sh "$new" fixture/compact4 1 0 check
+python3 fixture/verify.py fixture/v3 fixture/v4 --glass-locks
+python3 fixture/verify.py fixture/v3 fixture/compact4 --glass-locks
+bash fixture/drift.sh "$new" fixture/v4
+MIRROR_SCALE=4 bash fixture/drift.sh "$new" fixture/compact4
 java -Xmx768m fixture/BakePair.java
-python3 preview/gl.py
-python3 preview/check_world.py fixture/v3
-python3 preview/check_styles.py fixture/v3 fixture/compact3
-python3 preview/scene.py fixture/v3 4 market.png --style auto --center 4 2 -22 --span 30 --quality 1
+python3 preview/check_world.py fixture/v4
+python3 preview/check_styles.py fixture/v4 fixture/compact4
+python3 fixture/moongate.py "$new"
+python3 fixture/storm.py "$new"
+python3 fixture/locks.py "$new"
+python3 preview/tides.py "$new" fixture/v4 docs/rendering-v4
 ```
-
-导出程序直接读取 JAR 内的五层地图、光照数据、着色器和 25 组风格权重。检查覆盖按键与提示、光照参数传递、低画质、四种闸门状态与复位、两档水反、同屏与全屏颜色复制、天空、透明度和深度。预览脚本仅用简化几何与示意材质。尚未在真实 Forge 客户端核验事件时序、LWJGL、第三方渲染器兼容性和帧时间。

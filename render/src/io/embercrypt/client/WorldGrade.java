@@ -21,7 +21,8 @@ final class WorldGrade {
     private static final ByteBuffer MASK=ByteBuffer.allocateDirect(4);
     private static int shader, array, output, target, w, h;
     private static int checkedMain, checkedScene, checkedDepth;
-    private static int cameraLoc, baseLoc, tierLoc, qualityLoc, styleLoc;
+    private static int cameraLoc, baseLoc, tierLoc, qualityLoc, styleLoc, windLoc;
+    static float wind;
     private static boolean failed, samplers;
 
     private static boolean activeReported, skippedReported;
@@ -85,6 +86,7 @@ final class WorldGrade {
         tierLoc=uniform("Tier");
         qualityLoc=uniform("Quality");
         styleLoc=uniform("Style");
+        windLoc=uniform("WindTime");
     }
 
     private static void check() throws IOException {
@@ -158,6 +160,7 @@ final class WorldGrade {
             glUniform1i(tierLoc,tier);
             glUniform1i(qualityLoc,quality);
             Look.apply(styleLoc,tier);
+            glUniform1f(windLoc,wind);
             glDrawArrays(4,0,3);
             check(); // Never replace the scene with an invalid temporary image.
             glBindFramebuffer(DRAW,main);
