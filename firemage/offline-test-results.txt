@@ -1,0 +1,40 @@
+reference/base.jar: OK
+warning: [options] system modules path not set in conjunction with -source 17
+1 warning
+warning: [options] system modules path not set in conjunction with -source 17
+1 warning
+Linked io/embercrypt/Kit
+Linked io/embercrypt/Loadout
+Linked io/embercrypt/client/TacticalScreen
+Linked io/embercrypt/client/VoyageBar
+Linked io/embercrypt/Dive
+Linked io/embercrypt/Blessings
+Linked io/embercrypt/client/WaterHud
+Linked io/embercrypt/VaultNet
+Linked io/embercrypt/Raid
+warning: [options] system modules path not set in conjunction with -source 17
+1 warning
+Verified 771 entries
+514b5e76f9b0f0640ade2306adbe8d4c3f602592b20de3bac501e39dfc0572ff EmberCrypt-3.0.0-Forge-1.20.1.jar
+warning: [options] system modules path not set in conjunction with -source 17
+1 warning
+3.0 integration PASS | 400 randomized builds, all markets, reforge, awakening, ranks, save and packet round-trip
+PASS absent
+PASS incompatible
+PASS native
+warning: [options] system modules path not set in conjunction with -source 17
+1 warning
+PASS FireCombat: mana switching, attack timings, effects, armor, crit, chain caps, cancellation, four awakened stress cases
+Linked io/embercrypt/Kit
+Linked io/embercrypt/Loadout
+Linked io/embercrypt/client/TacticalScreen
+Linked io/embercrypt/client/VoyageBar
+Linked io/embercrypt/Dive
+Linked io/embercrypt/Blessings
+Linked io/embercrypt/client/WaterHud
+Linked io/embercrypt/VaultNet
+Linked io/embercrypt/Raid
+warning: [options] system modules path not set in conjunction with -source 17
+1 warning
+1040 fire GUI checks passed
+Fire mage offline checks passed.

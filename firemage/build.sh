@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")"
+export LC_ALL=C.UTF-8
+echo "cc275af1c66f2896c9b96d2fd3b8259fb2863f0671728beb5ccfd5076b795fb4  reference/base.jar" | sha256sum -c -
+if [[ -d ../tools ]]; then
+    mkdir -p source/tools
+    cp ../tools/{signatures,*_signatures,iron_fixtures}.py source/tools/
+fi
+(
+    cd source
+    rm -rf build/{api,iron,signatures,iron-src}
+    mkdir -p build/{api,iron}
+    python3 tools/signatures.py
+    python3 tools/iron_fixtures.py
+    javac=(java -XX:TieredStopAtLevel=1 -m jdk.compiler/com.sun.tools.javac.Main -proc:none -encoding UTF-8 -source 17 -target 17)
+    "${javac[@]}" -d build/api $(find build/signatures -type f -name '*.java'|sort)
+    "${javac[@]}" -cp build/api -d build/iron $(find build/iron-src -type f -name '*.java'|sort)
+)
+bash compile.sh
+python3 package.py
+bash check.sh output/EmberCrypt-3.0.0-Forge-1.20.1.jar
+for part in mana combat ui; do bash "work/$part/test/check-$part.sh"; done
+echo "Fire mage offline checks passed."
