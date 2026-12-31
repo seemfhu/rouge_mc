@@ -21,12 +21,13 @@ public final class FireView {
     public int lv(int id){return id>=0&&id<levels.length?levels[id]:0;}
     public int[] resonances(){return FireBuild.resonanceIds(levels);}
     public static FireView current(){return last;}
-    static void reset(){last=null;}
+    static void reset(){last=null;FireCasting.reset();}
     public void act(int code){
         if(code>=0&&code<=17&&this==last&&VaultNet.online())VaultNet.act(ACTION+code,token);
     }
     static void register(SimpleChannel channel){
         network=channel;
+        FireCasting.register(channel);
         channel.registerMessage(13,FireView.class,FireView::encode,FireView::read,(msg,handle)->{
             var ctx=handle.get();
             ctx.enqueueWork(()->{last=msg;});

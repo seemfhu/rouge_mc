@@ -93,14 +93,17 @@ final class FireHooks {
         FireMana mp=tickMana(p,b,r);
         k.canStrike=b.weapon()==Weapon.SPELL;
         if(!k.canStrike||k.offer!=0||r.phase()!=COMBAT||!Raid.valid(p)||!Encounter.inCourt(r,p)||
-              p.m_6117_()||p.f_36096_!=p.f_36095_||Passage.travelling(p)||Passage.revealing(r))
+              p.m_6117_()||p.f_36096_!=p.f_36095_||Passage.travelling(p)||Passage.revealing(r)){
+            FireCasting.update(p,0);
             return new Combat.State(null,stats(p,b,mp));
+        }
         var guards=Raid.guards(p,r.id(),26);
         FireCombat.tick(p,b,mp,guards);
         var nearest=guards.isEmpty()?null:guards.get(0);
         return new Combat.State(nearest!=null&&nearest.m_6084_()?nearest:null,stats(p,b,mp));
     }
-    static void sync(Dive d,ServerPlayer p,Journey r){
+    static void sync(Dive d,ServerPlayer p,Journey r,boolean partyReady){
+        if(!partyReady)FireCasting.update(p,0);
         FireBuild b=(FireBuild)d.kit.blessings;
         if(d.kit.offer<0)return;
         FireMana mp=tickMana(p,b,r);

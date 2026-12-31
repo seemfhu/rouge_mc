@@ -23,17 +23,19 @@ Linked io/embercrypt/client/Harvest
 Linked io/embercrypt/Raid
 warning: [options] system modules path not set in conjunction with -source 17
 1 warning
-Verified 779 entries
-aecdfd684b7ff643152bd9c93d569534ac8ea7e4a4fb8c63fc81b46c6dfacc2f EmberCrypt-3.0.1-Forge-1.20.1.jar
+Verified 786 entries
+bf4db0deb5201bb2f95c55749ee1e1cfa7ad146dd610e3965033e29a64d0a7d7 EmberCrypt-3.0.2-Forge-1.20.1.jar
 warning: [options] system modules path not set in conjunction with -source 17
 1 warning
 3.0 integration PASS | 400 randomized builds, all markets, reforge, awakening, ranks, save and packet round-trip
 3.0.1 PASS | deferred hand, XP, elite order, shop, reconnect, combat queue, replacement, player preference and dimension-scoped food hook
+PASS cast wire: channel 14, 6 poses, 20-tick heartbeat, 96-block audience, 18 deliveries, no duplicate release/stop
 PASS absent
 PASS incompatible
 PASS native
 warning: [options] system modules path not set in conjunction with -source 17
 1 warning
+PASS casting: channel continuity, one update per tick, free fallback, target loss, mana veto, orb release and clear
 PASS FireCombat: mana switching, attack timings, effects, armor, crit, chain caps, cancellation, four awakened stress cases
 Linked io/embercrypt/Kit
 Linked io/embercrypt/Loadout
@@ -41,7 +43,9 @@ Linked io/embercrypt/client/TacticalScreen
 Linked io/embercrypt/client/VoyageBar
 Linked io/embercrypt/Dive
 Linked io/embercrypt/Blessings
+Linked io/embercrypt/client/TacticalFlow
 Linked io/embercrypt/client/WaterHud
+Linked io/embercrypt/client/FloorTide
 Linked io/embercrypt/VaultNet
 Linked io/embercrypt/client/Harvest
 Linked io/embercrypt/Raid
@@ -54,4 +58,6 @@ warning: [options] system modules path not set in conjunction with -source 17
 1 warning
 PASS Voyage server: separate frozen scores, long wait, peer and stale token refused, actual ACK released
 PASS Voyage client: 12 menu/curtain/arrival/receipt paths, no early click, actual controls, endless vote
+PASS optional PlayerAnimator absent: all pose events, world exit and reset
+PASS PlayerAnimator poses: 5 clips, per-player IDs, stable loop, 4-tick release, ownership, expiry, exit and logout
 Fire mage offline checks passed.

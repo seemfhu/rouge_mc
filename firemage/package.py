@@ -4,7 +4,7 @@ import hashlib, struct, tomllib, json
 base=Path('reference/base.jar')
 assert hashlib.sha256(base.read_bytes()).hexdigest()=='cc275af1c66f2896c9b96d2fd3b8259fb2863f0671728beb5ccfd5076b795fb4'
 overlay=Path('build/overlay')
-target=Path('output/EmberCrypt-3.0.1-Forge-1.20.1.jar')
+target=Path('output/EmberCrypt-3.0.2-Forge-1.20.1.jar')
 target.parent.mkdir(exist_ok=True)
 with ZipFile(base) as old:
     contents={name:old.read(name) for name in old.namelist() if not name.endswith('/')}
@@ -17,7 +17,7 @@ for path in sorted(overlay.rglob('*.class')):
     contents[name]=raw
 for name in ('META-INF/MANIFEST.MF','io/embercrypt/EmberCrypt.class','META-INF/mods.toml'):
     assert b'2.9.1' in contents[name]
-    contents[name]=contents[name].replace(b'2.9.1',b'3.0.1')
+    contents[name]=contents[name].replace(b'2.9.1',b'3.0.2')
 name='META-INF/mods.toml'
 mixins=json.loads(contents['embercrypt.mixins.json'])
 mixins['mixins'].append('FireFood')
@@ -29,11 +29,12 @@ s=s[:s.index("description=")]+"""description='''
 开局获 30 金，J 键在集市进阶、觉醒或重铸。B 切换自动跑图，E 查看构筑和异常状态。
 K 键可暂缓、继续选牌或预约战后选择。地牢内保留满饱食度，停用饱食自然回血。
 从火焰箭进阶为烈焰弹幕、爆裂火球、烈焰吐息或焚天箭雨。缺蓝自动切回火焰箭。
+安装铁魔法及其动作依赖后，四种进阶形态会同步播放对应的施法动作。
 20 项专属祝福，6 种独立冷却的共鸣，最多同时携带 3 种。兼容铁魔法法力和神化暴击。
 沿用 2.9.1 的五层探索、第四层小码头、风暴首领、无尽挑战和存档全局死亡保留物品。
 '''
 """+s[s.index('[[dependencies.'):]
-assert tomllib.loads(s)['mods'][0]['version']=='3.0.1'
+assert tomllib.loads(s)['mods'][0]['version']=='3.0.2'
 contents[name]=s.encode()
 contents['README.md']=Path('README.md').read_bytes()
 with ZipFile(target,'w') as jar:

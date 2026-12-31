@@ -1,8 +1,10 @@
-# 烬石地牢 3.0.1 · 火焰法师测试分支
+# 烬石地牢 3.0.2 · 火焰法师测试分支
 
-[下载 3.0.1 测试包](dist/EmberCrypt-3.0.1-Forge-1.20.1.jar) · [上一版 3.0.0](dist/EmberCrypt-3.0.0-Forge-1.20.1.jar) · [玩法、安装和构建说明](firemage/README.md) · [校验值](dist/SHA256SUMS) · [2.9.1 构建底包](firemage/reference/base.jar)
+[下载 3.0.2 测试包](dist/EmberCrypt-3.0.2-Forge-1.20.1.jar) · [3.0.1](dist/EmberCrypt-3.0.1-Forge-1.20.1.jar) · [3.0.0](dist/EmberCrypt-3.0.0-Forge-1.20.1.jar) · [玩法、安装和构建说明](firemage/README.md) · [校验值](dist/SHA256SUMS) · [2.9.1 构建底包](firemage/reference/base.jar)
 
-Minecraft Java 1.20.1 · Forge 47.x · Java 17。安装时只放入 3.0.1 测试包。请先备份世界。
+Minecraft Java 1.20.1 · Forge 47.x · Java 17。安装时只放入 3.0.2 测试包。请先备份世界。
+
+3.0.2 接入铁魔法的持续施法动作。烈焰弹幕单手引导，烈焰吐息双手前伸，焚天箭雨举手施法，爆裂火球蓄力后收招。客户端和服务器需一同更新。动作使用已安装的铁魔法和 Player Animator 资源，无需额外动作包。未安装时保留原有战斗逻辑。
 
 3.0.1 支持暂缓祝福。点等级区或按 K 继续，E 装备页可关闭自动弹出。金币、经验分开上浮。结算可直接在船上选，云雾合拢后返航。地牢内停用饱食回血，保留回春和补给。Ctrl + F8 可切换湿地反光档位。
 

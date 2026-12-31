@@ -36,6 +36,7 @@ public final class FireCombat {
     }
 
     public static void clear(ServerPlayer p,FireBuild b){
+        FireCasting.update(p,0);
         if(b.combatCache instanceof State s)s.marks.forEach((m,e)->e.restore(m,s.armorId));
         b.combatCache=null;
         b.charge=0;
@@ -50,7 +51,7 @@ public final class FireCombat {
         final List<Flight> shots=new ArrayList<>();
         final List<Zone> fields=new ArrayList<>();
         final List<Blast> blasts=new ArrayList<>();
-        int age,streak,heatLock,shotCount,trailAt;
+        int age,streak,heatLock,shotCount,trailAt,casting;
         double delay=1,windup;
         Mob anchor;
         double ax,az;
@@ -186,13 +187,19 @@ public final class FireCombat {
                 Flight f=state.shots.get(i);
                 if(move(f))state.shots.remove(i);
             }
-            attack();
+            // Report the scheduler's state once per tick, never per projectile.
+            // A committed orb gets its own finish animation instead of a cancel.
+            int next=attack();
+            state.casting=max(0,next);
+            if(next==ORB_RELEASE)FireCasting.release(player,2);
+            else FireCasting.update(player,state.casting);
         }
 
+        private static final int ORB_RELEASE=-1;
         /** An ordinary shot, a channel and a charged cast share a single
          * scheduler. Releasing an orb spends mana atomically, so a lost target
          * never consumes the reservation, and no bolt can slip into a cast. */
-        void attack(){
+        int attack(){
             int form=build.form;
             float cost=switch(form){case 1->3;case 2->25;case 3->.9f;case 4->1.2f;default->0;};
             if(form==0||form==2)build.recovering=mana.mana()+1e-5<cost;
@@ -207,7 +214,7 @@ public final class FireCombat {
             if(target==null){
                 state.streak=0;state.windup=0;build.charge=0;state.anchor=null;
                 state.delay=max(0,state.delay);
-                return;
+                return 0;
             }
             Combat.face(player,target);
             if(form==0)state.streak=0;
@@ -217,13 +224,15 @@ public final class FireCombat {
                 for(int side=-1;side<=1;side+=2)spark(x-cos(a)-side*sin(a)*.9,y+1.5+side*sin(state.age*.25)*.45,z-sin(a)+side*cos(a)*.9,2,.08);
             }
             if(form==3||form==4){
-                if(!mana.spend(cost)){build.recovering=true;return;}
+                if(!mana.spend(cost)){build.recovering=true;return 0;}
                 state.streak++;
             }
-            if(state.delay>1e-5)return;
+            // Breath/rain have already paid this tick. Barrage holds the pose
+            // between paid shots, but not during the last free bolt's delay.
+            if(state.delay>1e-5)return form==3||form==4||form==1&&state.casting==1?form:0;
             if(form==2||form==4){
                 target=cluster(reach,null);
-                if(target==null)return;
+                if(target==null)return 0;
                 Combat.face(player,target);
             }
             if(form==0){
@@ -233,7 +242,7 @@ public final class FireCombat {
                 if(state.streak==1)state.shotCount=0;
                 double bonus=1+.15*rank(10)*min(1,(state.streak-1)/40.);
                 do{
-                    if(!mana.spend(cost)){build.recovering=true;state.delay=1;return;}
+                    if(!mana.spend(cost)){build.recovering=true;state.delay=1;return 0;}
                     ++state.shotCount;
                     launch(KindOf.BURST,target,4,0);
                     if(rank(9)>0)launch(KindOf.EXTRA,target,rank(9),.52);
@@ -251,9 +260,11 @@ public final class FireCombat {
                 if((state.age&1)==0)ring(x,y+.13,z,.5+build.charge*.009,7);
                 spark(x,y+1.85,z,3,.1+build.charge*.002);
                 if(state.windup+1e-6>=total){
-                    if(mana.spend(cost))launch(KindOf.ORB,target,45*(1+.35*rank(13)),0);
+                    boolean released=mana.spend(cost);
+                    if(released)launch(KindOf.ORB,target,45*(1+.35*rank(13)),0);
                     else build.recovering=true;
                     build.charge=0;state.windup=0;
+                    return released?ORB_RELEASE:0;
                 }
             }else if(form==3){
                 breathe(reach,target);
@@ -266,6 +277,7 @@ public final class FireCombat {
                     state.delay+=20./((10+3*rank(9))*speed);
                 }while(state.delay<=1e-6);
             }
+            return form;
         }
 
         void launch(KindOf kind,Mob target,double damage,double side){

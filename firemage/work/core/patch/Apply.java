@@ -29,7 +29,7 @@ public class Apply {
         if(changed!=2)throw new IllegalStateException("Kit constructor mismatch");
         var vault=c.get(ROOT+"VaultNet");
         int protocol=0;
-        for(var m:vault.methods)for(var n:m.instructions)if(n instanceof LdcInsnNode l&&"37".equals(l.cst)){l.cst="39";protocol++;}
+        for(var m:vault.methods)for(var n:m.instructions)if(n instanceof LdcInsnNode l&&"37".equals(l.cst)){l.cst="40";protocol++;}
         if(protocol!=3)throw new IllegalStateException("Unexpected protocol "+protocol);
         // Show the XP remaining within this level, while preserving unspent awards in the ledger.
         for(var m:c.get(ROOT+"client/WaterHud").methods)for(var n:m.instructions.toArray())
@@ -43,6 +43,12 @@ public class Apply {
         add.add(call(VIEW,"register","("+CHANNEL+")V"));
         register.instructions.insertBefore(register.instructions.getLast(),add);
         get(vault,"clear").instructions.insert(call(VIEW,"reset","()V"));
+        var flow=get(c.get(ROOT+"client/TacticalFlow"),"tick");
+        var poses=new InsnList();
+        poses.add(new VarInsnNode(ALOAD,0));poses.add(new VarInsnNode(ILOAD,1));
+        poses.add(call(ROOT+"client/FireCastPlayer","tick",flow.desc));
+        flow.instructions.insert(poses);
+        get(c.get(ROOT+"client/FloorTide"),"logout").instructions.insert(call(ROOT+"client/FireCastPlayer","reset","()V"));
         for(var method:c.get(ROOT+"Loadout").methods)for(var n:method.instructions.toArray())
             if(n instanceof MethodInsnNode i&&i.owner.equals(ROOT+"Weapon$Power")&&i.name.equals("multiplier"))
                 method.instructions.set(i,call(HOOK,"book",i.desc));
@@ -71,7 +77,8 @@ public class Apply {
         }
         if(combat!=2)throw new IllegalStateException("Combat call mismatch");
         var end=new InsnList();for(int i=0;i<3;i++)end.add(new VarInsnNode(ALOAD,i));
-        end.add(call(HOOK,"sync","(L"+dive.name+";"+P+J+")V"));
+        end.add(new VarInsnNode(ILOAD,4));
+        end.add(call(HOOK,"sync","(L"+dive.name+";"+P+J+"Z)V"));
         tick.instructions.insertBefore(tick.instructions.getLast(),end);
         var raid=c.get(ROOT+"Raid");
         MethodNode apply=get(raid,"apply");
