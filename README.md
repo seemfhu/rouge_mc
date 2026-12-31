@@ -1,3 +1,21 @@
+# 烬石地牢 · 沉月光影 II
+
+**独立光影测试分支 · 3.1.0-render.1 · Minecraft Java 1.20.1 · Forge 47.x**
+
+[下载测试包](dist/EmberCrypt-3.1.0-render.1-Forge-1.20.1.jar) · [本次源码、构建与性能记录](render/) · [五组同机位对比图](docs/rendering/) · [校验值](dist/SHA256SUMS)
+
+客户端和服务端替换原来的 EmberCrypt，mods 文件夹只留一份。保留 3.1.0 的五点晋升、商铺、精英奖励和全局死亡保留物品规则。建议先备份存档。想看清倒影，可用 Ctrl + F8 选择均衡或精致，用 Shift + F9 选择明澈。
+
+左侧为 3.1.0，右侧为本分支。以下是地图生成器和包内着色器的离线渲染，基础方块材质为示意。
+
+![湖心王庭](docs/rendering/Mooncourt.jpg)
+![铜灯集市](docs/rendering/Market.jpg)
+![樱津花港](docs/rendering/Garden.jpg)
+![铜灯船队](docs/rendering/Fleet.jpg)
+![风暴之眼](docs/rendering/Storm.jpg)
+
+---
+
 # 烬石地牢 3.1.0 · 命运织造
 
 [下载 3.1.0 测试包](dist/EmberCrypt-3.1.0-Forge-1.20.1.jar) · [3.0.4](dist/EmberCrypt-3.0.4-Forge-1.20.1.jar) · [3.0.3](dist/EmberCrypt-3.0.3-Forge-1.20.1.jar) · [3.0.2](dist/EmberCrypt-3.0.2-Forge-1.20.1.jar) · [3.0.1](dist/EmberCrypt-3.0.1-Forge-1.20.1.jar) · [3.0.0](dist/EmberCrypt-3.0.0-Forge-1.20.1.jar) · [玩法、安装和构建说明](firemage/README.md) · [校验值](dist/SHA256SUMS) · [2.9.1 构建底包](firemage/reference/base.jar)
