@@ -112,14 +112,19 @@ public final class FireMana {
 
     public boolean nativeMana() { return linked; }
     public float max() { return linked ? Math.max(0,stat(API.limit,100)) : 100+20*build.lv(4); }
-    public float regen() { return max()*.02f*(linked?Math.max(0,stat(API.recovery,1)):1) + 2*build.lv(5); }
-    public float power() { return Math.max(0,(linked?stat(API.damage,1):1) + build.bookBonus + .12f*build.lv(6)); }
+    private float natural(){return max()*.02f*(linked?Math.max(0,stat(API.recovery,1)):1);}
+    private float extra(){
+        float flat=2*build.lv(4);
+        return build.lv(25)>0&&mana()<.3f*max()?flat+natural()*.25f:flat;
+    }
+    public float regen() { return natural()+extra(); }
+    public float power() { return Math.max(0,(linked?stat(API.damage,1):1) + build.bookBonus + .10f*build.lv(6)); }
     public float cdr() {
-        float raw = (linked?stat(API.cooldown,1):1) + .06f*build.lv(7);
+        float raw = (linked?stat(API.cooldown,1):1) + .05f*build.lv(7);
         // Iron's 1.20.1 soft cap starts at 75%. Leave an actual cooldown even on extreme gear.
         return Math.max(-1,Math.min(.9f,raw<=1.75f ? raw-1 : 1-.0625f/(raw-1.5f)));
     }
-    public float speed() { return Math.min(4,Math.max(.1f,(linked?stat(API.haste,1):1) + .1f*build.lv(8))); }
+    public float speed() { return Math.min(4,Math.max(.1f,(linked?stat(API.haste,1):1) + .08f*build.lv(7)+(build.form==2&&build.lv(27)>0?.15f:0))); }
 
     public float mana() {
         if (!linked) return Math.min(max(),Math.max(0,build.reserve));
@@ -133,7 +138,15 @@ public final class FireMana {
     public boolean spend(float cost) {
         if (!Float.isFinite(cost) || cost < 0) return false;
         if (cost == 0) return true;
-        return change(-cost);
+        if(!change(-cost))return false;
+        if(build.lv(25)>0){
+            build.recycled+=cost;
+            if(build.recycled+1e-5>=100){
+                build.recycled=Math.max(0,build.recycled-100);
+                give(15);
+            }
+        }
+        return true;
     }
 
     public void give(float amount) {
@@ -163,6 +176,6 @@ public final class FireMana {
 
     public void tick() {
         // Iron's runs its own 10-tick recovery. Only apply the flat blessing on top of it.
-        if (++ticks%10 == 0) give(linked ? build.lv(5) : regen()*.5f);
+        if (++ticks%10 == 0) give((linked ? extra() : regen())*.5f);
     }
 }

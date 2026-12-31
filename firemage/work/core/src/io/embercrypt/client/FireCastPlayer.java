@@ -76,17 +76,21 @@ final class FireCastPlayer {
     }
     static void tick(Frame f,boolean inside){
         Minecraft mc=Minecraft.m_91087_();
-        if(!inside||mc.f_91073_==null||mc.f_91074_==null||FloorTide.active()){
+        if(!inside||f==null||mc.f_91073_==null||mc.f_91074_==null||FloorTide.active()){
             reset();return;
-        }
-        if(f==null||f.phase()!=Journey.Phase.COMBAT.ordinal()){
-            stopAll();
-            // The first cast packet is sent just before the room's new COMBAT frame.
-            if(!FireCasting.pending()||++waiting>3)reset();
-            return;
         }
         if(mc.m_91104_())return;
         FireTrailPlayer.tick(f);
+        if(f.phase()!=Journey.Phase.COMBAT.ordinal()){
+            stopAll();
+            // The first cast packet is sent just before the room's new COMBAT frame.
+            // Promotion plays on the safe-room frame. Expire cast poses separately.
+            if(!FireCasting.pending()||++waiting>3){
+                while(FireCasting.poll()!=null){}
+                clock=waiting=0;
+            }
+            return;
+        }
         waiting=0;
         clock++;
         for(var msg=FireCasting.poll();msg!=null;msg=FireCasting.poll()){

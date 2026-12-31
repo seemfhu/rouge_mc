@@ -52,8 +52,8 @@ public final class FlowCheck {
         for(int i=0;i<120;i++)b.draft(random);
         ok(Arrays.equals(first,b.cards)&&b.token()==0,"no reopening");
         b.clears=1;b.xp+=10;b.save();
-        go(b,4);go(b,7);go(b,5);
-        ok(b.form==2&&b.token()==0&&b.deferred,"shop alongside parked hand");
+        go(b,4);go(b,34);go(b,5);
+        ok(b.lv(14)==1&&b.progress==0&&b.token()==0&&b.deferred,"shop alongside parked hand");
         b=create(nbt);
         ok(Arrays.equals(first,b.cards)&&b.deferred&&!b.premium()&&b.refreshPrice()==price,"reload without turning a normal hand into a premium one");
         ok(b.waiting()==4&&b.level()==5,"unclaimed levels");
@@ -65,29 +65,42 @@ public final class FlowCheck {
         go(b,0);ok(b.xp==11&&b.clears==1&&b.level()==5,"ordinary XP spent first");
         b.draft(random);ok(b.premium(),"next elite hand");
         go(b,17);ok(b.token()>0&&!b.autoDraft,"change setting without losing current hand");
-        go(b,0);b.draft(random);
-        ok(b.clears==0&&b.xp==11&&b.token()==0&&b.deferred,"manual mode");
-        int[] saved=b.cards.clone();
+        go(b,19);b.draft(random);
+        ok(b.clears==1&&b.xp==11&&b.token()==0&&b.deferred,"manual mode");
         int key=b.ticket();
         ok(b.queue(key)&&!b.queue(key)&&b.queued&&b.token()==0,"combat queues once");
         ok(b.queue(b.ticket())&&!b.queued,"cancel");
         ok(b.queue(b.ticket()),"reserve again");
         b=create(nbt);b.draft(random);
-        ok(!b.autoDraft&&!b.queued&&Arrays.equals(saved,b.cards)&&b.token()>0,"safe auto resume at next room");
+        ok(!b.autoDraft&&!b.queued&&b.mode==1&&b.cards.length==3&&b.token()>0,"safe auto resume at next room");
         go(b,0);b.draft(random);
-        ok(b.token()>0&&b.waiting()==1,"continue manual batch");
-        go(b,0);ok(!b.chain&&b.waiting()==0&&b.xp==1&&b.token()==0,"end batch");
+        ok(b.token()>0&&b.waiting()==2,"continue manual batch");
+        go(b,0);ok(b.waiting()==1&&b.xp==1&&b.token()==0,"banked insight");
+        ok(!b.chain&&b.queue(b.ticket()),"banked only queued");
+        b.draft(random);ok(b.mode==2,"reopen held insight from combat");go(b,18);
+        for(int i=0;i<2;i++){
+            b.draft(random);if(b.mode==3){promote(b,2);b.draft(random);}
+            go(b,0);
+        }
+        if(b.ascension()){b.draft(random);promote(b,2);}
+        ok(b.waiting()==0,"split complete");
         b.xp+=5;b.draft(random);
         ok(b.deferred&&b.token()==0,"next manual batch");
     }
     static void replacement(){
         var nbt=new CompoundTag();
-        var b=create(nbt);b.levels[14]=1;b.levels[16]=2;b.levels[18]=3;
-        b.cards=new int[]{15,2,4};b.xp=5;go(b,0);go(b,15);
-        b=create(nbt);
-        ok(b.deferred&&b.pending==15&&b.xp==5,"pending choice preserved");
-        go(b,16);go(b,12);
-        ok(b.lv(15)==1&&b.lv(16)==0&&b.xp==0,"replace once");
+        var b=create(nbt);b.coins=220;go(b,4);go(b,34);go(b,36);go(b,38);
+        b.timers[2]=33;
+        ok(b.progress==2&&b.coins==160,"only fire counts");
+        go(b,35);ok(b.pending==15&&b.coins==160&&b.progress==2,"no early charge");go(b,14);
+        ok(b.pending==-1&&b.coins==160&&b.lv(16)==1,"cancel swap");
+        go(b,35);go(b,12);ok(b.lv(15)==1&&b.lv(16)==0&&b.coins==140&&b.timers[2]==0&&b.progress==3,"replace once");
+        go(b,35);go(b,35);go(b,5);b.draft(random);promote(b,4);
+        b.clears=1;b.draft(random);go(b,3);int[] talent=b.cards.clone();int cost=b.refreshPrice();
+        go(b,19);b.xp+=5;b.draft(random);ok(b.mode==1,"ordinary hand while holding elite");
+        b=create(nbt);b.draft(random);go(b,0);b.draft(random);ok(b.mode==0,"no nagging");
+        go(b,16);ok(b.mode==2&&b.refreshPrice()==cost&&Arrays.equals(b.cards,talent),"exact held elite and price");
+        go(b,0);ok(b.waiting()==0,"spent once");
     }
     static void recovery()throws Exception{
         var field=EmberCrypt.class.getDeclaredField("VAULT");
@@ -108,6 +121,6 @@ public final class FlowCheck {
     }
     public static void main(String[] args)throws Exception{
         preference();defer();replacement();recovery();
-        System.out.println("3.0.1 PASS | deferred hand, XP, elite order, shop, reconnect, combat queue, replacement, player preference and dimension-scoped food hook");
+        System.out.println("3.1.0 flow PASS | deferred hand, XP, elite order, shop, reconnect, combat queue, replacement, player preference and dimension-scoped food hook");
     }
 }

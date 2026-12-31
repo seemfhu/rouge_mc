@@ -11,16 +11,16 @@ java "${exports[@]}" -cp "$tmp/patch" Apply reference/base.jar "$tmp/classes" Ui
 cat > "$tmp/FireView.java" <<'JAVA'
 package io.embercrypt;
 public final class FireView{
- public int streak,waiting,origin,offer,form,charge,token,coins,price,level,xp,pending=-1;
- public boolean autoDraft=true,deferred,queued,awake,shopping,near,canOpen,nativeMana,recovering,premium;
+ public int mode,progress,insights,ritual,streak,waiting,origin,offer,form,charge,token,coins,price,level,xp,pending=-1;
+ public boolean etched,prayed,autoDraft=true,deferred,queued,awake,shopping,near,canOpen,nativeMana,recovering,premium;
  public float mana,max,power,regen,cdr,speed,crit,critDmg;
- public int[] levels=new int[21],hand={},timers=new int[6];
+ public int[] levels=new int[FireCard.COUNT],hand={},timers=new int[8];
  public int lv(int id){return levels[id];}
  public static FireView view;
  public static FireView current(){return view;}
  public int sent=-1;
  public void act(int n){if(sent!=-1)throw new AssertionError("duplicate command");sent=n;}
- public int[] resonances(){return java.util.stream.IntStream.rangeClosed(14,19).filter(i->lv(i)>0).toArray();}
+ public int[] resonances(){return java.util.Arrays.stream(FireCard.ECHOES).filter(i->lv(i)>0).limit(3).toArray();}
 }
 JAVA
 cp="$tmp/classes:reference/base.jar:source/build/api"

@@ -24,25 +24,29 @@ Linked io/embercrypt/client/Harvest
 Linked io/embercrypt/Raid
 warning: [options] system modules path not set in conjunction with -source 17
 1 warning
-Verified 796 entries
-cf9761ff794a05efa52e11247e89011ae7f50d2f70530f2242a1150c1cbbb3cd EmberCrypt-3.0.4-Forge-1.20.1.jar
+Verified 806 entries
+be4eac997f4fc1fd8f4323a0251116fc75619708e4062a7bd2326a0cb2b50fe1 EmberCrypt-3.1.0-Forge-1.20.1.jar
 warning: [options] system modules path not set in conjunction with -source 17
 1 warning
-3.0 integration PASS | 400 randomized builds, all markets, reforge, awakening, ranks, save and packet round-trip
-3.0.1 PASS | deferred hand, XP, elite order, shop, reconnect, combat queue, replacement, player preference and dimension-scoped food hook
+3.1.0 integration PASS | 400 runs, 9200 upgrades, markets, legendary recipes, promotion, reforge, migration, replay and wire
+3.1.0 flow PASS | deferred hand, XP, elite order, shop, reconnect, combat queue, replacement, player preference and dimension-scoped food hook
 PASS cast wire: 6 poses, upgraded breath cone and turning, 20-tick heartbeat, 96-block audience, 20 deliveries
 warning: [options] system modules path not set in conjunction with -source 17
 1 warning
+PASS ownership: shared enemy, per-caster damage and cooldown, crit hook, cleanup, 10/15 burn stacks and 4/6s lifetimes
 PASS FireRates: 20 controlled 15s trials, haste, rage, costs, effective ICDs, warm-up and free-arrow recovery
 PASS casting: channel continuity, one update per tick, free fallback, target loss, mana veto, orb release and clear
 PASS visual transport: same-tick batching, packed negative and large coordinates, caps, model selection and single damage path
-PASS FireCombat: mana switching, attack timings, effects, armor, crit, chain caps, cancellation, four awakened stress cases
+PASS FireCombat: mana switching, attack timings, effects, armor, crit, 24 talents, 24 echo ranks, storm ownership, gravity, cancellation, four full-build stress cases
 warning: [options] system modules path not set in conjunction with -source 17
 1 warning
 No Iron: local fallback and particle budget OK
-Optional FX: all 3 models, interpolation, reuse, expiry, budgets and renderer-failure fallback OK
-PASS native Zap, sparks and sounds, no secondary damage or world entities
+PASS ground outline vertex positions, colors, single flush, budget and reset
+Optional FX: all 5 models (bolt, small, heavy, magma, slash), interpolation, reuse, expiry, budgets and renderer-failure fallback OK
+PASS area effect codec, radii, poses and orientation, no server particles or world entities
+PASS vertical Zap, thunder warning, fire field, heat surge, noncombat promotions and scoped expiry
 PASS client impact hook, native embers, plume budget, stale room suppression and exit reset
+PASS vanilla fallback lightning above the enemy, overlapping field budget, priority
 PASS terrain 5 floors x 3 aspect ratios x 4 frame rates; edge hold, re-entry, sprint, combat, warp, overlay sync
 PASS absent
 PASS incompatible
@@ -61,35 +65,35 @@ Linked io/embercrypt/client/Harvest
 Linked io/embercrypt/Raid
 warning: [options] system modules path not set in conjunction with -source 17
 1 warning
-2636 fire GUI checks passed
+4476 fire GUI checks passed
 PASS five floors: 1357835 samples, 426685 silhouettes, 22426 amber / 25479 cold lights
 PASS real OpenGL shader compile/link: llvmpipe (LLVM 19.1.7, 256 bits)
 warning: [options] system modules path not set in conjunction with -source 17
 1 warning
 PASS Voyage server: separate frozen scores, long wait, peer and stale token refused, actual ACK released
-Dec 30, 2026 10:12:45 PM io.embercrypt.client.SkywakeFilm draw
+Dec 31, 2026 1:31:21 AM io.embercrypt.client.SkywakeFilm draw
 INFO: Skywake return voyage · 0.10 mist
-Dec 30, 2026 10:12:45 PM io.embercrypt.client.SkywakeFilm draw
+Dec 31, 2026 1:31:21 AM io.embercrypt.client.SkywakeFilm draw
 INFO: Skywake return voyage · 0.10 mist
-Dec 30, 2026 10:12:45 PM io.embercrypt.client.SkywakeFilm draw
+Dec 31, 2026 1:31:21 AM io.embercrypt.client.SkywakeFilm draw
 INFO: Skywake return voyage · 0.10 mist
-Dec 30, 2026 10:12:45 PM io.embercrypt.client.SkywakeFilm draw
+Dec 31, 2026 1:31:21 AM io.embercrypt.client.SkywakeFilm draw
 INFO: Skywake return voyage · 0.10 mist
-Dec 30, 2026 10:12:45 PM io.embercrypt.client.SkywakeFilm draw
+Dec 31, 2026 1:31:21 AM io.embercrypt.client.SkywakeFilm draw
 INFO: Skywake return voyage · 0.10 mist
-Dec 30, 2026 10:12:45 PM io.embercrypt.client.SkywakeFilm draw
+Dec 31, 2026 1:31:21 AM io.embercrypt.client.SkywakeFilm draw
 INFO: Skywake return voyage · 0.10 mist
-Dec 30, 2026 10:12:45 PM io.embercrypt.client.SkywakeFilm draw
+Dec 31, 2026 1:31:21 AM io.embercrypt.client.SkywakeFilm draw
 INFO: Skywake return voyage · 0.10 mist
-Dec 30, 2026 10:12:45 PM io.embercrypt.client.SkywakeFilm draw
+Dec 31, 2026 1:31:21 AM io.embercrypt.client.SkywakeFilm draw
 INFO: Skywake return voyage · 0.10 mist
-Dec 30, 2026 10:12:45 PM io.embercrypt.client.SkywakeFilm draw
+Dec 31, 2026 1:31:21 AM io.embercrypt.client.SkywakeFilm draw
 INFO: Skywake return voyage · 0.10 mist
-Dec 30, 2026 10:12:45 PM io.embercrypt.client.SkywakeFilm draw
+Dec 31, 2026 1:31:21 AM io.embercrypt.client.SkywakeFilm draw
 INFO: Skywake return voyage · 0.10 mist
-Dec 30, 2026 10:12:45 PM io.embercrypt.client.SkywakeFilm draw
+Dec 31, 2026 1:31:21 AM io.embercrypt.client.SkywakeFilm draw
 INFO: Skywake return voyage · 0.10 mist
-Dec 30, 2026 10:12:45 PM io.embercrypt.client.SkywakeFilm draw
+Dec 31, 2026 1:31:21 AM io.embercrypt.client.SkywakeFilm draw
 INFO: Skywake return voyage · 0.10 mist
 PASS Voyage client: 12 route/receipt paths, actual render-stage hook, Skywake camera + mist, vote without film, cancel
 PASS optional PlayerAnimator absent: all pose events, world exit and reset

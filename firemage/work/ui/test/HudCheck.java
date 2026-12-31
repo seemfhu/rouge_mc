@@ -24,6 +24,7 @@ public final class HudCheck extends GuiGraphics {
     public int m_280206_(){return h;}
     void check(boolean b,String msg){if(!b)throw new AssertionError(w+"x"+h+" "+msg+" "+labels.keySet());}
     public int m_280488_(Font font,String s,int x,int y,int color){
+        check(!s.contains("…")&&!s.endsWith("..."),"truncated "+s);
         int right=x+font.m_92895_(s);
         check(x>=0&&y>=0&&right<=w&&y+8<=h,"clip "+s);
         for(var a:boxes)check(x>=a[2]||right<=a[0]||y>=a[1]+8||a[1]>=y+8,"overlap "+s+" at "+x+","+y);
@@ -35,7 +36,7 @@ public final class HudCheck extends GuiGraphics {
     }
     void scene(int token)throws Exception{
         v=FireView.view=new FireView();
-        v.origin=42;v.offer=token;v.token=token;v.coins=97;v.price=6;v.level=3;
+        v.mode=token==0?0:1;v.origin=42;v.offer=token;v.token=token;v.coins=97;v.price=6;v.level=3;
         v.mana=99;v.max=100;v.regen=4.5f;v.speed=1.1f;v.power=1.5f;v.cdr=.05f;v.crit=.38f;v.critDmg=1.8f;
         f=new Frame(0,2,97,0,0,token,0,0,0,0,0,1,42,0,0);
         set("latest",f);
@@ -60,18 +61,27 @@ public final class HudCheck extends GuiGraphics {
         int[] toggle=labels.get("祝福 · 自动弹出 开");
         check(toggle!=null,"E preference");
         screen.m_6375_(toggle[0],toggle[1],0);cmd(17);
-        for(int tab=1;tab<=4;tab++){
+        for(int tab=1;tab<=3;tab++){
             screen.m_7933_(49+tab,0,0);
-            int count=FireHud.rows(v,tab).size();
-            for(int i=0;i<count;i++){
-                reset();screen.m_88315_(this,-1,-1,0);
-                check(screen.total==count&&screen.row==i,"tab count");
-                if(tab==2&&i==0){
-                    check(labels.containsKey("主击火伤")&&labels.containsKey("主击频率")&&labels.containsKey("施法耗蓝"),"live rates");
-                    if(v.form==2)check(labels.containsKey("实际蓄力"),"effective charge");
-                    if(v.form>0)check(labels.containsKey("当前续航"),"sustain");
+            check(screen.tab==tab&&screen.fireFilter==0,"tab reset");
+            for(int filter=0;filter<(tab==1?1:6);filter++){
+                if(filter>0){
+                    int[] pos=labels.get((tab==2?FireIndex.MINE:FireIndex.CODEX)[filter]);
+                    check(pos!=null,"no filter "+filter);
+                    screen.m_6375_(pos[0],pos[1],0);
                 }
-                screen.m_7933_(264,0,0);
+                int count=FireIndex.rows(v,tab,filter).size();
+                if(tab==3&&filter==1)check(count==24,"all four talent families");
+                for(int i=0;i<Math.max(1,count);i++){
+                    reset();screen.m_88315_(this,-1,-1,0);
+                    check(screen.total==count&&screen.row==i&&screen.fireFilter==filter,"tab count "+tab+" "+filter+" "+i);
+                    if(tab==1&&i==0){
+                        check(labels.containsKey("主击火伤")&&labels.containsKey("主击频率")&&labels.containsKey("施法耗蓝"),"live rates");
+                        if(v.form==2)check(labels.containsKey("实际蓄力"),"effective charge");
+                        if(v.form>0)check(labels.containsKey("当前续航"),"sustain");
+                    }
+                    if(count>0)screen.m_7933_(264,0,0);
+                }
             }
         }
     }
@@ -93,8 +103,9 @@ public final class HudCheck extends GuiGraphics {
         draw();click("稍后 K",15);click("自动弹出 开",17);WaterHud.key(75,f);cmd(15);
         v.autoDraft=false;draw();click("自动弹出 关",17);
         v.levels[14]=v.levels[15]=v.levels[16]=2;v.pending=18;
-        draw();click("稍后 K",15);click("返回选牌",14);WaterHud.key(75,f);cmd(15);
-        v.shopping=true;draw();WaterHud.key(75,f);cmd(-1);WaterHud.key(74,f);cmd(5);
+        v.mode=4;v.shopping=true;
+        draw();click("返回游商",14);WaterHud.key(75,f);cmd(-1);WaterHud.key(74,f);cmd(14);
+        v.pending=-1;draw();WaterHud.key(75,f);cmd(-1);WaterHud.key(74,f);cmd(5);
     }
     void harvest()throws Exception{
         Minecraft mc=Minecraft.m_91087_();
@@ -190,6 +201,73 @@ public final class HudCheck extends GuiGraphics {
         }
         Harvest.tick(false);mc.f_91073_=null;mc.f_91074_=null;
     }
+    void market()throws Exception{
+        scene(122);
+        v.mode=4;v.shopping=true;
+        draw();click("游商",-1);
+        for(int id:ECHOES){
+            draw();click(name(0,id),-1);draw();click("购买  20 金",20+id);
+        }
+        v.levels[23]=1;draw();click("升级  20 金",43);
+        v.levels[22]=1;v.levels[14]=1;
+        draw();click("焚地",-1);draw();click("选替换  20 金",37);
+        v.pending=17;
+        draw();click("落雷",11);click("炎狱牵引",12);click("烈焰追猎",13);click("返回游商",14);
+        v.pending=-1;
+        draw();click("锻造 · 形态",-1);draw();click("请先晋升",-1);
+        v.form=2;draw();click("4  烈焰吐息",-1);draw();click("需要烈焰风暴",-1);
+        v.form=1;v.levels[27]=1;
+        check(FireDesk.preview(v,2).windupTicks()==20,"orb casting preview");
+        v.levels[27]=0;draw();click("改造  20 金",8);
+        v.form=3;draw();click("1  烈焰风暴",-1);draw();click("还原  5 金",6);
+        for(int id:TALENTS)v.levels[id]=1;
+        draw();click("2  爆裂火球",-1);draw();click("重铸  30 金",7);
+        draw();click("3  焚天箭雨",-1);draw();click("重铸  30 金",9);
+        v.coins=9;draw();click("还差 21 金",-1);WaterHud.key(257,f);cmd(-1);v.coins=97;
+        click("锻造 · 铭刻",-1);draw();click("条件未满足",-1);
+        for(int id:BASE)v.levels[id]=2;
+        v.levels[16]=1;
+        for(int id:MARKS){
+            WaterHud.key(49+id-24,f);cmd(-1);
+            draw();click("铭刻  "+price(id)+" 金",20+id);
+        }
+        v.form=0;draw();WaterHud.key(50,f);cmd(-1);draw();check(labels.keySet().stream().anyMatch(l->l.contains("晋升+1")),"mark progress");
+        v.form=3;v.etched=true;draw();click("本站已铭刻",-1);
+        click("女神像",-1);draw();click("条件未满足",-1);
+        for(int id:MARKS)v.levels[id]=1;
+        v.levels[17]=v.levels[18]=1;
+        for(int id:GIFTS){
+            v.form=requiredForm(id);
+            WaterHud.key(48+v.form,f);cmd(-1);draw();click("祈愿",20+id);
+        }
+        v.prayed=true;draw();click("本站已祈愿",-1);
+        click("离开 J",5);
+        WaterHud.key(74,f);cmd(5);WaterHud.key(66,f);cmd(-1);
+    }
+    void drafts()throws Exception{
+        scene(123);v.mode=2;v.insights=1;v.progress=4;v.premium=true;
+        draw();click("保留领悟 K",19);click("拆为 2 次基础",18);WaterHud.key(75,f);cmd(19);
+        v.mode=3;v.progress=5;v.premium=false;
+        draw();click("稍后晋升 K",15);click("普攻专精 · 敬请期待",-1);
+        for(int i=0;i<3;i++){
+            int form=FireDesk.PATHS[i];
+            click((i+1)+"  "+form(form,false),5+form);WaterHud.key(49+i,f);cmd(5+form);
+        }
+        v.mode=5;v.form=1;draw();WaterHud.key(49,f);cmd(-1);
+        for(int form=0;form<=4;form++){
+            v.form=form;
+            v.mode=form==0?1:2;v.premium=form>0;
+            int[] cards=form==0?BASE:TALENTS;
+            for(int i=0;i<cards.length;i++){
+                int id=cards[i];v.hand=new int[]{id,cards[(i+1)%cards.length],cards[(i+2)%cards.length]};
+                v.levels[id]=id==3?3:0;
+                draw();click(name(form,id),0);WaterHud.key(51,f);cmd(2);
+                if(form>0){click("保留 K",19);click("拆为 2 次基础",18);}
+            }
+        }
+        v.mode=1;v.premium=false;v.hand=new int[]{0};draw();click("月瞳",0);
+        v.offer++;draw();WaterHud.key(49,f);cmd(-1);
+    }
     void run()throws Exception{
         scene(0);
         v.near=v.canOpen=true;draw();click("集市 J",4);
@@ -200,44 +278,26 @@ public final class HudCheck extends GuiGraphics {
             check(VoyageBar.badge(map,0,6).equals("终点"),"exit label");
         }
         for(int i=0;i<=4;i++){
-            v.form=i;v.awake=i>0;v.recovering=i>0;
-            v.levels[14]=v.levels[15]=v.levels[17]=2;
-            v.timers[0]=39;
+            v.form=i;v.recovering=i>0;
+            v.levels[14]=v.levels[22]=v.levels[23]=2;
+            v.timers[0]=39;v.timers[6]=20;v.timers[7]=77;
             draw();tactical(Tactics.BOOK);
-            v.recovering=false;v.levels[20]=1;v.speed=1.5f;v.streak=41;v.levels[10]=3;
+            v.recovering=false;v.levels[20]=1;v.speed=1.5f;v.streak=41;v.levels[10]=1;
             tactical(Tactics.BOOK);
-            if(i==3)check(FireHud.liveRows(v)[3][1].equals("19.2 /秒"),"rage + haste breath");
+            if(i==3)check(FireHud.liveRows(v)[3][1].equals("12 /秒"),"dormant rage");
             if(i==1)check(FireHud.liveRows(v)[0][1].equals("15.47 发/秒"),"hot barrage");
             v.levels[20]=v.levels[10]=0;v.speed=1.1f;
         }
+        v.form=3;
+        for(int id:GIFTS)v.levels[id]=1;
+        for(int id:MARKS)v.levels[id]=1;
+        for(int id:TALENTS)v.levels[id]=1;
+        for(int id:BASE)v.levels[id]=cap(id);
+        tactical(Tactics.BOOK);
         tactical(Tactics.PREP);
         reset();new TacticalScreen(null,f).m_88315_(this,-1,-1,0);
         check(labels.keySet().stream().noneMatch(s->s.contains("进化")),"legacy settlement");
-        scene(122);
-        v.shopping=true;
-        draw();click("2  爆裂火球",-1);draw();click("进阶  30 金",7);
-        v.form=2;draw();click("觉醒  60 金",10);
-        v.awake=true;draw();click("4  焚天箭雨",-1);draw();click("重铸  20 金",9);click("离开 J",5);
-        WaterHud.key(74,f);cmd(5);
-        WaterHud.key(66,f);cmd(-1);
-        v.shopping=false;
-        for(int form=1;form<=4;form++){
-            v.form=form;
-            for(int id=0;id<21;id++){
-                v.premium=id%2==0;
-                v.hand=new int[]{id,(id+1)%21,(id+2)%21};
-                v.levels[id]=id==3?3:0;
-                draw();
-                click(name(form,id),0);WaterHud.key(51,f);cmd(2);
-                check(labels.keySet().stream().noneMatch(s->s.contains("…")),"truncated");
-            }
-        }
-        v.hand=new int[]{0};draw();click("月瞳",0);
-        v.hand=new int[]{18,19,20};v.levels[14]=v.levels[15]=v.levels[16]=3;
-        draw();click("灼烧",0);
-        v.pending=18;draw();click("引雷",11);click("焰涌",12);click("引燃",13);click("返回选牌",14);
-        v.offer++;draw();WaterHud.key(49,f);cmd(-1);
-        schedule();harvest();
+        market();drafts();schedule();harvest();
     }
     public static void main(String[] argv)throws Exception{
         for(int[] dims:new int[][]{{320,180},{360,200},{400,240},{640,360}})new HudCheck(dims[0],dims[1]).run();

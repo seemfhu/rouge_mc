@@ -17,6 +17,7 @@ public class Entity {
     public float m_20206_(){return 0.5f;}
     public void m_6034_(double x,double y,double z){}
     public void m_20334_(double x,double y,double z){dx=x;}
+    public void m_146922_(float yaw){}
     public void tick(){throw new AssertionError("simulated world entity");}
 }
 JAVA
@@ -65,6 +66,13 @@ cat >"$d/mock/BufferBuilder.java" <<'JAVA'
 package com.mojang.blaze3d.vertex;
 public class BufferBuilder {public BufferBuilder(int length){}}
 JAVA
+cat >"$d/mock/RenderType.java" <<'JAVA'
+package net.minecraft.client.renderer;
+public class RenderType {
+    static final RenderType quad=new RenderType();
+    public static RenderType m_269166_(){return quad;}
+}
+JAVA
 cat >"$d/mock/MultiBufferSource.java" <<'JAVA'
 package net.minecraft.client.renderer;
 import com.mojang.blaze3d.vertex.*;
@@ -73,13 +81,36 @@ public interface MultiBufferSource {
     VertexConsumer m_6299_(RenderType layer);
     static BufferSource m_109900_(Map<?,?> map,BufferBuilder fallback){return new BufferSource();}
     class BufferSource implements MultiBufferSource {
-        public static int flushes;
-        public VertexConsumer m_6299_(RenderType layer){return null;}
+        public static int flushes,vertices;
+        public VertexConsumer m_6299_(RenderType layer){
+            if(layer!=RenderType.quad)return null;
+            return (VertexConsumer)java.lang.reflect.Proxy.newProxyInstance(getClass().getClassLoader(),
+                    new Class<?>[]{VertexConsumer.class},(proxy,method,args)->{
+                switch(method.getName()){
+                    case "m_5483_" -> {
+                        double r=Math.hypot((Double)args[0]-3,(Double)args[2]-2);
+                        assert r>1.899&&r<2.001&&(Double)args[1]==1.25;
+                    }
+                    case "m_6122_" -> {assert java.util.Arrays.equals(args,new Object[]{255,165,51,128});}
+                    case "m_5752_" -> {vertices++;return null;}
+                    default -> throw new AssertionError(method);
+                }
+                return proxy;
+            });
+        }
         public void m_109911_(){flushes++;}
     }
 }
 JAVA
-for t in firebolt.FireboltProjectile fireball.SmallMagicFireball fireball.MagicFireball; do
+cat >"$d/optional/FlameStrike.java" <<'JAVA'
+package io.redspace.ironsspellbooks.entity.spells.flame_strike;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.Level;
+public class FlameStrike extends Entity {
+    public FlameStrike(Level world,boolean reverse){materials++;}
+}
+JAVA
+for t in firebolt.FireboltProjectile fireball.SmallMagicFireball fireball.MagicFireball magma_ball.FireBomb; do
 cat >"$d/optional/${t#*.}.java" <<JAVA
 package io.redspace.ironsspellbooks.entity.spells.${t%.*};
 import net.minecraft.world.entity.*;
@@ -112,7 +143,7 @@ class NativeCheck extends ClientLevel {
     private static void flight(int id,int kind){
         FireProjectileFX.sample(id,kind,2,2,0,4,2,0);
     }
-    public static void main(String[] args){
+    public static void main(String[] args)throws ReflectiveOperationException{
         var level=new NativeCheck();
         Minecraft.m_91087_().f_91073_=level;
         ParticleTypes.f_123744_=new SimpleParticleType();
@@ -120,42 +151,54 @@ class NativeCheck extends ClientLevel {
             public Stage getStage(){return Stage.AFTER_ENTITIES;}
         };
         FireProjectileFX.tick(true);
-        for(int i=0;i<3;i++)flight(i,i);
+        for(int i=0;i<5;i++)flight(i,i);
         flight(42,1);
         FireProjectileFX.render(event);
         if(args.length==0){
-            assert Minecraft.draws==0&&level.count==24;
+            assert Minecraft.draws==0&&level.count==37;
             FireProjectileFX.embers(0,0,0,400,.12);
             assert level.count==192;
             System.out.println("No Iron: local fallback and particle budget OK");
             return;
         }
-        assert Entity.materials==3&&Entity.emits==4&&Minecraft.draws==4;
+        assert Entity.materials==5&&Entity.emits==5&&Minecraft.draws==6;
         assert Minecraft.x==3&&Minecraft.age==0&&BufferSource.flushes==1;
         FireProjectileFX.render(event);
-        assert Entity.emits==4&&Minecraft.draws==8;
+        assert Entity.emits==5&&Minecraft.draws==12;
         FireProjectileFX.tick(true);
         flight(42,1);
         FireProjectileFX.render(event);
-        assert Minecraft.draws==9&&Minecraft.age==1&&Entity.materials==3;
+        assert Minecraft.draws==13&&Minecraft.age==1&&Entity.materials==5;
         FireProjectileFX.tick(true);
         FireProjectileFX.render(event);
-        assert Minecraft.draws==9;
+        assert Minecraft.draws==13;
         FireProjectileFX.tick(true);
         for(int i=0;i<500;i++)flight(i,1);
         FireProjectileFX.render(event);
-        assert Minecraft.draws==9+128&&Entity.emits==5+32;
+        assert Minecraft.draws==13+128&&Entity.emits==6+32;
         FireProjectileFX.tick(false);
         flight(42,1);
         FireProjectileFX.render(event);
-        assert Minecraft.draws==9+128;
+        assert Minecraft.draws==13+128;
         FireProjectileFX.tick(true);
         flight(42,1);
         Minecraft.broken=true;
         FireProjectileFX.render(event);
         flight(42,1);
         assert level.count==3;
-        System.out.println("Optional FX: all 3 models, interpolation, reuse, expiry, budgets and renderer-failure fallback OK");
+        FireProjectileFX.tick(true);
+        int flushed=BufferSource.flushes;
+        var band=FireProjectileFX.class.getDeclaredMethod("band",double.class,double.class,double.class,
+            double.class,double.class,double.class,double.class,int.class,int.class);
+        band.setAccessible(true);
+        for(int i=0;i<45;i++)band.invoke(null,3.,1.25,2.,2.,.1,0.,2*Math.PI,0xffa533,128);
+        FireProjectileFX.render(event);
+        assert BufferSource.flushes==flushed+1&&BufferSource.vertices==40*56*4;
+        FireProjectileFX.tick(false);
+        FireProjectileFX.render(event);
+        assert BufferSource.flushes==flushed+1;
+        System.out.println("PASS ground outline vertex positions, colors, single flush, budget and reset");
+        System.out.println("Optional FX: all 5 models (bolt, small, heavy, magma, slash), interpolation, reuse, expiry, budgets and renderer-failure fallback OK");
     }
 }
 JAVA

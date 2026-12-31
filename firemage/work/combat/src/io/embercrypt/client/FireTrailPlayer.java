@@ -15,6 +15,7 @@ final class FireTrailPlayer {
     private FireTrailPlayer(){}
     static void reset(){
         FireTrails.clear();
+        FireAreaFX.reset();
         FireProjectileFX.tick(false);
         cool=0;
     }
@@ -38,14 +39,22 @@ final class FireTrailPlayer {
     }
     static void tick(Frame f){
         FireProjectileFX.tick(true);
+        FireAreaFX.begin(f);
+        boolean combat=f.phase()==io.embercrypt.Journey.Phase.COMBAT.ordinal();
         if(cool>0)cool--;
         for(var batch=FireTrails.poll();batch!=null;batch=FireTrails.poll()){
             if(f.origin()!=batch.origin()||f.room()!=batch.room()||f.node()!=batch.node())continue;
-            for(var s:batch.traces())switch(s.kind()){
+            for(var s:batch.traces()){
+                if(!combat&&s.kind()!=FireTrails.PROMOTION)continue;
+                switch(s.kind()){
                 case FireTrails.ASH -> FireProjectileFX.embers(s.x(),s.y(),s.z(),s.id()>>>7,(s.id()&127)/128.);
                 case FireTrails.BLAST -> blast(s);
-                default -> FireProjectileFX.sample(s.id(),s.kind(),s.x0(),s.y0(),s.z0(),s.x(),s.y(),s.z());
+                case FireTrails.ARROW,FireTrails.SMALL,FireTrails.LARGE,FireTrails.MAGMA ->
+                    FireProjectileFX.sample(s.id(),s.kind()==FireTrails.MAGMA?3:s.kind(),s.x0(),s.y0(),s.z0(),s.x(),s.y(),s.z());
+                default -> FireAreaFX.accept(s);
+                }
             }
         }
+        FireAreaFX.advance();
     }
 }

@@ -26,7 +26,7 @@ final class FireHooks {
         var speed=p.m_21051_(Attributes.f_22279_);
         if(speed!=null){
             boolean present=speed.m_22111_(RAGE)!=null;
-            boolean enabled=active&&b.lv(20)>0;
+            boolean enabled=active&&b.form==1&&b.lv(20)>0;
             if(present&&!enabled)speed.m_22120_(RAGE);
             if(!present&&enabled)speed.m_22118_(new AttributeModifier(RAGE,"EmberCrypt inferno",.25,AttributeModifier.Operation.MULTIPLY_TOTAL));
         }
@@ -35,9 +35,14 @@ final class FireHooks {
             b.manaCache=null;b.fighting=false;
         }
     }
+    static void onKill(Dive d,ServerPlayer p){
+        ((FireBuild)d.kit.blessings).killBonus(p);
+    }
     static void prepare(Dive d,ServerPlayer p,Journey r){
         var b=(FireBuild)d.kit.blessings;
         b.preferences(p,false);
+        b.advanceRitual();
+        b.stationId(eligible(r)?r.atlas().tier()*7+r.node():-1);
         b.wounded=p.m_21223_()<p.m_21233_();
         if(b.shopping&&!eligible(r))b.act(5,b.ticket(),false,p,ThreadLocalRandom.current());
         if(r.phase()!=COMBAT&&b.fighting){
@@ -47,7 +52,7 @@ final class FireHooks {
     static void action(Dive d,ServerPlayer p,VaultNet.Action msg){
         if(msg.key()==VaultNet.EQUIP||msg.key()==VaultNet.HUNT){d.legacyAction(p,msg);return;}
         int code=msg.key()-FireView.ACTION;
-        if(code<0||code>17||d.kit.offer<0)return;
+        if(code<0||code>51||d.kit.offer<0)return;
         var r=EmberCrypt.current(p.m_284548_());
         if(r==null||r.inEndless()||r.phase()==COMPLETE)return;
         var b=(FireBuild)d.kit.blessings;
@@ -56,7 +61,10 @@ final class FireHooks {
             if(code==17)b.act(code,msg.argument(),false,p,ThreadLocalRandom.current());
             return;
         }
-        if(b.act(code,msg.argument(),eligible(r),p,ThreadLocalRandom.current())){
+        boolean near=eligible(r);
+        b.stationId(near?r.atlas().tier()*7+r.node():-1);
+        if(b.act(code,msg.argument(),near,p,ThreadLocalRandom.current())){
+            if(b.mode==FireBuild.CEREMONY)FireTrails.promote(p,b.form);
             d.kit.offer=b.token();d.panel=null;
         }
     }
@@ -81,7 +89,7 @@ final class FireHooks {
     private static CombatStats stats(ServerPlayer p,FireBuild b,FireMana mp){
         int id=b.recovering?0:b.form;
         float base=FireRates.primary(id,b.levels);
-        var rates=FireRates.of(id,b.levels,mp.speed(),FireCombat.streak(b));
+        var rates=FireRates.active(b.form,b.levels,mp.speed(),FireCombat.streak(b),mp.cdr(),b.recovering);
         int interval=Math.max(1,(int)Math.round(20/rates.rate()));
         var result=Criticals.totals(p,new CombatStats(Weapon.SPELL,Doctrine.NONE,
             Math.round(100*base*mp.power()),b.range()*100,interval,b.critChance(),150+b.critDamage(),
@@ -112,9 +120,9 @@ final class FireHooks {
         boolean near=eligible(r);
         int place=r.id()*32+2*r.node()+(near?1:0);
         if(b.lastOffer==offer&&b.lastToken==b.ticket()&&b.lastPlace==place&&b.ticked%(r.phase()==COMBAT?3:10)!=0)return;
-        if(offer!=0)stats(p,b,mp);
+        if(offer!=0||r.phase()!=COMBAT)stats(p,b,mp);
         FireView view=new FireView(r.origin,offer,b,mp,near);
-        if(r.inEndless()||r.phase()==COMPLETE){view.waiting=0;view.queued=view.deferred=false;}
+        if(r.inEndless()||r.phase()==COMPLETE){view.waiting=view.mode=view.insights=0;view.shopping=false;view.queued=view.deferred=false;}
         view.send(p);
         b.lastOffer=offer;b.lastToken=b.ticket();b.lastPlace=place;
     }

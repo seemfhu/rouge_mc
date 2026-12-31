@@ -29,7 +29,7 @@ public class Apply {
         if(changed!=2)throw new IllegalStateException("Kit constructor mismatch");
         var vault=c.get(ROOT+"VaultNet");
         int protocol=0;
-        for(var m:vault.methods)for(var n:m.instructions)if(n instanceof LdcInsnNode l&&"37".equals(l.cst)){l.cst="42";protocol++;}
+        for(var m:vault.methods)for(var n:m.instructions)if(n instanceof LdcInsnNode l&&"37".equals(l.cst)){l.cst="43";protocol++;}
         if(protocol!=3)throw new IllegalStateException("Unexpected protocol "+protocol);
         // Show the XP remaining within this level, while preserving unspent awards in the ledger.
         for(var m:c.get(ROOT+"client/WaterHud").methods)for(var n:m.instructions.toArray())
@@ -60,6 +60,10 @@ public class Apply {
         for(int i=0;i<3;i++)action.instructions.add(new VarInsnNode(ALOAD,i));
         action.instructions.add(call(HOOK,"action","(L"+dive.name+";"+old.desc.substring(1)));
         action.instructions.add(new InsnNode(RETURN));dive.methods.add(action);
+        var onKill=new InsnList();
+        onKill.add(new VarInsnNode(ALOAD,0));onKill.add(new VarInsnNode(ALOAD,1));
+        onKill.add(call(HOOK,"onKill","(L"+dive.name+";"+P+")V"));
+        get(dive,"kill").instructions.insert(onKill);
         MethodNode prepare=get(dive,"prepare");
         var begin=new InsnList();
         for(int i=0;i<3;i++)begin.add(new VarInsnNode(ALOAD,i));

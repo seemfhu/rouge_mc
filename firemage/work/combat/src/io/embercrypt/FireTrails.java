@@ -11,7 +11,8 @@ import net.minecraftforge.network.simple.SimpleChannel;
  * the same flight step that performed collision, including splits and turns.
  * Packed coordinates are relative to a nearby block, never world floats. */
 public final class FireTrails {
-    public static final int ARROW=0, SMALL=1, LARGE=2, ASH=3, BLAST=4;
+    public static final int ARROW=0, SMALL=1, LARGE=2, ASH=3, BLAST=4, MAGMA=5,
+        CLOUD=6, WARN=7, STRIKE=8, FIELD=9, SLASH=10, VORTEX=11, SURGE=12, PROMOTION=13;
     private static final int LIMIT=96, SCALE=256;
     private static SimpleChannel channel;
     private static final ArrayDeque<Batch> queue=new ArrayDeque<>();
@@ -27,7 +28,7 @@ public final class FireTrails {
         void write(FriendlyByteBuf buf){
             buf.m_130130_(origin).m_130130_(room).m_130130_(node).m_130130_(a).m_130130_(b).m_130130_(c).m_130130_(traces.size());
             for(Trace s:traces){
-                buf.m_130130_((s.id<<3)|s.kind);
+                buf.m_130130_((s.id<<4)|s.kind);
                 buf.m_130130_(pair(s.x0,s.x,a)).m_130130_(pair(s.y0,s.y,b)).m_130130_(pair(s.z0,s.z,c));
             }
         }
@@ -37,8 +38,10 @@ public final class FireTrails {
             if(n<1||n>LIMIT)throw new IllegalArgumentException("Bad visual sample count");
             var traces=new ArrayList<Trace>(n);
             for(int i=0;i<n;i++){
-                int header=buf.m_130242_(),id=header>>>3,k=header&7;
-                if(k>BLAST||id<1||k==ASH&&id>2047||k==BLAST&&id>7)
+                int header=buf.m_130242_(),id=header>>>4,k=header&15;
+                if(k>PROMOTION||id<1||k==ASH&&id>2047||k==BLAST&&id>7||
+                        k>=CLOUD&&((id&255)<1||(id&255)>200||(id>>>8&255)==0)||
+                        k==PROMOTION&&(id>>>16<1||id>>>16>4))
                     throw new IllegalArgumentException("Bad visual sample");
                 int x=buf.m_130242_(),y=buf.m_130242_(),z=buf.m_130242_();
                 traces.add(new Trace(id,k,high(x,a),high(y,b),high(z,c),low(x,a),low(y,b),low(z,c)));
@@ -74,6 +77,31 @@ public final class FireTrails {
         int info=(Math.min(15,count)<<7)|Math.min(127,(int)Math.round(spread*128));
         add(info,ASH,x,y,z,x,y,z);
         return true;
+    }
+    // Stationary effects carry one start position. Size is encoded in sixteenths;
+    // the client clocks its own particles. No per-particle server packets.
+    private void pulse(int kind,double x,double y,double z,double radius,int ticks,int detail){
+        int shape=(detail<<16)|(Math.max(1,Math.min(255,(int)Math.round(radius*16)))<<8)
+                |Math.max(1,Math.min(200,ticks));
+        add(shape,kind,x,y,z,x,y,z);
+    }
+    void cloud(double x,double y,double z,int ticks){pulse(CLOUD,x,y,z,1,ticks,0);}
+    void warn(double x,double y,double z,double radius,int ticks){pulse(WARN,x,y,z,radius,ticks,0);}
+    void strike(double x,double y,double z){pulse(STRIKE,x,y,z,1,1,0);}
+    void field(double x,double y,double z,double radius,int ticks){pulse(FIELD,x,y,z,radius,ticks,0);}
+    void slash(double x,double y,double z,double angle,double radius,int degrees){
+        pulse(SLASH,x,y,z,radius,8,(degrees>120?512:0)+Math.floorMod((int)Math.round(Math.toDegrees(angle)),360));
+    }
+    void vortex(double x,double y,double z,double radius,int ticks){pulse(VORTEX,x,y,z,radius,ticks,0);}
+    void surge(double x,double y,double z,double radius){pulse(SURGE,x,y,z,radius,8,0);}
+    public static void promote(ServerPlayer p,int form){
+        if(channel==null||p==null||form<1||form>4)return;
+        var r=EmberCrypt.current(p.m_284548_());
+        if(r==null)return;
+        double x=p.m_20185_(),y=p.m_20186_(),z=p.m_20189_();
+        FireTrails display=new FireTrails(x,y,z);
+        display.pulse(PROMOTION,x,y,z,2,30,form);
+        display.send(p,r);
     }
     void send(ServerPlayer p,Journey r){
         if(channel==null||samples.isEmpty())return;

@@ -46,7 +46,7 @@ class FireBuild {
     int form,charge;
     boolean awake,recovering;
     Object combatCache;
-    int[] timers=new int[6],levels=new int[21];
+    int[] timers=new int[8],levels=new int[32];
     int lv(int i){return levels[i];}
 }
 class FireMana {
@@ -67,6 +67,7 @@ class Raid {
     static boolean valid(ServerPlayer p){return true;}
     CritTrace.Meter feedback=new CritTrace.Meter();
 }
+class Arena {static int height(int room){return -1;}}
 class Journey {
     enum Phase{COMBAT,OTHER}
     Phase phase(){return Phase.COMBAT;}
@@ -111,20 +112,24 @@ class FireFightTest {
     }
     class Guard extends Mob {
         double x,z;
-        int hits;float total;
+        int hits,lightning,allied;float total,fall;double pull;
+        ServerPlayer ally;
         boolean live=true,immune,crit;
         final Armor armor=new Armor();
         final List<Float> dmg=new ArrayList<>();
         Guard(double a,double b){x=a;z=b;guards.add(this);}
         public double m_20185_(){return x;}
+        public double m_20186_(){return fall;}
+        public void m_20334_(double x,double y,double z){pull=x;}
         public double m_20189_(){return z;}
         public boolean m_6084_(){return live;}
         public Level m_9236_(){return world;}
         public AttributeInstance m_21051_(Attribute a){require(a==Attributes.f_22284_);return armor;}
         public boolean m_6469_(DamageSource s,float n){
-            require(s.m_7639_()==p&&n>0&&Float.isFinite(n));
+            require((s.m_7639_()==p||ally!=null&&s.m_7639_()==ally)&&n>0&&Float.isFinite(n));
+            if(s.m_7639_()==ally)allied++;
             if(immune)return false;
-            hits++;total+=n;dmg.add(n);
+            hits++;total+=n;dmg.add(n);if(((Elements.Hit)s).k==Skill.LIGHTNING)lightning++;
             if(crit)Raid.INSTANCE.feedback.crits++;
             return true;
         }
@@ -145,7 +150,7 @@ class FireFightTest {
     static void require(boolean v){if(!v)throw new AssertionError();}
     static void eq(double a,double b){if(Math.abs(a-b)>1e-3)throw new AssertionError("actual "+a+", expected "+b);}
     FireFightTest(int form){b.form=form;}
-    FireFightTest card(int id,int n){b.levels[id]=n;return this;}
+    FireFightTest card(int id,int n){b.levels[id]=n;if(id==21)b.awake=n>0;return this;}
     void step(int n){
         while(n-->0){
             particles=0;
@@ -155,7 +160,7 @@ class FireFightTest {
     }
     static void casting(){
         for(int form:new int[]{1,3,4}){
-            FireFightTest t=new FireFightTest(form).card(9,3).card(10,3);
+            FireFightTest t=new FireFightTest(form).card(9,1).card(10,1);
             t.b.awake=true;
             t.step(25);
             eq(t.cast.active,form);eq(t.cast.reports,25);eq(t.cast.starts,1);eq(t.cast.cancels,0);
@@ -169,14 +174,14 @@ class FireFightTest {
             t.mp.veto=false;t.step(5);eq(t.cast.active,form);
             FireCombat.clear(t.p,t.b);eq(t.cast.active,0);eq(t.cast.releases,0);
         }
-        FireFightTest orb=new FireFightTest(2);orb.step(29);
-        eq(orb.cast.active,2);eq(orb.cast.reports,29);eq(orb.cast.starts,1);
-        orb.step(1);eq(orb.cast.active,0);eq(orb.cast.releases,1);eq(orb.cast.cancels,0);eq(orb.cast.reports,30);
+        FireFightTest orb=new FireFightTest(2);orb.step(23);
+        eq(orb.cast.active,2);eq(orb.cast.reports,23);eq(orb.cast.starts,1);
+        orb.step(1);eq(orb.cast.active,0);eq(orb.cast.releases,1);eq(orb.cast.cancels,0);eq(orb.cast.reports,24);
         orb.step(29);orb.mp.veto=true;orb.step(1);
         eq(orb.cast.releases,1);eq(orb.cast.cancels,1);eq(orb.cast.active,0);eq(orb.mp.value,75);
         orb.mp.veto=false;orb.step(5);orb.mp.value=10;orb.step(1);
         eq(orb.cast.cancels,2);eq(orb.cast.active,0);eq(orb.b.charge,0);
-        FireFightTest rapid=new FireFightTest(1).card(9,3).card(10,3);
+        FireFightTest rapid=new FireFightTest(1).card(9,1).card(10,1);
         rapid.b.awake=true;rapid.mp.speed=4;rapid.step(16);
         eq(rapid.cast.reports,16);eq(rapid.cast.starts,1);eq(rapid.cast.active,1);
         FireFightTest basic=new FireFightTest(0);basic.step(30);
@@ -192,19 +197,22 @@ class FireFightTest {
             for(int i=0;i<300;i++){
                 f.mp.value=100;f.step(1);cost+=100-f.mp.value;
             }
-            var r=FireRates.of(form,f.b.levels,f.mp.speed,FireCombat.streak(f.b));
-            double mult=rage>0?1.6:1;
+            var r=FireRates.of(form,f.b.levels,f.mp.speed,FireCombat.streak(f.b),f.mp.cdr);
+            double mult=rage>0&&form==1?1.6:1;
             double expected=switch(form){
                 case 1->20*mult/speed;
-                case 2->25*20./(speed==1?30:20);
+                case 2->25*20./(speed==1?30:22);
                 case 3->18*mult/speed;
                 case 4->24*mult/speed;
                 default->0;
             };
-            eq(expected,cost/15);eq(expected,r.costPerSecond());
+            if(form==2)eq(cost/25,f.cast.releases);else eq(expected,cost/15);
+            eq(expected,r.costPerSecond());
             eq(r.attack(),mult);
             if(form==0){eq(r.rate(),20*mult/13);require(Double.isInfinite(r.sustain(0,0)));continue;}
-            if(form==2){eq(f.cast.releases,r.rate()*15);eq(r.windupTicks(),speed==1?30:20);}
+            if(form==2){
+                eq(f.cast.releases,speed==1?10:13);eq(r.windupTicks(),speed==1?24:16);eq(r.cooldownTicks(),6);
+            }
             else {
                 var state=f.b.combatCache;
                 var count=state.getClass().getDeclaredField("shotCount");
@@ -216,19 +224,27 @@ class FireFightTest {
             require(Double.isInfinite(r.sustain(100,100)));
             eq(r.sustain(0,2),0);
         }
-        var warm=new FireFightTest(1).card(10,3);
+        var warm=new FireFightTest(1).card(10,1);
         warm.step(41);eq(FireCombat.streak(warm.b),41);
-        var hot=FireRates.of(1,warm.b.levels,1,41);
+        var hot=FireRates.of(1,warm.b.levels,1,41,0);
         eq(hot.costPerSecond(),29);
         warm.first.live=false;warm.step(1);eq(FireCombat.streak(warm.b),0);
-        var dense=new FireFightTest(4).card(9,3).card(20,1);
-        dense.step(20);eq(dense.mp.value,100-24*1.6);
-        eq(FireRates.of(4,dense.b.levels,1,1).rate(),19*1.6);
-        var heavy=new FireFightTest(2).card(13,3).card(20,1);
-        heavy.mp.speed=1.5f;heavy.step(28);eq(heavy.cast.releases,0);
+        var dense=new FireFightTest(4).card(9,1).card(20,1).card(27,1);
+        dense.step(20);eq(dense.mp.value,100-24*1.2);
+        eq(FireRates.of(4,dense.b.levels,1,1,0).rate(),16*1.2);
+        eq(FireRates.active(1,dense.b.levels,1,1,.25f,true).rate(),20*1.8/9.75);
+        eq(FireRates.active(4,dense.b.levels,1,1,.25f,true).rate(),20*1.2/9.75);
+        eq(FireRates.of(0,dense.b.levels,1,1,.9f).rate(),5);
+        var bolt=new FireFightTest(0);bolt.mp.cdr=.25f;bolt.step(13);eq(bolt.first.dmg.size(),2);
+        var orb=new FireFightTest(2);orb.mp.cdr=.25f;orb.mp.speed=1.4f;
+        orb.step(17);eq(orb.cast.releases,0);orb.step(1);eq(orb.cast.releases,1);
+        orb.step(5);eq(orb.cast.active,0);orb.step(17);eq(orb.cast.releases,1);
+        orb.step(1);eq(orb.cast.releases,2);
+        var heavy=new FireFightTest(2).card(13,1).card(20,1);
+        heavy.mp.speed=1.5f;heavy.step(20);eq(heavy.cast.releases,0);
         heavy.step(1);eq(heavy.cast.releases,1);
         var echo=new FireFightTest(3).card(14,1).card(16,1);
-        echo.mp.cdr=.3f;echo.step(1);eq(echo.b.timers[0],42);eq(echo.b.timers[2],28);
+        echo.mp.cdr=.3f;echo.step(1);eq(echo.b.timers[0],56);eq(echo.b.timers[2],42);
         for(int form:new int[]{1,3,4}){
             var fallback=new FireFightTest(form);
             fallback.mp.value=0;fallback.step(1);fallback.mp.value=31;
@@ -244,7 +260,8 @@ class FireFightTest {
     }
     static class Visuals extends SimpleChannel{
         int packets;
-        int[] counts=new int[5];
+        int[] counts=new int[16];
+        FireTrails.Trace lastField,lastStrike;
         @Override public <M> void send(PacketDistributor.PacketTarget t,M payload){
             var packet=(FireTrails.Batch)payload;
             Wire wire=new Wire();
@@ -259,6 +276,8 @@ class FireFightTest {
                 require(Math.abs(u.x0()-v.x0())<=max&&Math.abs(u.y0()-v.y0())<=max&&Math.abs(u.z0()-v.z0())<=max);
                 require(Math.abs(u.x()-v.x())<=max&&Math.abs(u.y()-v.y())<=max&&Math.abs(u.z()-v.z())<=max);
                 counts[v.kind()]++;
+                if(v.kind()==FireTrails.FIELD)lastField=v;
+                if(v.kind()==FireTrails.STRIKE)lastStrike=v;
             }
         }
     }
@@ -276,7 +295,20 @@ class FireFightTest {
             if(form==3)require(wire.counts[3]>0&&wire.counts[1]==0);
         }
         var f=new FireFightTest(0).card(14,1);
-        f.step(3);eq(f.first.hits,2);eq(f.first.total,12);
+        f.step(3);eq(f.first.hits,1);eq(f.first.total,6);
+        f.step(5);eq(f.first.hits,2);eq(f.first.total,24);
+        eq(wire.counts[FireTrails.CLOUD],1);eq(wire.counts[FireTrails.STRIKE],1);eq(wire.counts[FireTrails.WARN],1);
+        eq(wire.lastStrike.x(),3);eq(wire.lastStrike.y(),.0390625);
+        Arrays.fill(wire.counts,0);
+        f=new FireFightTest(0).card(14,3).card(17,3).card(18,3);
+        f.first.fall=4;f.step(29);eq(f.first.lightning,3);
+        eq(wire.counts[FireTrails.CLOUD],1);eq(wire.counts[FireTrails.STRIKE],3);eq(wire.counts[FireTrails.WARN],3);
+        require(wire.counts[FireTrails.MAGMA]>0&&wire.counts[FireTrails.FIELD]>=4);
+        eq(wire.lastField.y(),.0390625);eq(wire.lastStrike.y(),.0390625);
+        f=new FireFightTest(0).card(22,3).card(19,3).card(23,3);
+        f.step(43);require(wire.counts[FireTrails.SMALL]>0&&wire.counts[FireTrails.SLASH]==2&&wire.counts[FireTrails.VORTEX]==1);
+        f=new FireFightTest(0).card(15,3);
+        f.step(14);eq(wire.counts[FireTrails.SURGE],2);
         var packed=new FireTrails(-20,55,24999990);
         for(int n=1;n<=105;n++)packed.add(n,0,-20.1,55.349,24999990.75,-22.971,54.56,24999989.493);
         int before=wire.counts[0];packed.send(f.p,EmberCrypt.journey);eq(wire.counts[0]-before,96);
@@ -289,10 +321,43 @@ class FireFightTest {
         }
         System.out.println("PASS visual transport: same-tick batching, packed negative and large coordinates, caps, model selection and single damage path");
     }
+    static void ownership(){
+        // Two different clocks, one server level, and exactly the same target.
+        var host=new FireFightTest(0).card(14,3);
+        var ally=new ServerPlayer(){public ServerLevel m_284548_(){return host.world;}};
+        var other=new FireBuild();other.levels[14]=3;
+        var mana=new FireMana();mana.power=2;mana.cdr=.5f;
+        host.first.crit=true;host.first.ally=ally;
+        int crits=Raid.INSTANCE.feedback.crits;
+        for(int i=0;i<8;i++){
+            host.step(1);
+            FireCombat.tick(ally,other,mana,host.guards);
+        }
+        eq(host.first.total,(6+18)*3);
+        eq(host.b.timers[0],75);eq(other.timers[0],35);
+        eq(host.first.hits,4);eq(host.first.lightning,2);eq(host.first.allied,2);
+        eq(Raid.INSTANCE.feedback.crits-crits,4);
+        FireCombat.clear(host.p,host.b);
+        for(int i=0;i<20;i++)FireCombat.tick(ally,other,mana,host.guards);
+        eq(host.first.lightning,4);eq(host.first.hits-host.first.allied,2);
+        eq(Raid.INSTANCE.feedback.crits-crits,host.first.hits);
+        FireCombat.clear(ally,other);
+        // Stacking is per owner. No shots remain in flight after t63.
+        for(int engraved=0;engraved<=1;engraved++){
+            var test=new FireFightTest(1).card(26,engraved);
+            test.mp.speed=4;test.step(62);
+            int count=test.first.hits;
+            test.step(1);eq(test.first.dmg.get(count),engraved==0?10:15);
+            test.first.x=21;count=test.first.hits;
+            test.step(140);eq(test.first.hits-count,engraved==0?4:6);
+        }
+        System.out.println("PASS ownership: shared enemy, per-caster damage and cooldown, crit hook, cleanup, 10/15 burn stacks and 4/6s lifetimes");
+    }
     public static void main(String[] args)throws Exception{
+        ownership();
         rates();
         casting();
-        FireFightTest breath=new FireFightTest(3).card(9,3).card(10,3);
+        FireFightTest breath=new FireFightTest(3).card(9,1).card(10,1);
         breath.b.awake=true;breath.step(1);
         eq(breath.cast.aim,FireCasting.cone(-90,75,15));eq(breath.particles,1); // only the hit flash
         breath.first.x=0;breath.first.z=12;breath.step(4);
@@ -306,32 +371,56 @@ class FireFightTest {
         f.mp.value=3;f.step(3);eq(f.first.total,4);eq(f.mp.value,0);require(f.b.recovering);
         f.mp.value=29;f.step(1);eq(f.mp.value,29);require(f.b.recovering);
         f.mp.value=30;f.step(13);eq(f.mp.value,27);require(!f.b.recovering);eq(f.first.total,10);
-        f=new FireFightTest(1).card(13,3);
-        f.first.crit=true;f.step(3);eq(f.mp.value,103);
-        f=new FireFightTest(2);f.step(29);eq(f.first.total,0);eq(f.mp.value,100);require(f.b.charge>=96);
+        f=new FireFightTest(1).card(13,1);
+        f.step(3);eq(f.first.total,18);
+        f=new FireFightTest(2);f.step(23);eq(f.first.total,0);eq(f.mp.value,100);require(f.b.charge>=95);
         f.step(1);eq(f.mp.value,75);eq(f.first.total,0);f.step(3);eq(f.first.total,45);
         f=new FireFightTest(2);f.mp.value=24;f.step(3);eq(f.first.total,6);require(f.b.recovering);
-        f.mp.value=25;f.step(40);eq(f.mp.value,0);require(!f.b.recovering);f.step(1);require(f.b.recovering);
+        f.mp.value=25;f.step(34);eq(f.mp.value,0);require(!f.b.recovering);f.step(1);require(f.b.recovering);
         f=new FireFightTest(2);f.step(20);f.first.live=false;f.step(20);eq(f.mp.value,100);eq(f.b.charge,0);
-        f=new FireFightTest(3).card(12,3);
+        f=new FireFightTest(3).card(12,1);
         Guard flank=f.new Guard(5,2);Guard behind=f.new Guard(-3,0);
         f.step(20);eq(f.mp.value,82);eq(f.first.total,20);eq(flank.total,20);eq(behind.total,0);
         eq(f.first.armor.amount(),-.30);FireCombat.clear(f.p,f.b);eq(f.first.armor.amount(),0);
         f=new FireFightTest(4);f.step(20);eq(f.mp.value,76);require(f.first.total>=20);
-        f=new FireFightTest(0).card(14,1).card(15,1).card(18,1);
-        f.new Guard(4,0);f.new Guard(5,0);f.new Guard(6,0);f.new Guard(7,0);
-        f.mp.cdr=.5f;ArcPacket.arcs=0;f.step(3);eq(ArcPacket.arcs,4);eq(f.b.timers[0],30);eq(f.b.timers[1],40);
-        eq(f.first.armor.amount(),-.2);f.step(29);eq(ArcPacket.arcs,4);
-        f.step(10);eq(ArcPacket.arcs,8);f.guards.clear();f.step(100);eq(f.first.armor.amount(),0);
+        f=new FireFightTest(0).card(14,3).card(15,3);
+        var next=f.new Guard(6,0);
+        f.mp.cdr=.5f;ArcPacket.arcs=0;f.step(3);eq(f.b.timers[0],40);eq(f.b.timers[1],50);
+        eq(f.first.armor.amount(),-.2);f.step(4);eq(f.first.lightning,0);
+        f.step(1);eq(f.first.lightning,1);eq(next.lightning,0);
+        f.step(10);eq(f.first.lightning,1);eq(next.lightning,1);
+        f.step(10);eq(f.first.lightning,2);eq(next.lightning,1);eq(ArcPacket.arcs,0);
+        f.guards.clear();f.step(100);eq(f.first.armor.amount(),0);
+        f=new FireFightTest(0).card(14,3);
+        f.step(3);f.first.live=false;var bystander=f.new Guard(4,0);
+        f.step(5);eq(bystander.lightning,1);EmberCrypt.journey.node++;
+        f.step(25);eq(bystander.lightning,1);
         f=new FireFightTest(0).card(16,1);f.first.immune=true;f.step(20);eq(f.b.timers[2],0);
-        f.first.immune=false;f.step(9);eq(f.first.total,17);eq(f.b.timers[2],40);
-        f=new FireFightTest(0).card(19,1);f.step(16);eq(f.first.total,12.9);
+        f.first.immune=false;f.step(9);eq(f.first.total,17);eq(f.b.timers[2],60);
+        f=new FireFightTest(0).card(19,3);var opposite=f.new Guard(-3,0);f.step(1);
+        eq(f.first.total,16);eq(opposite.total,16);require(f.first.pull>0&&opposite.pull<0);
+        f=new FireFightTest(0).card(22,2);f.step(4);require(f.first.pull==0); // target at well centre
+        var pulled=f.new Guard(5,0);f.step(3);require(pulled.pull<0);
+        f.step(6);eq(pulled.total,18);
         f=new FireFightTest(0).card(17,3);f.step(10);eq(f.first.total,11);
-        f=new FireFightTest(1).card(11,3);Guard second=f.new Guard(6,0);
+        f=new FireFightTest(1).card(11,1);Guard second=f.new Guard(6,0);
         f.step(1);f.first.live=false;f.step(4);eq(second.total,4);
+        f=new FireFightTest(2).card(29,1);f.step(27);eq(f.first.total,45);f.step(16);eq(f.first.total,76.5);
+        f=new FireFightTest(3).card(30,1);f.first.x=1;f.step(1);eq(f.first.total,7.5);
+        f=new FireFightTest(4).card(31,1);f.step(34);require(f.first.dmg.contains(12f));
+        for(int form=1;form<=4;form++)for(int id:new int[]{9,10,11,12,13,21}){
+            require(!FireText.name(form,id).isBlank()&&!FireText.desc(form,id,1).isBlank());
+            var t=new FireFightTest(form).card(id,1);t.step(65);
+            require(t.first.total>0);
+        }
+        for(int id:new int[]{14,15,16,17,18,19,22,23})for(int rank=1;rank<=3;rank++){
+            require(!FireText.name(0,id).isBlank()&&!FireText.desc(0,id,rank).isBlank());
+            var t=new FireFightTest(0).card(id,rank);t.step(29);
+            require(t.first.total>14);
+        }
         for(int form=1;form<=4;form++){
             f=new FireFightTest(form);f.b.awake=true;
-            for(int i=9;i<21;i++){f.card(i,i==20?1:3);require(!FireText.desc(form,i,3).isEmpty());}
+            for(int i=9;i<32;i++)f.card(i,FireText.seconds(i)>0?3:1);
             f.mp.speed=2.5f;f.mp.cdr=.9f;
             for(int i=0;i<19;i++)f.new Guard(3+i*.1,i%5-2);
             for(int t=0;t<300;t++){
@@ -344,7 +433,7 @@ class FireFightTest {
             for(Mob m:f.guards)eq(((Guard)m).armor.amount(),0);
         }
         effects();
-        System.out.println("PASS FireCombat: mana switching, attack timings, effects, armor, crit, chain caps, cancellation, four awakened stress cases");
+        System.out.println("PASS FireCombat: mana switching, attack timings, effects, armor, crit, 24 talents, 24 echo ranks, storm ownership, gravity, cancellation, four full-build stress cases");
     }
 }
 JAVA

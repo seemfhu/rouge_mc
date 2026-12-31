@@ -8,7 +8,7 @@ mkdir "$dir"/{tests,native}
 cat > "$dir/FireBuild.java" <<'JAVA'
 package io.embercrypt;
 public class FireBuild {
-    public int[] levels=new int[9];
+    public int[] levels=new int[32]; public int form; public float recycled;
     public int lv(int i){return levels[i];}
     public float reserve=-1,bookBonus;
     public transient Object manaCache;
@@ -60,14 +60,14 @@ public class FireManaTest {
         Mage p=new Mage();
         FireBuild b=new FireBuild();
         boolean nativeTest=args[0].equals("native");
-        if(nativeTest)Arrays.fill(b.levels,2);
+        if(nativeTest)Arrays.fill(b.levels,0,8,2);
         FireMana m=FireMana.get(p,b);
         check(m.nativeMana()==nativeTest);
         check(m==FireMana.get(p,b));
         check(!m.spend(Float.POSITIVE_INFINITY)&&!m.spend(Float.NaN)&&!m.spend(-1));
         if(nativeTest){
-            eq(200,m.max());eq(27.5,m.mana());eq(9,m.regen());eq(1.44,m.power());
-            eq(.37,m.cdr());eq(1.4,m.speed());
+            eq(200,m.max());eq(27.5,m.mana());eq(9,m.regen());eq(1.4,m.power());
+            eq(.35,m.cdr());eq(1.36,m.speed());
             Live cast=p.attrs.get(ids.get("irons_spellbooks:cast_time_reduction"));
             Live cd=p.attrs.get(ids.get("irons_spellbooks:cooldown_reduction"));
             cast.base=100;cd.base=100;eq(4,m.speed());eq(.9,m.cdr());
@@ -91,9 +91,12 @@ public class FireManaTest {
             eq(100,m.max());eq(100,m.mana());eq(2,m.regen());eq(1,m.power());eq(0,m.cdr());eq(1,m.speed());
             check(m.spend(100));check(!m.spend(.1f));eq(0,m.mana());
             step(m,20);eq(2,m.mana());
-            Arrays.fill(b.levels,5);eq(200,m.max());eq(14,m.regen());
-            eq(1.6,m.power());eq(.3,m.cdr());eq(1.5,m.speed());
+            Arrays.fill(b.levels,0,8,5);eq(200,m.max());eq(14,m.regen());
+            eq(1.5,m.power());eq(.25,m.cdr());eq(1.4,m.speed());
             step(m,20);eq(16,m.mana());b.manaCache=null;eq(16,FireMana.get(p,b).mana());
+            b.levels[25]=1;b.form=2;b.levels[27]=1;eq(1.55,m.speed());eq(15,m.regen());
+            b.form=1;eq(1.4,m.speed());m.give(500);eq(14,m.regen());
+            check(m.spend(80));check(!m.spend(140));eq(80,b.recycled);check(m.spend(20));eq(115,m.mana());eq(0,b.recycled);
             m.give(500);eq(200,b.reserve);eq(0,p.packets);eq(27.5,p.value);
             FireMana.clear(p);
         }

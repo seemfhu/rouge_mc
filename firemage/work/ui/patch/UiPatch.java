@@ -35,7 +35,7 @@ public final class UiPatch {
         MethodNode m=replace(c,n,false);m.visitLdcInsn(text);m.visitInsn(ARETURN);
     }
     static String update(String v){
-        return v.replace("奥术祝福总等级 2 → 魔法箭 · 5 → 星海落瀑","火焰箭起步  ·  攒 30 金到集市进阶")
+        return v.replace("奥术祝福总等级 2 → 魔法箭 · 5 → 星海落瀑","收集 5 张法术或火法祝福即可晋升")
                 .replace("奥术飞弹","火焰箭").replace("追踪飞弹","火焰箭")
                 .replace("每3发触发共鸣","缺蓝自动用火焰箭")
                 .replace("法术书觉醒","选择法术书").replace("魔力共鸣","火焰箭")
@@ -70,13 +70,19 @@ public final class UiPatch {
         for(String n:List.of("blessings","passiveTip"))replace(water,n,false).visitInsn(RETURN);
         var hover=replace(water,"hoverBlessing",false); hover.visitInsn(ACONST_NULL); hover.visitInsn(ARETURN);
         hook(water,"pickupMargin",false);
-        constant(water,"hint","火焰箭起步  ·  集市进阶后优先消耗法力");
+        constant(water,"hint","5 张法术或火法祝福晋升  ·  J 进入集市");
         constant(water,"inherit","继承法术属性");
         constant(book,"affinity","法术属性");
         hook(book,"gear",true);hook(book,"stats",false);hook(book,"cards",false);
         for(var f:book.fields)if(Set.of("data","book","groups","tab","selected","total","visible","row","offset").contains(f.name))f.access&=~ACC_PRIVATE;
         for(String n:List.of("avatar","option","trinkets","index","browse","hit","button","number"))method(book,n).access&=~ACC_PRIVATE;
-        // Add a fifth tab to the existing keyboard / mouse navigation.
+        // The filters belong to the open book, never to the server snapshot.
+        book.fields.add(new FieldNode(0,"fireFilter","I",null,null));
+        var reset=new InsnList();
+        reset.add(new VarInsnNode(ALOAD,0));reset.add(new InsnNode(ICONST_0));
+        reset.add(new FieldInsnNode(PUTFIELD,book.name,"fireFilter","I"));
+        method(book,"tab").instructions.insert(reset);
+        // Preserve the original tab navigation, including numeric hotkeys.
         var init=method(book,"<clinit>");
         for(var i:init.instructions.toArray())if(i instanceof FieldInsnNode f&&f.name.equals("TABS")&&f.getOpcode()==PUTSTATIC){
             init.instructions.insertBefore(f,new MethodInsnNode(INVOKESTATIC,CLIENT+"FireHud","tabs","([Ljava/lang/String;)[Ljava/lang/String;",false));

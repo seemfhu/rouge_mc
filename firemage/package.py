@@ -4,7 +4,7 @@ import hashlib, struct, tomllib, json
 base=Path('reference/base.jar')
 assert hashlib.sha256(base.read_bytes()).hexdigest()=='cc275af1c66f2896c9b96d2fd3b8259fb2863f0671728beb5ccfd5076b795fb4'
 overlay=Path('build/overlay')
-target=Path('output/EmberCrypt-3.0.4-Forge-1.20.1.jar')
+target=Path('output/EmberCrypt-3.1.0-Forge-1.20.1.jar')
 target.parent.mkdir(exist_ok=True)
 with ZipFile(base) as old:
     contents={name:old.read(name) for name in old.namelist() if not name.endswith('/')}
@@ -17,28 +17,24 @@ for path in sorted(overlay.rglob('*.class')):
     contents[name]=raw
 for name in ('META-INF/MANIFEST.MF','io/embercrypt/EmberCrypt.class','META-INF/mods.toml'):
     assert b'2.9.1' in contents[name]
-    contents[name]=contents[name].replace(b'2.9.1',b'3.0.4')
+    contents[name]=contents[name].replace(b'2.9.1',b'3.1.0')
 name='META-INF/mods.toml'
 mixins=json.loads(contents['embercrypt.mixins.json'])
 mixins['mixins'].append('FireFood')
 assert 'io/embercrypt/mixin/FireFood.class' in contents
 contents['embercrypt.mixins.json']=(json.dumps(mixins,indent=2)+'\n').encode()
-s=contents[name].decode().replace("花港远航","火焰法师")
+s=contents[name].decode().replace("花港远航","命运织造")
 s=s[:s.index("description=")]+"""description='''
 右键沉月钥匙或输入 /ember enter，选择法术书挑战五层沉月水城。无书时提供局内基础书。
-开局获 30 金，J 键在集市进阶、觉醒或重铸。B 切换自动跑图，E 查看构筑和异常状态。
-K 键可暂缓、继续选牌或预约战后选择。地牢内保留满饱食度，停用饱食自然回血。
-从火焰箭进阶为烈焰弹幕、爆裂火球、烈焰吐息或焚天箭雨。缺蓝自动切回火焰箭。
-安装铁魔法及其动作依赖后，四种进阶形态会同步播放对应的施法动作。
-安装铁魔法可启用原生火焰箭、小火球、巨型火球、吐息与连锁闪电显示。
-E 键可查实战频率、耗蓝、预计续航与共鸣冷却。地形升降增加离屏缓冲。
-通关后在战场上选无尽或返航，返航结算支持 Skywake 0.10.0。
-金币与经验从头顶依次上浮。
-20 项专属祝福，6 种独立冷却的共鸣，最多同时携带 3 种。兼容铁魔法法力和神化暴击。
-沿用 2.9.1 的五层探索、第四层小码头、风暴首领、无尽挑战和存档全局死亡保留物品。
+每获得一张法术或火法祝福累计一点，重复可计，五点可晋升烈焰风暴、爆裂火球或焚天箭雨。
+精英提供法术领悟，可保留或分解。J 打开游商、锻造和女神像，风暴可改造为烈焰吐息。
+七张基础属性，24 张形态专属，八种共鸣，五种铭刻，四种传说。落雷从敌方上空降下。
+B 切换自动探索，E 查看构筑与图鉴，K 暂缓、继续选择或预约战后选择。
+兼容铁魔法表现和神化暴击。返航船景需另装 Skywake 0.10.0 与其依赖。
+地牢内停用饱食自然回血，保留存档全局死亡保留物品。客户端和服务端需同时升级。
 '''
 """+s[s.index('[[dependencies.'):]
-assert tomllib.loads(s)['mods'][0]['version']=='3.0.4'
+assert tomllib.loads(s)['mods'][0]['version']=='3.1.0'
 contents[name]=s.encode()
 del contents["assets/embercrypt/shaders/passage/sea.glsl"]
 contents['README.md']=Path('README.md').read_bytes()

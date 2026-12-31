@@ -1,6 +1,7 @@
 package io.embercrypt.client;
 
 import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
 import java.lang.reflect.*;
 import java.util.*;
 import java.util.concurrent.ThreadLocalRandom;
@@ -24,7 +25,8 @@ import net.minecraftforge.fml.common.Mod;
 public final class FireProjectileFX {
     private FireProjectileFX(){}
     private static final String IRON="io.redspace.ironsspellbooks.";
-    private static final String[] TYPES={"firebolt.FireboltProjectile","fireball.SmallMagicFireball","fireball.MagicFireball"};
+    private static final String[] TYPES={"firebolt.FireboltProjectile","fireball.SmallMagicFireball","fireball.MagicFireball",
+        "magma_ball.FireBomb","flame_strike.FlameStrike"};
     private static final int MAX_FLIGHTS=128;
     private static final Map<Long,Path> paths=new LinkedHashMap<>();
     private static final Model[] models=new Model[TYPES.length];
@@ -38,6 +40,7 @@ public final class FireProjectileFX {
         int tick,age;
         Model model;
         double x,y,z,dx,dy,dz;
+        float yaw,scale;
     }
 
     /** One inert visual template per family per world, shared across flights.
@@ -51,8 +54,13 @@ public final class FireProjectileFX {
         Model(int kind) throws ReflectiveOperationException {
             this.kind=kind;
             Class<?> type=Class.forName(IRON+"entity.spells."+TYPES[kind]);
-            template=(Entity)type.getConstructor(Level.class,LivingEntity.class).newInstance(world,player);
-            trail=type.getMethod("trailParticles");
+            if(kind==4){
+                template=(Entity)type.getConstructor(Level.class,boolean.class).newInstance(world,false);
+                trail=null;
+            }else{
+                template=(Entity)type.getConstructor(Level.class,LivingEntity.class).newInstance(world,player);
+                trail=type.getMethod("trailParticles");
+            }
             age=Entity.class.getField("f_19797_");
             offset=.5*(float)Entity.class.getMethod("m_20206_").invoke(template);
         }
@@ -61,7 +69,8 @@ public final class FireProjectileFX {
             // Both native fireball trails use +0.5; the small ball model uses +0.25.
             template.m_6034_(p.x,p.y-(particles&&kind!=0?.5:offset),p.z);
             template.m_20334_(p.dx,p.dy,p.dz);
-            if(particles)trail.invoke(template);
+            if(kind==4)template.m_146922_(p.yaw);
+            if(particles&&trail!=null)trail.invoke(template);
         }
     }
 
@@ -87,6 +96,7 @@ public final class FireProjectileFX {
         now++;
         paths.values().removeIf(p->p.tick!=now-1);
         active=0;
+        rings.clear();
         trails=32; // at most 32 native trail emitters per tick, not per rendered frame
         sparks=192;
     }
@@ -98,6 +108,9 @@ public final class FireProjectileFX {
     }
 
     public static void sample(long id,int kind,double fromX,double fromY,double fromZ,double x,double y,double z){
+        model(id,kind,fromX,fromY,fromZ,x,y,z,0,1);
+    }
+    static void model(long id,int kind,double fromX,double fromY,double fromZ,double x,double y,double z,float yaw,float scale){
         if(kind<0||kind>=TYPES.length||!nearby(x,y,z)||!Double.isFinite(fromX+fromY+fromZ))return;
         if(!absent[kind])try{
             if(models[kind]==null)models[kind]=new Model(kind);
@@ -115,7 +128,7 @@ public final class FireProjectileFX {
                 p.age=p.model==models[kind]?p.age+1:0;
             }
             p.tick=now;
-            p.model=models[kind];
+            p.model=models[kind];p.yaw=yaw;p.scale=scale;
             p.x=x;p.y=y;p.z=z;
             p.dx=x-fromX;p.dy=y-fromY;p.dz=z-fromZ;
             if(first&&trails>0){
@@ -125,7 +138,7 @@ public final class FireProjectileFX {
             return;
         }catch(ReflectiveOperationException|RuntimeException|LinkageError e){disable(kind,e);}
         paths.remove(id);
-        if(kind==2)embers((fromX+x)*.5,(fromY+y)*.5,(fromZ+z)*.5,7,.24);
+        if(kind==2||kind==3)embers((fromX+x)*.5,(fromY+y)*.5,(fromZ+z)*.5,7,.24);
         embers(x,y,z,kind==2?8:3,kind==2?.27:.09);
     }
 
@@ -157,8 +170,11 @@ public final class FireProjectileFX {
         final Map<RenderType,Object> layers=new LinkedHashMap<>();
         final Constructor<?> builder;
         final Method dispatcher,lookup,draw,flush,normal,copy;
+        Method scale;
         final MultiBufferSource source,grouped;
         Batch() throws ReflectiveOperationException {
+            try{scale=PoseStack.class.getMethod("m_85841_",float.class,float.class,float.class);}
+            catch(NoSuchMethodException ignored){}
             dispatcher=Minecraft.class.getMethod("m_91290_");
             lookup=dispatcher.getReturnType().getMethod("m_114382_",Entity.class);
             draw=lookup.getReturnType().getMethod("m_7392_",Entity.class,float.class,float.class,
@@ -199,6 +215,10 @@ public final class FireProjectileFX {
                     poses.m_85837_(p.x-p.dx*(1-partial)-camera.f_82479_,
                         p.y-p.dy*(1-partial)-model.offset-camera.f_82480_,
                         p.z-p.dz*(1-partial)-camera.f_82481_);
+                    if(p.scale!=1&&scale!=null){
+                        float sy=(k==4?1:p.scale);
+                        scale.invoke(poses,p.scale,sy,p.scale);
+                    }
                     draw.invoke(renderers[k],model.template,0f,partial,poses,grouped,0x00f000f0);
                     poses.m_85849_();
                 }catch(ReflectiveOperationException|RuntimeException|LinkageError e){
@@ -211,10 +231,67 @@ public final class FireProjectileFX {
         }
     }
 
+    private record Band(double x,double y,double z,double radius,double width,
+                        double angle,double arc,int rgb,int alpha){}
+    private static final List<Band> rings=new ArrayList<>();
+    private static RingBatch outlines;
+    private static boolean noOutlines;
+    static void band(double x,double y,double z,double radius,double width,
+                     double angle,double arc,int rgb,int alpha){
+        if(!noOutlines&&rings.size()<40&&radius>0&&nearby(x,y,z))
+            rings.add(new Band(x,y,z,radius,width,angle,arc,rgb,alpha));
+    }
+    // One isolated POSITION_COLOR batch for thin world-space, depth-tested
+    // boundaries. Use the camera-relative matrix so opaque actors occlude them.
+    private static final class RingBatch {
+        final MultiBufferSource source;
+        final RenderType layer;
+        final Method flush;
+        final float[] m=new float[16];
+        double x,y,z;
+        VertexConsumer out;
+        RingBatch() throws ReflectiveOperationException {
+            Class<?> buffer=Class.forName("com.mojang.blaze3d.vertex.BufferBuilder");
+            var create=MultiBufferSource.class.getMethod("m_109900_",Map.class,buffer);
+            source=(MultiBufferSource)create.invoke(null,Map.of(),buffer.getConstructor(int.class).newInstance(131072));
+            flush=create.getReturnType().getMethod("m_109911_");
+            layer=(RenderType)RenderType.class.getMethod("m_269166_").invoke(null);
+        }
+        void edge(Band b,double a,double r){
+            double xx=b.x-x+r*Math.cos(a),yy=b.y-y,zz=b.z-z+r*Math.sin(a);
+            out.m_5483_(xx*m[0]+yy*m[4]+zz*m[8]+m[12],xx*m[1]+yy*m[5]+zz*m[9]+m[13],
+                xx*m[2]+yy*m[6]+zz*m[10]+m[14]).m_6122_(b.rgb>>16&255,b.rgb>>8&255,b.rgb&255,b.alpha).m_5752_();
+        }
+        void draw(RenderLevelStageEvent event) throws ReflectiveOperationException {
+            var camera=event.getCamera().m_90583_();
+            x=camera.f_82479_;y=camera.f_82480_;z=camera.f_82481_;
+            event.getPoseStack().m_85850_().m_252922_().get(m);
+            out=source.m_6299_(layer);
+            for(Band b:rings){
+                int n=Math.min(64,Math.max(12,(int)(b.arc*9)));
+                double inner=Math.max(0,b.radius-b.width);
+                for(int i=0;i<n;i++){
+                    double a=b.angle+i*b.arc/n,c=a+b.arc/n;
+                    edge(b,a,inner);edge(b,c,inner);edge(b,c,b.radius);edge(b,a,b.radius);
+                }
+            }
+            flush.invoke(source);
+        }
+    }
+
     @SubscribeEvent
     public static void render(RenderLevelStageEvent event){
-        if(event.getStage()!=RenderLevelStageEvent.Stage.AFTER_ENTITIES||active==0||paths.isEmpty()
-                ||world!=Minecraft.m_91087_().f_91073_)return;
+        if(event.getStage()!=RenderLevelStageEvent.Stage.AFTER_ENTITIES||
+                world!=Minecraft.m_91087_().f_91073_)return;
+        if(!rings.isEmpty()&&!noOutlines)try{
+            if(outlines==null)outlines=new RingBatch();
+            outlines.draw(event);
+        }catch(ReflectiveOperationException|RuntimeException|LinkageError e){
+            noOutlines=true;outlines=null;
+            System.getLogger("EmberCrypt").log(System.Logger.Level.WARNING,
+                "Area outlines unavailable, retaining native particles",e);
+        }
+        if(active==0||paths.isEmpty())return;
         try{
             if(batch==null)batch=new Batch();
             batch.render(event);

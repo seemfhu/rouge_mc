@@ -13,7 +13,8 @@ public final class FireView {
     private static SimpleChannel network;
     private static volatile FireView last;
     public int origin,offer,form,charge,token,coins,price,level,xp,pending;
-    public int waiting,streak;
+    public int waiting,streak,mode,progress,insights,ritual;
+    public boolean etched,prayed;
     public boolean autoDraft,deferred,queued;
     public boolean awake,shopping,near,canOpen,nativeMana,recovering,premium;
     public float mana,max,power,regen,cdr,speed,crit,critDmg;
@@ -23,7 +24,7 @@ public final class FireView {
     public static FireView current(){return last;}
     static void reset(){last=null;FireCasting.reset();FireTrails.clear();}
     public void act(int code){
-        if(code>=0&&code<=17&&this==last&&VaultNet.online())VaultNet.act(ACTION+code,token);
+        if(code>=0&&code<=51&&this==last&&VaultNet.online())VaultNet.act(ACTION+code,token);
     }
     static void register(SimpleChannel channel){
         network=channel;
@@ -43,6 +44,8 @@ public final class FireView {
         this.origin=origin;this.offer=offer;token=b.ticket();form=b.form;charge=b.charge;
         awake=b.awake;shopping=b.shopping;pending=b.pending;
         coins=b.coins();price=b.refreshPrice();level=b.level();xp=b.xp()%Blessings.GOAL;premium=b.premium();
+        mode=b.mode;progress=b.progress;insights=b.insights();ritual=b.ritual;
+        etched=b.etched();prayed=b.prayed();
         streak=FireCombat.streak(b);waiting=b.waiting();autoDraft=b.autoDraft;deferred=b.deferred;queued=b.queued;
         near=eligible;canOpen=eligible&&offer==0&&!shopping;
         mana=mp.mana();max=mp.max();power=mp.power();regen=mp.regen();cdr=mp.cdr();speed=mp.speed();
@@ -51,14 +54,14 @@ public final class FireView {
     }
     void encode(FriendlyByteBuf buf){
         int flags=(awake?1:0)|(shopping?2:0)|(near?4:0)|(canOpen?8:0)|(nativeMana?16:0)|(recovering?32:0)|(premium?64:0);
-        flags|=(autoDraft?128:0)|(deferred?256:0)|(queued?512:0);
+        flags|=(etched?1024:0)|(prayed?2048:0)|(autoDraft?128:0)|(deferred?256:0)|(queued?512:0);
         for(int i:new int[]{origin,offer,form,charge,token,coins,price,level,xp,pending+1,flags,waiting})buf.m_130130_(i);
         for(float f:new float[]{mana,max,power,regen,cdr,speed,crit,critDmg})buf.m_130130_(Float.floatToIntBits(f));
         for(int i:levels)buf.m_130130_(i);
         for(int i:timers)buf.m_130130_(i);
         buf.m_130130_(hand.length);
         for(int i:hand)buf.m_130130_(i);
-        buf.m_130130_(streak);
+        buf.m_130130_(streak).m_130130_(mode).m_130130_(progress).m_130130_(insights).m_130130_(ritual);
     }
     static FireView read(FriendlyByteBuf buf){
         FireView v=new FireView();
@@ -71,10 +74,14 @@ public final class FireView {
         v.autoDraft=(flags&128)!=0;v.deferred=(flags&256)!=0;v.queued=(flags&512)!=0;v.waiting=buf.m_130242_();
         v.mana=number(buf);v.max=number(buf);v.power=number(buf);v.regen=number(buf);
         v.cdr=number(buf);v.speed=number(buf);v.crit=number(buf);v.critDmg=number(buf);
-        v.levels=ints(buf,FireCard.COUNT);v.timers=ints(buf,6);
+        v.levels=ints(buf,FireCard.COUNT);v.timers=ints(buf,8);
         int n=buf.m_130242_();
         if(n<0||n>3||v.form<0||v.form>4)throw new IllegalArgumentException("Invalid fire hand");
         v.hand=ints(buf,n);v.streak=buf.m_130242_();
+        v.mode=buf.m_130242_();v.progress=buf.m_130242_();v.insights=buf.m_130242_();v.ritual=buf.m_130242_();
+        v.etched=(flags&1024)!=0;v.prayed=(flags&2048)!=0;
+        if(v.mode<0||v.mode>5||v.progress<0||v.progress>5||v.insights<0||v.ritual<0||v.ritual>30||
+              v.pending!=-1&&!FireCard.resonance(v.pending))throw new IllegalArgumentException("Invalid draft state");
         for(int id:v.hand)if(id<0||id>=FireCard.COUNT)throw new IllegalArgumentException("Invalid card");
         return v;
     }
