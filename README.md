@@ -2,6 +2,10 @@
 
 [下载 3.2.0 测试包](dist/EmberCrypt-3.2.0-Forge-1.20.1.jar) · [玩法与构建](firemage/README.md) · [离线验证](firemage/offline-test-results.txt) · [校验值](dist/SHA256SUMS) · [旧版 render.4](dist/EmberCrypt-3.1.0-render.4-Forge-1.20.1.jar)
 
+**3.2.0 TideRise 地形升起测试**　[下载完整 JAR](dist/EmberCrypt-3.2.0-TideRise-Forge-1.20.1.jar) · [增量源码与复测](tiderise/)
+
+包含 TideFix。探索时以地面进入视野的时机播放升起，保留近处保护，已露出的建筑不会因小幅回头反复下沉。Ctrl + F6 可开关，第一层跑图即可观察。安装时在下列版本中只选一个。
+
 **3.2.0 TideFix 兼容测试**　[下载完整 JAR](dist/EmberCrypt-3.2.0-TideFix-Forge-1.20.1.jar) · [补丁源码、构建和验证](tidefix/)
 
 保留「聚聚爆」、第四层手动探索和返航战报。针对部分设备换层门、雨幕和镜头水滴不显示的问题，增加同帧补画，并将地牢听音点移至正交视野焦点。模组列表仍显示 3.2.0。原包与兼容包二选一，联机请同步版本。离线回归已通过，FCL 实机表现待确认。
