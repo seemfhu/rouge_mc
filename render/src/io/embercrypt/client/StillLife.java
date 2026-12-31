@@ -349,6 +349,7 @@ final class StillLife {
                 atlas.putInt(at+materialPage,(r/count)<<24|(g/count)<<16|(b/count)<<8|(cur&255));
             }
         }
+        new Terrace(blocks).bake(atlas);
         return new ShadeField.Result(shade,src.rows(),atlas,src.walls());
     }
     // Variable penumbra on the existing directional shadow. Contact AO and

@@ -9,6 +9,7 @@ trap 'rm -rf "$tmp"' EXIT
 exports=(--add-exports java.base/jdk.internal.org.objectweb.asm=ALL-UNNAMED --add-exports java.base/jdk.internal.org.objectweb.asm.tree=ALL-UNNAMED)
 compiler=(java -XX:TieredStopAtLevel=1 -m jdk.compiler/com.sun.tools.javac.Main -proc:none -encoding UTF-8)
 "${compiler[@]}" "${exports[@]}" -d "$tmp" render/Patch.java
+"${compiler[@]}" -source 17 -target 17 -Xlint:-options -d "$tmp/stubs" $(find render/stubs -name '*.java')
+"${compiler[@]}" -source 17 -target 17 -Xlint:-options -cp "$base:$tmp/stubs" -d "$tmp/overlay" render/src/io/embercrypt/client/*.java
 java "${exports[@]}" -cp "$tmp" Patch "$base" "$tmp/overlay"
-"${compiler[@]}" -source 17 -target 17 -Xlint:-options -cp "$base" -d "$tmp/overlay" render/src/io/embercrypt/client/*.java
 python3 render/package.py "$base" "$tmp/overlay"

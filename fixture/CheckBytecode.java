@@ -14,6 +14,8 @@ public final class CheckBytecode {
     private static int methods, frames, calls;
     private static final String HELPER = "io/embercrypt/client/StillLife";
 
+    private static final Set<String> OWNERS=Set.of(HELPER,"io/embercrypt/client/SurfaceTexture",
+        "io/embercrypt/client/Terrace","io/embercrypt/client/Look","io/embercrypt/client/WorldGrade");
     static void require(boolean condition, String what) {
         if (!condition) throw new AssertionError(what);
     }
@@ -70,7 +72,7 @@ public final class CheckBytecode {
                 for (var label:t.labels) targets.add(target(label));
             }
             if (n instanceof FrameNode f) maps.add(target(f));
-            if (n instanceof MethodInsnNode c && (c.owner.startsWith(HELPER) || c.owner.startsWith("io/embercrypt/client/SurfaceTexture"))) {
+            if (n instanceof MethodInsnNode c && (OWNERS.contains(c.owner) || c.owner.startsWith(HELPER+"$") || c.owner.startsWith("io/embercrypt/client/SurfaceTexture$"))) {
                 var type=classes.get(c.owner);
                 require(type!=null && type.methods.stream().anyMatch(k->k.name.equals(c.name)
                     && k.desc.equals(c.desc) && ((k.access & Opcodes.ACC_STATIC)!=0)==(c.getOpcode()==Opcodes.INVOKESTATIC)),
@@ -105,7 +107,7 @@ public final class CheckBytecode {
                 require(changed.put(type.name,type)==null,"Duplicate "+path);
             }
         }
-        require(changed.containsKey(HELPER),"Missing StillLife");
+        require(changed.keySet().containsAll(OWNERS),"Missing rendering helper");
         for (var c:changed.values()) {
             int start=methods, first=frames;
             for (var m:c.methods) checkMethod(changed,c.name,m);

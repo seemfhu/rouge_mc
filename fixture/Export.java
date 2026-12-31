@@ -80,8 +80,9 @@ public final class Export {
         int runs = args.length>1 ? Integer.parseInt(args[1]) : 1;
         int opened = args.length>2 ? Integer.parseInt(args[2]) : 0;
         if(runs<1 || (opened&~20)!=0) throw new IllegalArgumentException("Use runs >= 1, gate state 0, 4, 16, or 20");
-        for (String file : new String[]{"depthcue.frag","depthcue.vert","lagoon.frag","lagoon.vert","bloom.frag"}) {
+        for (String file : new String[]{"depthcue.frag","depthcue.vert","lagoon.frag","lagoon.vert","bloom.frag","world.vert","world.frag"}) {
             try (var in = Export.class.getResourceAsStream(SHADERS+file)) {
+                if(in==null && file.startsWith("world.")){ Files.deleteIfExists(root.resolve(file));continue; }
                 String glsl = new String(in.readAllBytes(),StandardCharsets.UTF_8);
                 if(file.equals("depthcue.frag")) glsl=FireGloss.shader(glsl);
                 Files.writeString(root.resolve(file),glsl);

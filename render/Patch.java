@@ -13,12 +13,42 @@ public final class Patch {
     static void field(InsnList l,ClassNode c,String name,String desc){
         l.add(new VarInsnNode(ALOAD,0));l.add(new FieldInsnNode(GETFIELD,c.name,name,desc));
     }
+    // Reuse the validated viewport, actual ortho transform, current bake and
+    // camera-relative base. Layout is pinned to the SHA checked by build.sh.
+    static InsnList grade(ClassNode c) {
+        var l=new InsnList();
+        field(l,c,"transform","[F");
+        for(int a=0;a<3;a++){
+            if(a>0){
+                field(l,c,a==1?"deck":"center","I");
+                l.add(new InsnNode(I2D));
+            }
+            l.add(new VarInsnNode(ALOAD,10));
+            l.add(new FieldInsnNode(GETFIELD,"net/minecraft/world/phys/Vec3","f_"+(82479+a)+"_","D"));
+            l.add(new InsnNode(a==0?DNEG:DSUB));
+            l.add(new InsnNode(D2F));
+        }
+        for(int i:new int[]{ICONST_2,ICONST_3}){
+            field(l,c,"viewport","[I");l.add(new InsnNode(i));l.add(new InsnNode(IALOAD));
+        }
+        l.add(new VarInsnNode(ALOAD,6));
+        l.add(new MethodInsnNode(INVOKEVIRTUAL,PKG+"ShadeField$Key","tier","()I",false));
+        l.add(new VarInsnNode(ALOAD,7));
+        l.add(new MethodInsnNode(INVOKEVIRTUAL,PKG+"DepthCue$Quality","ordinal","()I",false));
+        l.add(new VarInsnNode(ILOAD,18));l.add(new InsnNode(IMUL));
+        l.add(new MethodInsnNode(INVOKESTATIC,PKG+"Look","draw","([FFFFIIII)V",false));
+        return l;
+    }
     static void change(ClassNode c,String type){
         boolean floor=type.equals("ShadeField");
         int edits=0;
         if(floor||type.equals("LagoonMap"))
             c.fields.add(new FieldNode(ACC_PRIVATE,"stillLife",PLAN,null,null));
         for(MethodNode m:c.methods){
+            if(type.equals("DepthCue")&&m.name.equals("close")){
+                m.instructions.insert(new MethodInsnNode(INVOKESTATIC,PKG+"WorldGrade","close","()V",false));
+                edits++;
+            }
             if(m.name.equals("load")&&(floor||type.equals("LagoonMap"))){
                 InsnList l=new InsnList();
                 l.add(new VarInsnNode(ALOAD,0));
@@ -50,6 +80,17 @@ public final class Patch {
                     if(type.equals("Lagoon")){m.instructions.set(n,call("side","()I"));edits++;}
                 }
                 if(n instanceof MethodInsnNode a){
+                    if(type.equals("DepthCue")&&m.name.equals("draw")&&a.name.equals("glUseProgram")){
+                        m.instructions.insertBefore(n,grade(c));edits++;
+                    }
+                    if(edits==0&&type.equals("VaultView")&&m.name.equals("key")&&a.name.equals("getKey")
+                            && n.getNext() instanceof VarInsnNode v && v.getOpcode()==ISTORE && v.var==1){
+                        var l=new InsnList();
+                        l.add(new VarInsnNode(ALOAD,0));
+                        l.add(new MethodInsnNode(INVOKEVIRTUAL,a.owner,"getModifiers","()I",false));
+                        l.add(new MethodInsnNode(INVOKESTATIC,PKG+"Look","key","(II)I",false));
+                        m.instructions.insert(n,l);edits++;
+                    }
                     if(type.equals("RiverLights")&&m.name.equals("clear")&&a.name.equals("get")&&a.desc.equals("(I)B")){
                         m.instructions.set(n,call("pad","("+BUF+"I)B"));edits++;
                     }
@@ -73,14 +114,35 @@ public final class Patch {
                 }
             }
         }
-        int expected=switch(type){case "DepthCue" -> 2;case "LagoonMap","ShadeField" -> 3;default -> 1;};
+        int expected=switch(type){case "DepthCue" -> 4;case "LagoonMap","ShadeField" -> 3;default -> 1;};
         if(edits!=expected)throw new IllegalStateException(type+" changed layout: "+edits);
+    }
+    // The client mappings are identical to the pinned DepthCue.save tail.
+    // Reuse its exact instructions, without relying on an extra MC stub jar.
+    static void notice(ClassNode cue,Path file)throws Exception{
+        ClassNode look=new ClassNode();
+        new ClassReader(Files.readAllBytes(file)).accept(look,0);
+        var tip=look.methods.stream().filter(m->m.name.equals("tip")).findFirst().orElseThrow();
+        var save=cue.methods.stream().filter(m->m.name.equals("save")).findFirst().orElseThrow();
+        var l=new InsnList();
+        for(var n:save.instructions.toArray()){
+            if(n.getOpcode()<0)continue;
+            if(l.size()==0 && !(n instanceof MethodInsnNode a && a.name.equals("m_91087_")))continue;
+            if(n instanceof VarInsnNode v && v.var==2 && v.getOpcode()==ALOAD)
+                l.add(new VarInsnNode(ALOAD,0));
+            else l.add(n.clone(new HashMap<>()));
+        }
+        if(l.size()!=7 || l.getLast().getOpcode()!=RETURN)throw new IllegalStateException("Action bar hook");
+        tip.instructions=l;tip.localVariables=null;
+        var w=new ClassWriter(ClassWriter.COMPUTE_MAXS);look.accept(w);
+        Files.write(file,w.toByteArray());
     }
     public static void main(String[] args)throws Exception{
         try(var z=new ZipFile(args[0])){
-            for(String type:List.of("Lagoon","LagoonMap","RiverLights","DepthCue","ShadeField")){
+            for(String type:List.of("Lagoon","LagoonMap","RiverLights","DepthCue","ShadeField","VaultView")){
                 String path=PKG+type+".class";
                 var r=new ClassReader(z.getInputStream(z.getEntry(path)));var c=new ClassNode();r.accept(c,0);
+                if(type.equals("DepthCue"))notice(c,Path.of(args[1],PKG+"Look.class"));
                 change(c,type);
                 var w=new ClassWriter(r,ClassWriter.COMPUTE_MAXS);c.accept(w);
                 var target=Path.of(args[1],path);Files.createDirectories(target.getParent());Files.write(target,w.toByteArray());

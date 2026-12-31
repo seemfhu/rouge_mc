@@ -1,18 +1,19 @@
 # 烬石地牢 · 沉月光影 II
 
-**独立光影测试分支 · 3.1.0-render.1 · Minecraft Java 1.20.1 · Forge 47.x**
+**3.1.0-render.2 · 独立光影分支 · Minecraft Java 1.20.1 · Forge 47.x**
 
-[下载测试包](dist/EmberCrypt-3.1.0-render.1-Forge-1.20.1.jar) · [本次源码、构建与性能记录](render/) · [五组同机位对比图](docs/rendering/) · [校验值](dist/SHA256SUMS)
+[新版测试包](dist/EmberCrypt-3.1.0-render.2-Forge-1.20.1.jar) · [上一版 render.1](dist/EmberCrypt-3.1.0-render.1-Forge-1.20.1.jar) · [六组对比图](docs/rendering-v2/) · [渲染源码与测试方法](render/) · [SHA-256](dist/SHA256SUMS)
 
-客户端和服务端替换原来的 EmberCrypt，mods 文件夹只留一份。保留 3.1.0 的五点晋升、商铺、精英奖励和全局死亡保留物品规则。建议先备份存档。想看清倒影，可用 Ctrl + F8 选择均衡或精致，用 Shift + F9 选择明澈。
+这一版给树冠、屋檐、船帆和高墙补上方向光、遮蔽与灯光。花港保留夕阳色，风暴战场压暗远处的墙面。收窄水面碎光，减轻岸边的亮线与铺地过曝。沿用 3.1.0 的玩法、五张地图和全存档死亡保留物品规则。
 
-左侧为 3.1.0，右侧为本分支。以下是地图生成器和包内着色器的离线渲染，基础方块材质为示意。
+进地牢后按 **Ctrl + F8** 选均衡或精致，**Shift + F7** 进入同屏对比。左侧关建筑光照，右侧开，再按恢复全屏。**F7** 单独开关建筑光照。两侧都保留本版的水面与地面效果。若关闭了地形光影，先用 Shift + F8 打开。
 
-![湖心王庭](docs/rendering/Mooncourt.jpg)
-![铜灯集市](docs/rendering/Market.jpg)
-![樱津花港](docs/rendering/Garden.jpg)
-![铜灯船队](docs/rendering/Fleet.jpg)
-![风暴之眼](docs/rendering/Storm.jpg)
+下图左侧为 render.1，右侧为 render.2。两版在同一镜头下离线绘制，使用包内地图生成器、光照数据和着色器。方块材质为示意，Forge 客户端实拍与帧率待验证。
+
+![樱津花港](docs/rendering-v2/Garden.jpg)
+![铜灯船队](docs/rendering-v2/Fleet.jpg)
+
+[白鹭长堤](docs/rendering-v2/Causeway.jpg) · [铜灯集市](docs/rendering-v2/Market.jpg) · [湖心王庭](docs/rendering-v2/Mooncourt.jpg) · [风暴之眼](docs/rendering-v2/Storm.jpg) · [render.1 和 3.1.0 的旧版对比](docs/rendering/)
 
 ---
 

@@ -42,17 +42,22 @@ vec3 light(out float shore,out vec3 reflected){ reflected=vec3(0.);
         float amber=clamp(3.*(baked.r-baked.b),0.,1.);
         // A single lighting grade for masonry and wet floors. Separate
         // soft ambient bounce from the amber and blue lantern cores.
-        value=baked.rgb*vec3(1.04,.96,.99)*(.34+.39*peak+.18*amber)*(Kind==3?wallGain:1.);
+        // Glow follows the receiving surface. A wide pool remains tinted;
+        // reserve the hot core for the actual lamp on top.
+        float cool=smoothstep(.03,.44,baked.b-baked.r);
+        value=baked.rgb*vec3(1.085,.929,.94)*(.27+.29*peak+.265*amber)
+             *(Kind==3?wallGain*.91:1.)*(1.-.21*cool);
         if(baked.a>.003 && local.y<2.8){
             shore=baked.a*(1.-smoothstep(.3,2.8,local.y));
             vec2 p=local.xz+normal.xz*local.y*1.3;
-            float web=glints(p);
-            value+=vec3(.072,.365,.435)*shore*web*(Kind==3?.76:.52);
+            float web=glints(p)*(.74+.26*sin(dot(p,vec2(.67,-1.18))));
+            if(Kind==3)web*=1.-smoothstep(.31,1.56,local.y);
+            value+=vec3(.065,.287,.312)*shore*web*(Kind==3?.54:.41);
             if(Kind==3){
                 // The waterline and the wet part of a wall follow the
                 // section, not the camera. Keep the glancing crest narrow.
                 float lip=1.-smoothstep(.014,.075,abs(local.y+.046-.043*web));
-                value+=vec3(.12,.31,.39)*shore*lip*(.53+web*.47);
+                value+=vec3(.079,.199,.26)*shore*lip*(.53+web*.47);
             }
         }
     }
@@ -126,7 +131,7 @@ void compose(vec3 ink,float opacity,vec3 glow){
     // hue and the original stone grain in the highlight.
     float roll=1./(1.+.95*max(0.,peak-.44));
     glow=moonGrade(glow*roll);
-    float alpha=min(.96,opacity+(1.-opacity)*peak*roll*.59);
+    float alpha=min(.96,opacity+(1.-opacity)*peak*roll*.76);
     if(alpha<.001)discard;
     colour=vec4(ink*opacity+glow,alpha)*Strength;
 }
@@ -136,8 +141,8 @@ void main(){
     if(Kind==3){
         // A westward key leaves the east-facing walls a cool shade. Retain
         // the reflected light along the waterline and the warm lamp pools.
-        float shade=normal.x*.39+normal.z*.115+.20*(1.-smoothstep(.08,1.9,local.y));
-        glow+=vec3(.019,.047,.093)*normal.z+vec3(.009,.041,.066)*shore;
+        float shade=normal.x*.27+normal.z*.085+.17*(1.-smoothstep(.08,1.9,local.y));
+        glow+=vec3(.014,.029,.056)*normal.z+vec3(.009,.041,.066)*shore;
         compose(vec3(.026,.052,.119),shade,glow);
         return;
     }
@@ -145,7 +150,7 @@ void main(){
     vec2 point=floor(local.xz)+clamp(fract(local.xz),vec2(.0625),vec2(.9375));
     vec4 shade=texture(Shade,.5+point/128.);
     float umbra=smoothstep(.067,.933,shade.r);
-    float shadow=clamp(mix(shade.r,umbra,.25)*.67+shade.g*.55,0.,.84);
+    float shadow=clamp(mix(shade.r,umbra,.25)*.64+shade.g*.48,0.,.84);
     vec2 offset=local.xz-Feet.xz;
     float d=length(offset);
     float height=Feet.y-local.y;
@@ -166,6 +171,10 @@ void main(){
         float rough=mat.r;
         float ao=mat.b;
         float wet=mat.g;
+        // Vary the film across large slabs without outlining an entire square.
+        vec2 r=local.xz;
+        float grain=sin(r.x*8.7+3.2*sin(r.y*3.4))+sin(dot(r,vec2(-7.,13.)));
+        wet=clamp(wet+.052*grain*min(1.,wet*7.),0.,1.);
         vec2 uv=fract(local.xz);
         float seam=1.-smoothstep(.005,.061,min(uv.y,1.-uv.x));
         float bevel=1.-smoothstep(.009,.051,min(uv.x,1.-uv.y));
@@ -174,9 +183,9 @@ void main(){
         float film=1.-smoothstep(.38,.5,shade.b);
         float sky=direct*(1.-shade.g)*(1.-ao*.78);
         shadow+=(1.-shadow)*clamp(.068+.39*ao+.13*wet+.078*seam,0.,.75);
-        vec3 horizon=vec3(.026,.055,.097);
+        vec3 horizon=vec3(.018,.041,.078);
         glow+=horizon*sky*(.82+.68*sheen+bevel*.75);
-        float puddle=film*min(.88,sheen*(.21+.51*pool+.17*shore)+.12*pool);
+        float puddle=film*min(.88,sheen*(.16+.56*pool+.18*shore)+.12*pool);
         if(puddle>.017){
             vec4 mirror=texture(Irradiance,st+vec2(.5,0.));
             vec3 soft=texture(Irradiance,st+vec2(.5)).rgb;
@@ -205,7 +214,7 @@ void main(){
     float contact=(1.-smoothstep(.18,.60+.08*max(0.,height),d))
                     *(1.-smoothstep(.04,1.95,abs(height)))*.52;
     float opacity=1.-(1.-shadow)*(1.-contact);
-    vec3 ink=vec3(.025,.049,.111);
+    vec3 ink=vec3(.022,.041,.094);
     // Only near the player: amber continuous at a solid obstruction.
     // A cyan broken line marks a covered but walkable threshold.
     float nearFeet=1.-smoothstep(2.05,3.65,d);

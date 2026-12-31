@@ -3,7 +3,7 @@
 # The fixture types exist only on this test's classpath.
 set -euo pipefail
 dir=$(dirname "$0")
-base=${1:-dist/EmberCrypt-3.1.0-render.1-Forge-1.20.1.jar}
+base=${1:-dist/EmberCrypt-3.1.0-render.2-Forge-1.20.1.jar}
 tmp=$(mktemp -d "$dir/material.XXXXXX")
 trap 'rm -rf "$tmp"' EXIT
 cat > "$tmp/ResourceLocation.java" <<'JAVA'
