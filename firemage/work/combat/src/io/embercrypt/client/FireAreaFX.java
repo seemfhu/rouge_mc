@@ -244,6 +244,18 @@ final class FireAreaFX {
                     dot(Palette.FIRE,x+cos(a)*d,y+.12,z+sin(a)*d,cos(a)*.078,.024,sin(a)*.078);
                 }
             }
+            // A fresh one-tick sample tracks the actual pull radius. No
+            // autonomous animation can persist after losing the target.
+            case GATHER -> {
+                circle(r,.058,0xffc65b,162);
+                for(int i=0;i<3;i++)
+                    FireProjectileFX.band(x,y+.043,z,r-.07,.077,detail*.21+i*TAU/3,1.08,0xffed9e,218);
+                for(int i=0;i<12&&particles>0;i++){
+                    double f=1-((detail+i%4*3)%12)/12.,d=r*f,a=TAU*i/3+detail*.2-f*1.4;
+                    dot((i%4)==0?Palette.FIRE:Palette.HOT,x+d*cos(a),y+.13+.46*(1-f),z+d*sin(a),
+                        -.16*cos(a),.028,-.16*sin(a));
+                }
+            }
             case VORTEX -> {
                 if(age==0)play(Palette.PULL,.52f);
                 circle(r,.042,0xff7f35,131);

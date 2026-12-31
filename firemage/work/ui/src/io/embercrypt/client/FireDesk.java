@@ -19,13 +19,13 @@ final class FireDesk {
     static final String[] MOTIFS={"瞬发 · 无消耗","持续 · 追踪连射","蓄力 · 范围重击","持续 · 扇形喷吐","持续 · 区域压制"};
     static final String[] FORGE={"基础法术","可改造为吐息","锻造场可重铸","可还原为风暴","锻造场可重铸"};
     private static final String[] SERVICES={"游商","锻造 · 形态","锻造 · 铭刻","女神像"};
-    private static final int[][] ITEMS={FireCard.ECHOES,{1,2,4,3},FireCard.MARKS,FireCard.GIFTS};
+    private static final int[][] ITEMS={FireCard.ECHOES,{1,2,4,3},FireCard.MARKS};
     private static int tab,index,origin;
     private static boolean visiting;
 
-    static void away(){visiting=false;}
+    static void away(){visiting=false;FireShrine.reset();}
     static void sync(FireView v){
-        if(!visiting||origin!=v.origin){tab=0;index=0;visiting=true;origin=v.origin;}
+        if(!visiting||origin!=v.origin){FireShrine.reset();tab=0;index=0;visiting=true;origin=v.origin;}
     }
 
     static void insight(GuiGraphics g,int w,int h,int px,int py,FireView v){
@@ -119,7 +119,7 @@ final class FireDesk {
 
     private static int cost(FireView v,int id){
         if(tab==1)return v.form==0||id==v.form?-1:FireCard.forgePrice(v.form,id);
-        if(v.lv(id)>=FireCard.cap(id)||tab==2&&v.etched||tab==3&&v.prayed)return -1;
+        if(v.lv(id)>=FireCard.cap(id)||tab==2&&v.etched)return -1;
         if(tab>=2&&!FireCard.ready(v.form,v.levels,id))return -1;
         return FireCard.price(id);
     }
@@ -130,9 +130,10 @@ final class FireDesk {
     static void key(FireView v,int k){
         sync(v);
         if(k==SHOP||k==259)v.act(5);
+        else if(k==262||k==263){tab=floorMod(tab+(k==262?1:-1),SERVICES.length);index=0;}
+        else if(tab==3)FireShrine.key(v,k);
         else if(k>=49&&k-49<ITEMS[tab].length)index=k-49;
         else if(k==257||k==335)buy(v);
-        else if(k==262||k==263){tab=floorMod(tab+(k==262?1:-1),SERVICES.length);index=0;}
     }
     static String action(FireView v,int id,int price){
         if(tab==1){
@@ -142,14 +143,12 @@ final class FireDesk {
         }else{
             if(v.lv(id)>=FireCard.cap(id))return tab==0?"已满级":"已获得";
             if(tab==2&&v.etched)return "本站已铭刻";
-            if(tab==3&&v.prayed)return "本站已祈愿";
             if(price<0)return "条件未满足";
         }
         if(price>v.coins)return "还差 "+(price-v.coins)+" 金";
         String verb=switch(tab){
             case 1 -> id==3?"改造":id==1&&v.form==3?"还原":"重铸";
             case 2 -> "铭刻";
-            case 3 -> "祈愿";
             default -> v.lv(id)>0?"升级":v.resonances().length==3?"选替换":"购买";
         };
         return verb+(price==0?"":"  "+price+" 金");
@@ -175,6 +174,7 @@ final class FireDesk {
             if(g==null){if(over){tab=i;index=0;return;}}
             else button(g,u,y+21,ww,19,SERVICES[i],i==tab?tone:WHITE,over||i==tab,true);
         }
+        if(tab==3){FireShrine.draw(g,px,py,v,a,b,bw,ch,foot);return;}
         int[] items=ITEMS[tab];
         int cols=items.length>4?2:1,pitch=ch/((items.length+cols-1)/cols),slot=left/cols;
         for(int i=0;i<items.length;i++){
@@ -223,7 +223,6 @@ final class FireDesk {
             if(tab==0)name+=" · "+rank+" 级";
             info=effect(v,id,rank);
             if(tab==0)note=id==14?"落雷 → 复雷 → 雷暴":"独立冷却 · 无额外耗蓝";
-            else if(tab==3&&v.lv(id)>0)note=FireCard.active(v.form,id)?"传说已生效":"休眠 · 切回"+FireCard.form(FireCard.requiredForm(id),false)+"后生效";
             else note=FireCard.recipe(v.form,v.levels,id);
         }
         center(g,cx,b+6,fit(name,right-10),tone);
@@ -236,8 +235,7 @@ final class FireDesk {
         String status=switch(tab){
             case 0 -> v.lv(id)>0?"当前 "+v.lv(id)+"/3 级":"共鸣  "+v.resonances().length+"/3";
             case 1 -> v.form==0?"晋升后开放":"返还已选专属";
-            case 2 -> v.etched?"本站已用":"本站限铭刻一次";
-            default -> v.prayed?"本站已用":"本站限祈愿一次";
+            default -> v.etched?"本站已用":"本站限铭刻一次";
         };
         center(g,(a+64+buyX)/2,foot+7,fit(status,buyX-a-72),DIM);
         button(g,buyX,foot,confirm,21,action(v,id,cost),GOLD,over,cost>=0&&cost<=v.coins);

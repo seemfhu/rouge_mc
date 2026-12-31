@@ -40,7 +40,7 @@ public final class FireProjectileFX {
         int tick,age;
         Model model;
         double x,y,z,dx,dy,dz;
-        float yaw,scale;
+        float yaw,scale,previousScale;
     }
 
     /** One inert visual template per family per world, shared across flights.
@@ -97,6 +97,7 @@ public final class FireProjectileFX {
         paths.values().removeIf(p->p.tick!=now-1);
         active=0;
         rings.clear();
+        orbs.clear();
         trails=32; // at most 32 native trail emitters per tick, not per rendered frame
         sparks=192;
     }
@@ -109,6 +110,27 @@ public final class FireProjectileFX {
 
     public static void sample(long id,int kind,double fromX,double fromY,double fromZ,double x,double y,double z){
         model(id,kind,fromX,fromY,fromZ,x,y,z,0,1);
+    }
+    private static final long ORB_KEY=1L<<40;
+    private record Orb(double x,double y,double z,double dx,double dy,double dz,float size){}
+    private static final Map<Long,Orb> orbs=new LinkedHashMap<>();
+    public static void orb(int id,float diameter,double ax,double ay,double az,double x,double y,double z){
+        if(!(diameter>0&&diameter<=3)||!nearby(x,y,z)||!Double.isFinite(ax+ay+az))return;
+        long key=ORB_KEY+id;
+        model(key,2,ax,ay,az,x,y,z,0,diameter);
+        Path nativeOrb=paths.get(key);
+        if(nativeOrb==null||nativeOrb.tick!=now){
+            if(!noOutlines&&orbs.size()<12){
+                orbs.put(key,new Orb(x,y,z,x-ax,y-ay,z-az,diameter));
+            }else embers(x,y,z,10,diameter*.26);
+        }
+        // Converging hot points give the charge some motion while the owner
+        // stands still. They share the regular per-tick particle budget.
+        for(int i=0;i<3;i++){
+            double a=now*.38+i*2*Math.PI/3;
+            double r=diameter*.54;
+            embers(x+r*Math.cos(a),y+.36*r*Math.sin(2*a),z+r*Math.sin(a),1,.032);
+        }
     }
     static void model(long id,int kind,double fromX,double fromY,double fromZ,double x,double y,double z,float yaw,float scale){
         if(kind<0||kind>=TYPES.length||!nearby(x,y,z)||!Double.isFinite(fromX+fromY+fromZ))return;
@@ -127,6 +149,7 @@ public final class FireProjectileFX {
                 active++;
                 p.age=p.model==models[kind]?p.age+1:0;
             }
+            p.previousScale=p.model==models[kind]?p.scale:scale;
             p.tick=now;
             p.model=models[kind];p.yaw=yaw;p.scale=scale;
             p.x=x;p.y=y;p.z=z;
@@ -138,6 +161,7 @@ public final class FireProjectileFX {
             return;
         }catch(ReflectiveOperationException|RuntimeException|LinkageError e){disable(kind,e);}
         paths.remove(id);
+        if(id>=ORB_KEY)return;
         if(kind==2||kind==3)embers((fromX+x)*.5,(fromY+y)*.5,(fromZ+z)*.5,7,.24);
         embers(x,y,z,kind==2?8:3,kind==2?.27:.09);
     }
@@ -212,13 +236,14 @@ public final class FireProjectileFX {
                     if(renderers[k]==null)renderers[k]=lookup.invoke(manager,model.template);
                     model.prepare(p,false);
                     poses.m_85836_();
+                    float size=scale==null?1:p.previousScale+partial*(p.scale-p.previousScale);
+                    float vertical=k==4?1:size;
+                    // Iron translates up by its half-height inside render().
+                    // Scale that offset as well, keeping the centre on target.
                     poses.m_85837_(p.x-p.dx*(1-partial)-camera.f_82479_,
-                        p.y-p.dy*(1-partial)-model.offset-camera.f_82480_,
+                        p.y-p.dy*(1-partial)-model.offset*vertical-camera.f_82480_,
                         p.z-p.dz*(1-partial)-camera.f_82481_);
-                    if(p.scale!=1&&scale!=null){
-                        float sy=(k==4?1:p.scale);
-                        scale.invoke(poses,p.scale,sy,p.scale);
-                    }
+                    if(size!=1&&scale!=null)scale.invoke(poses,size,vertical,size);
                     draw.invoke(renderers[k],model.template,0f,partial,poses,grouped,0x00f000f0);
                     poses.m_85849_();
                 }catch(ReflectiveOperationException|RuntimeException|LinkageError e){
@@ -262,11 +287,41 @@ public final class FireProjectileFX {
             out.m_5483_(xx*m[0]+yy*m[4]+zz*m[8]+m[12],xx*m[1]+yy*m[5]+zz*m[9]+m[13],
                 xx*m[2]+yy*m[6]+zz*m[10]+m[14]).m_6122_(b.rgb>>16&255,b.rgb>>8&255,b.rgb&255,b.alpha).m_5752_();
         }
+        // A low-poly molten shell for installations without Iron. Unit
+        // sphere vertices are shared by all views, no meshes allocated per frame.
+        static final double[][] UNIT=new double[8*12][3];
+        static {
+            for(int row=0;row<=7;row++){
+                double a=(row/7.-.5)*Math.PI;
+                for(int i=0;i<12;i++){
+                    double b=i*Math.PI/6;
+                    var d=UNIT[row*12+i];
+                    d[0]=Math.cos(a)*Math.cos(b);d[1]=Math.sin(a);d[2]=Math.cos(a)*Math.sin(b);
+                }
+            }
+        }
+        void point(int index,double x,double y,double z,double r,int col){
+            double[] v=UNIT[index];
+            double xx=x+r*v[0],yy=y+r*v[1],zz=z+r*v[2];
+            out.m_5483_(xx*m[0]+yy*m[4]+zz*m[8]+m[12],xx*m[1]+yy*m[5]+zz*m[9]+m[13],
+                xx*m[2]+yy*m[6]+zz*m[10]+m[14]).m_6122_(255,col>>8&255,col&255,255).m_5752_();
+        }
+        void molten(Orb o,double t){
+            double r=.5*o.size,ax=o.x-x-o.dx*(1-t),ay=o.y-y-o.dy*(1-t),az=o.z-z-o.dz*(1-t);
+            for(int row=0;row<7;row++)for(int i=0;i<12;i++){
+                int a=row*12+i,b=row*12+(i+1)%12;
+                int hue=Math.floorMod(i+row*3+now/2,7);
+                int color=hue==0?0xffebb2:hue==1?0xffc139:row<3?0xff4c15:0xff8724;
+                point(a,ax,ay,az,r,color);point(a+12,ax,ay,az,r,color);
+                point(b+12,ax,ay,az,r,color);point(b,ax,ay,az,r,color);
+            }
+        }
         void draw(RenderLevelStageEvent event) throws ReflectiveOperationException {
             var camera=event.getCamera().m_90583_();
             x=camera.f_82479_;y=camera.f_82480_;z=camera.f_82481_;
             event.getPoseStack().m_85850_().m_252922_().get(m);
             out=source.m_6299_(layer);
+            for(Orb o:orbs.values())molten(o,Math.max(0,Math.min(1,event.getPartialTick())));
             for(Band b:rings){
                 int n=Math.min(64,Math.max(12,(int)(b.arc*9)));
                 double inner=Math.max(0,b.radius-b.width);
@@ -283,7 +338,7 @@ public final class FireProjectileFX {
     public static void render(RenderLevelStageEvent event){
         if(event.getStage()!=RenderLevelStageEvent.Stage.AFTER_ENTITIES||
                 world!=Minecraft.m_91087_().f_91073_)return;
-        if(!rings.isEmpty()&&!noOutlines)try{
+        if((!rings.isEmpty()||!orbs.isEmpty())&&!noOutlines)try{
             if(outlines==null)outlines=new RingBatch();
             outlines.draw(event);
         }catch(ReflectiveOperationException|RuntimeException|LinkageError e){

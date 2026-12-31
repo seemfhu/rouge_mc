@@ -94,6 +94,7 @@ public class FireBreathProjectile {
     public static int constructed,emitted;
     public static LivingEntity last;
     public static float yaw,pitch;
+    public static java.util.List<Float> lanes=new java.util.ArrayList<>();
     public static boolean fail;
     private final LivingEntity owner;
     public FireBreathProjectile(Level level,LivingEntity owner){
@@ -103,7 +104,7 @@ public class FireBreathProjectile {
     public void tick(){throw new AssertionError("must not tick the projectile");}
     public void spawnParticles(){
         if(fail)throw new IllegalStateException("unsupported version");
-        last=owner;emitted++;yaw=owner.m_146908_();pitch=owner.m_146909_();
+        last=owner;emitted++;yaw=owner.m_146908_();pitch=owner.m_146909_();lanes.add(yaw);
     }
 }
 JAVA
@@ -123,6 +124,7 @@ import net.minecraft.world.entity.Entity;
 class PoseRoom {
     static final Minecraft mc=Minecraft.m_91087_();
     static int fallback,fringe,sounds;
+    static double farthest;
     static final LocalPlayer self=new LocalPlayer(){
         public int m_19879_(){return 21;}
         float yaw=41,pitch=-7;
@@ -154,7 +156,7 @@ class PoseRoom {
             public void m_7106_(net.minecraft.core.particles.ParticleOptions type,double x,double y,double z,double u,double v,double w){
                 check(Double.isFinite(x+y+z+u+v+w)&&u*u+w*w>0,"invalid particle velocity");
                 if(type==net.minecraft.core.particles.ParticleTypes.f_123744_)fallback++;
-                else fringe++;
+                else {fringe++;farthest=Math.max(farthest,Math.hypot(x,z));}
             }
         };
         seen.put(21,self);seen.put(22,peer);
@@ -193,17 +195,19 @@ public class BreathCheck extends PoseRoom {
         check(constructed==1&&emitted==21&&last==self&&yaw==270&&pitch==0,"native continuous stream");
         check(fallback==0&&fringe==0&&sounds==3,"base breath should only use native emission");
         aim(45,75,15);
-        check(constructed==1&&emitted==22&&yaw==45&&fringe==4,"talent cone or emitter turn");
+        check(constructed==1&&emitted==24&&fringe==20&&farthest>6,"talent cone reach or emitter turn");
+        check(lanes.get(21)==45&&lanes.get(22)<45&&lanes.get(23)>45,"left/right native plumes");
+        check(Math.abs(lanes.get(22)+lanes.get(23)-90)<.01,"centred native plumes");
         cue(peer,3);send(0);
-        check(constructed==2&&last==peer&&emitted==23&&sounds==3,"local/remote separation");
+        check(constructed==2&&last==peer&&emitted==25&&sounds==3,"local/remote separation");
         cue(peer,0);advance(5);
-        check(emitted==23,"emitting after stop");
+        check(emitted==25,"emitting after stop");
         send(3);advance(47);advance(10);
-        check(emitted==71&&constructed==3,"expiry must stop the stream");
+        check(emitted==73&&constructed==3,"expiry must stop the stream");
         aim(30,30,9);FireCastPlayer.tick(open,true);advance(12);
-        check(emitted==72,"continued after leaving room");
+        check(emitted==74,"continued after leaving room");
         fail=true;aim(150,45,11);
-        check(fallback==8,"incompatible native emitter did not fall back");
+        check(fallback==22,"incompatible native emitter did not fall back");
         System.out.println("PASS FireBreathProjectile: continuous native visual, sound, turn, upgrades, peer, stop, timeout, failure fallback");
     }
 }

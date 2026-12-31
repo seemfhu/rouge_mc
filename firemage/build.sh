@@ -19,8 +19,10 @@ fi
 )
 bash compile.sh
 python3 package.py
-jar=output/EmberCrypt-3.1.0-Forge-1.20.1.jar
+jar=output/EmberCrypt-3.2.0-Forge-1.20.1.jar
 bash check.sh "$jar"
+bash work/gates/test/check-gates.sh "$jar"
+bash work/stats/test/check-report.sh "$jar"
 bash work/combat/test/check-combat.sh "$jar"
 bash work/nativefx/test/check-nativefx.sh "$jar"
 bash work/nativefx/test/check-effects.sh "$jar"

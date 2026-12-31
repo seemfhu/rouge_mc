@@ -22,12 +22,13 @@ public final class FireView {
     public int lv(int id){return id>=0&&id<levels.length?levels[id]:0;}
     public int[] resonances(){return FireBuild.resonanceIds(levels);}
     public static FireView current(){return last;}
-    static void reset(){last=null;FireCasting.reset();FireTrails.clear();}
+    static void reset(){last=null;FireLedger.reset();FireCasting.reset();FireTrails.clear();}
     public void act(int code){
-        if(code>=0&&code<=51&&this==last&&VaultNet.online())VaultNet.act(ACTION+code,token);
+        if(code>=0&&code<20+FireCard.COUNT&&this==last&&VaultNet.online())VaultNet.act(ACTION+code,token);
     }
     static void register(SimpleChannel channel){
         network=channel;
+        FireLedger.register(channel);
         FireCasting.register(channel);
         FireTrails.register(channel);
         channel.registerMessage(13,FireView.class,FireView::encode,FireView::read,(msg,handle)->{

@@ -39,10 +39,20 @@ public record FireRates(double cast, double attack, double rate, double costPerS
         double drain=costPerSecond-regen;
         return drain<=1e-6?Double.POSITIVE_INFINITY:mana/drain;
     }
+    public static boolean fused(int form,int[] levels){
+        return form==2&&levels.length>32&&levels[32]>0;
+    }
+    /** Acquired talent slots remain intact for the codex and reforge refunds. */
+    public static int layers(int[] levels){
+        return min(1,levels[9])+min(1,levels[10])+min(1,levels[11])+min(1,levels[12])+min(1,levels[21]);
+    }
+    public static double radius(int[] levels){
+        return fused(2,levels)?6.5+.5*layers(levels):4+3*levels[9];
+    }
     public static float primary(int form,int[] levels){
         return switch(form){
             case 1->4;
-            case 2->45*(1+.75f*levels[13]);
+            case 2->(45+(fused(2,levels)?12*layers(levels):0))*(1+.75f*levels[13]);
             case 3,4->5;
             default->6;
         };

@@ -36,11 +36,13 @@ final class FireHooks {
         }
     }
     static void onKill(Dive d,ServerPlayer p){
-        ((FireBuild)d.kit.blessings).killBonus(p);
+        var b=(FireBuild)d.kit.blessings;
+        b.ledger.kill();b.killBonus(p);
     }
     static void prepare(Dive d,ServerPlayer p,Journey r){
         var b=(FireBuild)d.kit.blessings;
         b.preferences(p,false);
+        b.ledger.tick(p,b,r);
         b.advanceRitual();
         b.stationId(eligible(r)?r.atlas().tier()*7+r.node():-1);
         b.wounded=p.m_21223_()<p.m_21233_();
@@ -52,7 +54,7 @@ final class FireHooks {
     static void action(Dive d,ServerPlayer p,VaultNet.Action msg){
         if(msg.key()==VaultNet.EQUIP||msg.key()==VaultNet.HUNT){d.legacyAction(p,msg);return;}
         int code=msg.key()-FireView.ACTION;
-        if(code<0||code>51||d.kit.offer<0)return;
+        if(code<0||code>=20+FireCard.COUNT||d.kit.offer<0)return;
         var r=EmberCrypt.current(p.m_284548_());
         if(r==null||r.inEndless()||r.phase()==COMPLETE)return;
         var b=(FireBuild)d.kit.blessings;

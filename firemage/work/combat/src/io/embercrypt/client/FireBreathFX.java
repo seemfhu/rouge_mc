@@ -65,32 +65,49 @@ final class FireBreathFX {
     }
     void tick(AbstractClientPlayer actor,Pose pose){
         var mc=Minecraft.m_91087_();
-        if(actor.m_20280_(mc.f_91074_)>40*40)return;
+        double dist=actor.m_20280_(mc.f_91074_);
+        if(dist>40*40)return;
+        boolean remote=actor!=mc.f_91074_,distant=dist>18*18;
         resolve();
         boolean directed=pose.cone()!=0;
         float yaw=directed?pose.yaw():actor.m_146908_();
         int reach=directed?pose.range():9,half=directed?pose.half():30;
+        // The native emitter uses the owner's current look vector and a tight
+        // plume. Sweep two flanking lanes through the rest of the cone. Even the
+        // widest 150-degree talent needs at most three emitter calls per tick.
+        double phase=(age*.61803398875)%1;
         boolean nativeStream=stream(mc.f_91073_,actor,yaw);
-        // Iron continuous casts repeat the sound at ten-tick intervals. Play it
-        // only for the local caster so a party won't stack UI-volume sounds.
-        if(nativeStream&&actor==mc.f_91074_&&age%10==0)mc.f_91074_.m_5496_(SOUND,.55f,1);
+        if(nativeStream&&half>30&&!distant){
+            float offset=(float)((half-9)*(.32+.68*phase));
+            if(!remote||(age&1)==0)stream(mc.f_91073_,actor,yaw-offset);
+            if(!remote||(age&1)!=0)stream(mc.f_91073_,actor,yaw+offset);
+        }
+        if(nativeStream&&!remote&&age%10==0)mc.f_91074_.m_5496_(SOUND,.55f,1);
         age++;
-        // Base form is the unmodified Iron stream. A bounded fringe of Iron fire
-        // particles shows the extra reach/width added by dungeon talents.
-        int extras=(half>30?2:0)+(reach>9?2:0);
-        if(nativeStream&&(extras==0||flame==null))return;
-        ParticleOptions type=nativeStream?flame:ParticleTypes.f_123744_;
-        int count=nativeStream?extras:8;
+        // Keep Iron's muzzle and particle type. Stratified directions fill
+        // gaps even while turning. The longer-range version also carries fire
+        // into the last six blocks rather than only widening the muzzle.
+        int wings=half<=30?0:half<=45?4:half<=60?8:10;
+        int far=reach>9?10:0;
+        if(nativeStream&&wings+far==0)return;
+        ParticleOptions type=nativeStream&&flame!=null?flame:ParticleTypes.f_123744_;
+        int count=wings+far+(nativeStream?0:8);
+        if(distant)count=Math.max(3,count/3);
+        else if(remote&&count>8)count=(count+8)/2;
         var rng=ThreadLocalRandom.current();
         double center=Math.toRadians(yaw+90),spread=Math.toRadians(half);
         double x=actor.m_20185_(),z=actor.m_20189_();
         double y=actor.m_20186_()+(actor.m_20188_()-actor.m_20186_())*.9;
         for(int i=0;i<count;i++){
-            double band=nativeStream&&half>30&&i<2?rng.nextDouble(.55,1):rng.nextDouble();
-            double a=center+spread*band*((i&1)==0?-1:1),dx=Math.cos(a),dz=Math.sin(a);
-            double velocity=(reach-1.4)*rng.nextDouble(.075,.112);
-            mc.f_91073_.m_7106_(type,x+dx*1.35,y+rng.nextDouble(-.1,.1),z+dz*1.35,
-                dx*velocity,rng.nextDouble(-.065,.035),dz*velocity);
+            double fraction=(i+rng.nextDouble())/count;
+            double a=center+spread*(2*fraction-1),dx=Math.cos(a),dz=Math.sin(a);
+            boolean extend=far>0&&((i+age)&1)==0;
+            double muzzle=1.6;
+            if(extend)muzzle+=Math.min(8,age*.72)*rng.nextDouble(.6,1);
+            double velocity=(reach-muzzle)*rng.nextDouble(.052,.092);
+            mc.f_91073_.m_7106_(type,x+dx*muzzle+rng.nextDouble(-.15,.15),
+                y+rng.nextDouble(-.15,.15),z+dz*muzzle+rng.nextDouble(-.15,.15),
+                dx*velocity,rng.nextDouble(-.095,.095),dz*velocity);
         }
     }
 }

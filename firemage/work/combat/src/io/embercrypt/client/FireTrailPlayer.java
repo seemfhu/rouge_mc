@@ -49,6 +49,8 @@ final class FireTrailPlayer {
                 switch(s.kind()){
                 case FireTrails.ASH -> FireProjectileFX.embers(s.x(),s.y(),s.z(),s.id()>>>7,(s.id()&127)/128.);
                 case FireTrails.BLAST -> blast(s);
+                case FireTrails.ORB -> FireProjectileFX.orb(s.id()>>>8,(s.id()&255)/64f,
+                    s.x0(),s.y0(),s.z0(),s.x(),s.y(),s.z());
                 case FireTrails.ARROW,FireTrails.SMALL,FireTrails.LARGE,FireTrails.MAGMA ->
                     FireProjectileFX.sample(s.id(),s.kind()==FireTrails.MAGMA?3:s.kind(),s.x0(),s.y0(),s.z0(),s.x(),s.y(),s.z());
                 default -> FireAreaFX.accept(s);

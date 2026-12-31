@@ -145,7 +145,7 @@ public class RunCheck {
                 }
                 go(b,random.nextInt(b.cards.length));ok(b.xp()==0&&b.coins()>=0,"payment");
                 if(i%9==0)b=create(n);
-                for(int j=0;j<32;j++)ok(b.lv(j)<=FireCard.cap(j),"cap");
+                for(int j=0;j<FireCard.COUNT;j++)ok(b.lv(j)<=FireCard.cap(j),"cap");
             }
         }
     }
@@ -155,6 +155,6 @@ public class RunCheck {
         }
         VaultNet.register();
         market();transfer();migration();draftRules();runs();
-        System.out.println("3.1.0 integration PASS | 400 runs, 9200 upgrades, markets, legendary recipes, promotion, reforge, migration, replay and wire");
+        System.out.println("3.2.0 integration PASS | 400 runs, 9200 upgrades, markets, legendary recipes, promotion, reforge, migration, replay and wire");
     }
 }

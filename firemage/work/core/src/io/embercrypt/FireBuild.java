@@ -8,6 +8,8 @@ import net.minecraft.server.level.ServerPlayer;
 
 /** Per-player state. Reuses the campaign's authoritative wallet, XP and one-shot station flags. */
 public final class FireBuild extends Blessings {
+    final FireLedger ledger=new FireLedger();
+    int orbCrit;
     public int form,charge;
     public boolean awake,recovering;
     public float reserve=-1,crit,critDmg=1.5f;
@@ -56,8 +58,9 @@ public final class FireBuild extends Blessings {
         for(int i=0;i<PASS.length;i++)if(PASS[i]==card)return lv(i);
         return 0;
     }
-    @Override int critChance(){return lv(0)*8+10*lv(24)+(form==1?20*lv(20):0);}
-    @Override int critDamage(){return lv(1)*25+30*lv(24);}
+    private int allCrit(){return lv(0)*8+10*lv(24)+(form==1?20*lv(20):0);}
+    @Override int critChance(){return orbCrit==0?allCrit():Math.min(100,allCrit()+orbCrit);}
+    @Override int critDamage(){return lv(1)*25+30*lv(24)+(orbCrit==0?0:Math.max(0,allCrit()+orbCrit-100)*3/2);}
     @Override float power(){return 1;}
     @Override void equip(Weapon type,int slots){activate(type);book(slots);}
     @Override void focus(float factor,Skill unused){bookBonus=Math.max(0,factor-1);}
@@ -193,7 +196,7 @@ public final class FireBuild extends Blessings {
             }
             if(parked==ELITE)clearHand();
         }
-        form=next;coins-=cost;progress=5;awake=false;charge=0;recovering=false;
+        form=next;coins-=cost;ledger.spend(1,cost);progress=5;awake=false;charge=0;recovering=false;
         banked=0;held=new int[0];heldRolls=0;combatCache=null;later=false;
         if(promote){mode=CEREMONY;ritual=30;deferred=false;}
         commit();return true;
@@ -213,7 +216,7 @@ public final class FireBuild extends Blessings {
             if(!FireCard.resonance(replace)||lv(replace)==0)return false;
             levels[replace]=0;timers[FireCard.timer(replace)]=0;
         }
-        levels[id]++;coins-=cost;record(id);pending=-1;commit();return true;
+        levels[id]++;coins-=cost;ledger.spend(FireCard.resonance(id)?0:1,cost);record(id);pending=-1;commit();return true;
     }
     boolean act(int code,int ticket,boolean near,ServerPlayer p,RandomGenerator random){
         if(ticket!=nonce||weapon()!=Weapon.SPELL||mode==CEREMONY)return false;
@@ -256,7 +259,7 @@ public final class FireBuild extends Blessings {
             int price=refreshPrice();
             if(price==0||coins<price)return false;
             int[] next=draw(parked,random);
-            coins-=price;refreshes++;cards=next;commit();return true;
+            coins-=price;ledger.spend(2,price);refreshes++;cards=next;commit();return true;
         }
         return code>=0&&code<=2&&acquire(code,p);
     }
@@ -280,6 +283,7 @@ public final class FireBuild extends Blessings {
         progress=Math.min(5,progress);
     }
     @Override void bind(CompoundTag tag){
+        ledger.load(tag);orbCrit=0;
         super.bind(tag);
         Arrays.fill(levels,0);Arrays.fill(timers,0);
         mode=ritual=parked=progress=bonus=defeats=banked=marksUsed=giftsUsed=0;
@@ -317,6 +321,7 @@ public final class FireBuild extends Blessings {
                 defeats=read("defeats",9);recycled=read("cycle",99999)/1000f;
             }
             if(form!=0)progress=5;
+            if(lv(29)>0)levels[32]=0;
             awake=lv(21)>0;
             int kind=schema==1?NORMAL:read("parked",2);
             if(kind==NORMAL&&ordinary()||kind==ELITE&&clears>0&&form!=0){
@@ -340,6 +345,7 @@ public final class FireBuild extends Blessings {
     }
     void checkpoint(){
         if(data==null)return;
+        ledger.save(data);
         writeFire("mana",reserve<0?-1:Math.round(reserve*1000));
         writeFire("recovering",recovering?1:0);
         writeFire("cycle",Math.round(recycled*1000));writeFire("defeats",defeats);

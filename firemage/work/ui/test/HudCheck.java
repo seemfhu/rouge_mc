@@ -1,6 +1,7 @@
 package io.embercrypt.client;
 
 import io.embercrypt.*;
+import com.mojang.blaze3d.vertex.PoseStack;
 import io.embercrypt.VaultNet.Frame;
 import io.embercrypt.VaultNet.Water;
 import java.util.*;
@@ -23,14 +24,26 @@ public final class HudCheck extends GuiGraphics {
     public int m_280182_(){return w;}
     public int m_280206_(){return h;}
     void check(boolean b,String msg){if(!b)throw new AssertionError(w+"x"+h+" "+msg+" "+labels.keySet());}
+    int tx,ty,depth;
+    float zoom=1;
+    final PoseStack pose=new PoseStack(){
+        public void m_85836_(){depth++;}
+        public void m_85849_(){depth--;tx=0;ty=0;zoom=1;}
+        public void m_85837_(double x,double y,double z){tx=(int)x;ty=(int)y;}
+        public void m_85841_(float x,float y,float z){zoom=x;}
+    };
+    public PoseStack m_280168_(){return pose;}
     public int m_280488_(Font font,String s,int x,int y,int color){
+        x=tx+Math.round(x*zoom);
+        y=ty+Math.round(y*zoom);
+        int height=Math.round(8*zoom);
         check(!s.contains("…")&&!s.endsWith("..."),"truncated "+s);
-        int right=x+font.m_92895_(s);
-        check(x>=0&&y>=0&&right<=w&&y+8<=h,"clip "+s);
-        for(var a:boxes)check(x>=a[2]||right<=a[0]||y>=a[1]+8||a[1]>=y+8,"overlap "+s+" at "+x+","+y);
-        boxes.add(new int[]{x,y,right});labels.put(s,new int[]{x+2,y+4,color});return 0;
+        int right=x+Math.round(font.m_92895_(s)*zoom);
+        check(x>=0&&y>=0&&right<=w&&y+height<=h,"clip "+s);
+        for(var a:boxes)check(x>=a[2]||right<=a[0]||y>=a[1]+a[3]||a[1]>=y+height,"overlap "+s+" at "+x+","+y);
+        boxes.add(new int[]{x,y,right,height});labels.put(s,new int[]{x+2,y+4,color});return 0;
     }
-    void reset(){labels.clear();boxes.clear();cases++;}
+    void reset(){check(depth==0,"pose stack leaked");labels.clear();boxes.clear();cases++;}
     void set(String key,Object value)throws Exception{
         var a=VaultNet.class.getDeclaredField(key);a.setAccessible(true);a.set(null,value);
     }
@@ -60,7 +73,7 @@ public final class HudCheck extends GuiGraphics {
         check(labels.containsKey("法强")&&labels.containsKey("咏速"),"stats");
         int[] toggle=labels.get("祝福 · 自动弹出 开");
         check(toggle!=null,"E preference");
-        screen.m_6375_(toggle[0],toggle[1],0);cmd(17);
+        screen.m_6375_(toggle[0],toggle[1],0);cmd(v.offer==0?17:-1);
         for(int tab=1;tab<=3;tab++){
             screen.m_7933_(49+tab,0,0);
             check(screen.tab==tab&&screen.fireFilter==0,"tab reset");
@@ -238,9 +251,37 @@ public final class HudCheck extends GuiGraphics {
         v.levels[17]=v.levels[18]=1;
         for(int id:GIFTS){
             v.form=requiredForm(id);
-            WaterHud.key(48+v.form,f);cmd(-1);draw();click("祈愿",20+id);
+            int[] shown=FireShrine.list(v);
+            check(shown.length==(v.form==2?2:1),"per-spell filter");
+            for(int j=0;j<shown.length;j++){
+                check(requiredForm(shown[j])==v.form,"inactive spell hidden");
+                if(shown[j]==id)WaterHud.key(49+j,f);
+            }
+            cmd(-1);draw();click("祈愿",20+id);
         }
         v.prayed=true;draw();click("本站已祈愿",-1);
+        v.prayed=false;v.form=0;draw();click("暂无可选",-1);
+        WaterHud.key(257,f);cmd(-1);
+        v.form=2;
+        v.levels[26]=0;
+        draw();
+        check(labels.containsKey("缺 炽烈魔核"),"missing condition without click");
+        click("只看可选 关 F",-1);
+        draw();check(Arrays.equals(FireShrine.list(v),new int[]{32}),"available only");
+        click("祈愿",52);WaterHud.key(257,f);cmd(52);
+        v.levels[32]=1;
+        draw();WaterHud.key(257,f);cmd(-1);click("暂无可选",-1);
+        click("只看可选 开 F",-1);draw();
+        check(labels.containsKey("互斥")&&labels.containsKey("已激活"),"purchased and excluded states");
+        WaterHud.key(49,f);draw();click("传说互斥",-1);
+        WaterHud.key(50,f);draw();click("已激活",-1);
+        v.levels[32]=0;v.levels[29]=1;draw();click("传说互斥",-1);
+        v.levels[29]=0;v.levels[13]=0;v.levels[26]=1;draw();
+        check(labels.containsKey("缺 过度蓄能"),"talent not ready");
+        for(int id:TALENTS)v.levels[id]=0;
+        draw();check(labels.containsKey("缺 过度蓄能、其他专属"),"both missing");
+        WaterHud.key(70,f);draw();click("暂无可选",-1);
+        WaterHud.key(70,f);draw();
         click("离开 J",5);
         WaterHud.key(74,f);cmd(5);WaterHud.key(66,f);cmd(-1);
     }
@@ -265,6 +306,25 @@ public final class HudCheck extends GuiGraphics {
                 if(form>0){click("保留 K",19);click("拆为 2 次基础",18);}
             }
         }
+        scene(123);v.form=2;v.mode=2;
+        v.levels[9]=1;v.levels[26]=1;v.hand=new int[]{13,11,21};
+        draw();check(labels.containsKey("祈愿 · 聚聚爆"),"new gift preview");
+        v.levels[13]=1;v.levels[32]=1;v.hand=new int[]{10,11,21};draw();
+        check(labels.containsKey("原效果暂停")&&labels.containsKey("聚焰 +1 层"),"future talent conversion");
+        check(FireIndex.status(v,9).equals("已转化")&&FireIndex.status(v,13).equals("已得"),"converted and kept");
+        v.crit=.8f;v.critDmg=2;
+        check("100% / 215%".equals(FireShrine.critical(v,3)),"critical conversion");
+        v.levels[10]=v.levels[11]=1;
+        tactical(Tactics.BOOK);
+        scene(123);
+        v.mode=1;v.form=0;v.levels[0]=2;v.levels[1]=1;v.hand=new int[]{1,7,4};v.progress=4;
+        draw();
+        check(labels.containsKey("铭刻 · 碎瞳")&&labels.containsKey("可晋升 · 4 → 5/5"),"imprint and promotion preview");
+        v.progress=0;
+        draw();
+        check(labels.keySet().stream().anyMatch(t->t.contains("晋升 +1")),"new run progression");
+        v.progress=4;v.levels[7]=1;v.levels[6]=1;draw();
+        check(labels.containsKey("可晋升 · 迅捷施法"),"dual unlock");
         v.mode=1;v.premium=false;v.hand=new int[]{0};draw();click("月瞳",0);
         v.offer++;draw();WaterHud.key(49,f);cmd(-1);
     }

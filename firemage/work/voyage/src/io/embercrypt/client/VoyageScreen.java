@@ -36,6 +36,7 @@ final class VoyageScreen extends Screen {
     private VoyageScreen(Frame frame,PassageCue ticket){
         super(Component.m_237113_(ticket==null?"沉月水城 · 航向选择":"沉月水城 · 通关结算"));
         this.ticket=ticket;
+        if(ticket!=null)FireReport.start();
         origin=ticket==null?frame.origin():ticket.origin();
         cleared=ticket==null?0:max(0,ticket.x());
         endless=ticket!=null&&ticket.z()==1;
@@ -161,6 +162,7 @@ final class VoyageScreen extends Screen {
         return true;
     }
     @Override public boolean m_6375_(double x,double y,int button){
+        if(button==0&&ticket!=null&&buttonPainted&&FireReport.summary(null,origin,width,height,(int)x,(int)y))return true;
         if(button==0)choose(buttonAt(width,height,(int)x,(int)y));
         return true;
     }
@@ -221,6 +223,7 @@ final class VoyageScreen extends Screen {
             heading(g,cx,top+5,endless?"无尽守住 "+cleared+" 层 · 通关结算":"沉月水城 · 通关结算",span-20);
             center(g,cx,top+17,fit(details,span-12),WHITE);
             center(g,cx,top+30,fit("水城宝匣 × "+Endless.reward(cleared),span-12),GOLD);
+            FireReport.summary(g,origin,w,h,px,py);
             hint=hover==FIRST?"领取奖励后重新准备出征":"返航后领取奖励";
             int bw=min(span,width(hint)+16);
             box(g,cx-bw/2,y-17,bw,14,0xc708192a);

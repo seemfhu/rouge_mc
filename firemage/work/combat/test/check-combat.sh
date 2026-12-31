@@ -46,8 +46,16 @@ class FireBuild {
     int form,charge;
     boolean awake,recovering;
     Object combatCache;
-    int[] timers=new int[8],levels=new int[32];
+    int[] timers=new int[8],levels=new int[33];
     int lv(int i){return levels[i];}
+}
+class FireLedger {
+    static final Map<Integer,Integer> counts=new TreeMap<>();
+    static boolean hit(ServerPlayer p,FireBuild b,Mob m,DamageSource source,float amount,int id){
+        boolean accepted=m.m_6469_(source,amount);
+        if(accepted)counts.merge(id,1,Integer::sum);
+        return accepted;
+    }
 }
 class FireMana {
     float value=100,speed=1,power=1,cdr=0;
@@ -261,7 +269,7 @@ class FireFightTest {
     static class Visuals extends SimpleChannel{
         int packets;
         int[] counts=new int[16];
-        FireTrails.Trace lastField,lastStrike;
+        FireTrails.Trace lastField,lastStrike,lastOrb,lastGather;
         @Override public <M> void send(PacketDistributor.PacketTarget t,M payload){
             var packet=(FireTrails.Batch)payload;
             Wire wire=new Wire();
@@ -278,6 +286,8 @@ class FireFightTest {
                 counts[v.kind()]++;
                 if(v.kind()==FireTrails.FIELD)lastField=v;
                 if(v.kind()==FireTrails.STRIKE)lastStrike=v;
+                if(v.kind()==FireTrails.ORB)lastOrb=v;
+                if(v.kind()==FireTrails.GATHER)lastGather=v;
             }
         }
     }
@@ -291,7 +301,7 @@ class FireFightTest {
             require(wire.packets-start<=38);
             if(form==0||form==4)require(wire.counts[0]>0&&wire.counts[1]==0);
             if(form==1)require(wire.counts[1]>0&&wire.counts[0]==0);
-            if(form==2)require(wire.counts[2]>0&&wire.counts[4]==1);
+            if(form==2)require(wire.counts[FireTrails.ORB]>0&&wire.counts[4]==1);
             if(form==3)require(wire.counts[3]>0&&wire.counts[1]==0);
         }
         var f=new FireFightTest(0).card(14,1);
@@ -320,6 +330,61 @@ class FireFightTest {
             catch(IllegalArgumentException expected){}
         }
         System.out.println("PASS visual transport: same-tick batching, packed negative and large coordinates, caps, model selection and single damage path");
+    }
+    static void fusion(){
+        int[] cards={9,10,11,12,21};
+        for(int n=1;n<=5;n++){
+            FireLedger.counts.clear();
+            var wire=new Visuals();
+            FireTrails.register(wire);
+            var f=new FireFightTest(2).card(13,1).card(32,1);
+            for(int j=0;j<n;j++)f.card(cards[j],1);
+            double radius=6.5+n*.5;
+            eq(FireRates.radius(f.b.levels),radius);
+            eq(FireRates.layers(f.b.levels),n);
+            var inside=f.new Guard(f.first.x+radius-.05,0);
+            var outside=f.new Guard(f.first.x+radius+.05,0);
+            int boss=Arrays.stream(Bestiary.values()).filter(e->e.rank==Bestiary.Rank.BOSS).findFirst().orElseThrow().ordinal();
+            var fixed=f.new Guard(f.first.x+1,0){
+                @Override public Set<String> m_19880_(){return Set.of("ec_duel_"+boss);}
+            };
+            // Only the primary target is in range at the start.
+            inside.live=outside.live=false;f.step(1);inside.live=outside.live=true;
+            int serial=wire.lastOrb.id()>>>8;
+            int size=wire.lastOrb.id()&255;
+            require(wire.lastOrb.y()>2.4&&size<32);
+            for(int i=1;i<32;i++){
+                f.step(1);
+                var t=wire.lastOrb;
+                require((t.id()>>>8)==serial&&(t.id()&255)>=size);
+                size=t.id()&255;
+                eq(wire.lastGather.x(),f.first.x);
+                eq(f.first.total+inside.total+outside.total,0);
+            }
+            eq(f.mp.value,75);eq(f.cast.releases,1);
+            eq(size,Math.round(radius*.28*64));
+            eq((wire.lastGather.id()>>>8)&255,Math.round(16*radius));
+            require(inside.pull<0&&outside.pull==0&&fixed.pull==0&&fixed.total==0);
+            var before=wire.lastOrb;
+            f.step(1);
+            eq(wire.lastOrb.y0(),before.y());eq(wire.lastOrb.id(),before.id());
+            f.step(17);
+            eq(f.first.total,(45+12*n)*1.75);eq(inside.total,f.first.total);eq(outside.total,0);
+            eq(wire.counts[FireTrails.BLAST],1);eq(wire.counts[FireTrails.FIELD],0);
+            require(FireLedger.counts.equals(Map.of(-3,3)));
+        }
+        FireLedger.counts.clear();
+        var wire=new Visuals();FireTrails.register(wire);
+        var f=new FireFightTest(2).card(9,1).card(10,1).card(12,1).card(29,1);
+        f.step(24);eq(wire.lastOrb.id()&255,Math.round(.28*7*64));f.step(26);
+        require(FireLedger.counts.keySet().containsAll(List.of(-3,10,12,29,-6)));
+        eq(wire.counts[FireTrails.GATHER],0);
+        f=new FireFightTest(2).card(13,1).card(9,1).card(32,1);
+        f.step(10);int frames=wire.counts[FireTrails.ORB],fields=wire.counts[FireTrails.GATHER];
+        f.first.live=false;f.step(30);
+        eq(wire.counts[FireTrails.ORB],frames);eq(wire.counts[FireTrails.GATHER],fields);
+        eq(f.mp.value,100);eq(f.cast.releases,0);
+        System.out.println("PASS charged orb: stable overhead-to-flight path, 5 sizes, non-damaging pull, cancellation, dormant talents, ledger sources");
     }
     static void ownership(){
         // Two different clocks, one server level, and exactly the same target.
@@ -432,7 +497,7 @@ class FireFightTest {
             FireCombat.clear(f.p,f.b);
             for(Mob m:f.guards)eq(((Guard)m).armor.amount(),0);
         }
-        effects();
+        effects();fusion();
         System.out.println("PASS FireCombat: mana switching, attack timings, effects, armor, crit, 24 talents, 24 echo ranks, storm ownership, gravity, cancellation, four full-build stress cases");
     }
 }

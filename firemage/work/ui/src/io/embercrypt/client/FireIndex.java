@@ -50,8 +50,10 @@ final class FireIndex {
         int id=key%64,n=owned(v,key);
         if(n>0){
             if(!FireCard.active(v.form,id))return "休眠";
+            if(FireChoice.converted(v,id))return "已转化";
             return FireCard.cap(id)>1?"Lv."+n:"已得";
         }
+        if(FireShrine.blocked(v,id))return "互斥";
         return (FireCard.mark(id)||FireCard.gift(id))&&FireCard.ready(v.form,v.levels,id)?"可取":"";
     }
     static void draw(TacticalScreen s,GuiGraphics g,int x,int y,int w,int h,FireView v){
@@ -87,7 +89,7 @@ final class FireIndex {
             int right=x+left-5-width(state);
             icon(g,spells?FORMS[id]:notes?EMBLEMS[id+14]:EMBLEMS[id],x+3,mid-7,14);
             label(g,x+20,mid-4,fit(title,right-x-22),chosen?WHITE:DIM);
-            label(g,right,mid-4,state,state.equals("休眠")?DIM:tint);
+            label(g,right,mid-4,state,state.equals("休眠")?DIM:state.equals("互斥")?BLAZE:tint);
         }
         int bottom=y+h-16;
         s.button(g,x,bottom,23,16,"<",SKY,false,()->s.browse(-1));
@@ -123,10 +125,18 @@ final class FireIndex {
                     foot=FireCard.recipe(v.form,v.levels,id);
                 }
             }else if(FireCard.talent(id)){
-                foot=rank>0?"重铸时返还 1 次领悟":"晋升后用精英领悟选择";
+                if(role==v.form&&FireChoice.converted(v,id)){
+                    tag="聚聚爆 · "+(rank>0?"已转为聚焰":"获得后转为聚焰");
+                    foot="原效果暂停 · 每项基础火伤+12、暴击+10%";
+                }else foot=rank>0?"重铸时返还 1 次领悟":"晋升后用精英领悟选择";
             }else if(FireCard.resonance(id)){
                 foot=rank==0?"游商 · "+FireCard.price(id)+" 金 · 最多装备 3 个":"已装备 · "+time(v,id)+(rank<3?" · 游商升级":" · 满级");
             }else foot=FireCard.spell(id)?"升级三选一 · 重复计入晋升":"升级三选一 · 不计晋升";
+        }
+        if(!spells&&!notes&&id==32){
+            info="保留过度蓄能。其余专属各转火伤+12、暴击+10%。半径7格起，每层再加0.5。无伤聚怪。溢出暴击转1.5倍暴伤";
+            if(rank==0)foot=FireShrine.blocked(v,id)?"已选二重日蚀 · 互斥":"火球 · 过度蓄能 + 任一其他专属";
+            else if(FireCard.active(v.form,id))foot="已转化 "+io.embercrypt.FireRates.layers(v.levels)+" 项 · 与二重日蚀互斥";
         }
         center(g,cx,y+5,fit(title,w-10),tone);
         center(g,cx,y+16,fit(tag,w-10),DIM);

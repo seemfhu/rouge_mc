@@ -19,14 +19,14 @@ final class FireHud {
     static final int INK=0xff0b1828, BASE=0xff122538, FOCUS=0xff1b3b50, EDGE=0xff39566d,
         HEAT=0xffffa36b, VIOLET=0xffcfb0ff, SKY=0xff88d7ff, BLAZE=0xffff7660;
     static final int SHOP=74, DRAFT=75; // J and K
-    static final int[] EMBLEMS={12,6,1,26,4,11,34,8,2,23,7,15,36,5,3,38,23,36,40,35,45,47,29,44,39,11,40,2,26,37,38,42};
+    static final int[] EMBLEMS={12,6,1,26,4,11,34,8,2,23,7,15,36,5,3,38,23,36,40,35,45,47,29,44,39,11,40,2,26,37,38,42,40};
     static final int[] FORMS={23,44,40,38,42};
     static int color(int id){
-        if(id<=3)return MINT;
+        if(id<=3)return 0xffffefd4;
         if(id<=8)return SKY;
         if(talent(id))return HEAT;
         if(resonance(id))return VIOLET;
-        return gift(id)?BLAZE:GOLD;
+        return gift(id)?GOLD:MINT;
     }
     static boolean in(int px,int py,int x,int y,int w,int h){
         return px>=x&&px<x+w&&py>=y&&py<y+h;
@@ -270,8 +270,8 @@ final class FireHud {
         int[] ids=swap?v.resonances():v.hand;
         int n=min(3,ids.length);
         if(n==0){if(g!=null)center(g,w/2,h/2-4,"等待队友选择",SKY);return;}
-        int pitch=min(140,(w-8)/n),span=max(min(308,w-8),n*pitch),left=(w-span)/2;
-        int area=min(188,h-24),y=19+(h-20-area)/2,top=y+21,bottom=y+area-23;
+        int pitch=min(156,(w-8)/n),span=max(min(308,w-8),n*pitch),left=(w-span)/2;
+        int area=min(216,h-24),y=19+(h-20-area)/2,top=y+21,bottom=y+area-23;
         int ch=bottom-top-3,cw=pitch-4,rx=left+span-100;
         if(g!=null){
             frame(g,left+2,y,span-4,18,INK,EDGE);
@@ -283,28 +283,10 @@ final class FireHud {
             label(g,left+span-9-width(res),y+5,res,VIOLET);
         }
         for(int i=0;i<n;i++){
-            int id=ids[i],x=(w-n*pitch)/2+i*pitch+2,cx=x+cw/2,tone=color(id);
+            int x=(w-n*pitch)/2+i*pitch+2;
             boolean hot=in(px,py,x,top,cw,ch);
             if(g==null){if(hot){v.act((swap?11:0)+i);return;}continue;}
-            int now=v.lv(id),max=cap(id),after=swap?now:min(max,now+1);
-            boolean refill=id==3&&now>=3;
-            frame(g,x,top,cw,ch,hot?FOCUS:BASE,hot?WHITE:tone);
-            box(g,x+5,top+1,cw-10,1,tone);
-            int size=ch>=124?24:16;
-            seal(g,cx-size/2,top+6,size,EMBLEMS[id],tone);
-            frame(g,x+5,top+5,13,13,INK,hot?tone:EDGE);
-            center(g,x+11,top+8,""+(i+1),WHITE);
-            int textY=top+size+10,limit=cw-8;
-            center(g,cx,textY,fit(name(v.form,id),limit),tone);
-            String group=tags(v.form,id);
-            center(g,cx,textY+11,fit(compact(group,limit),limit),DIM);
-            box(g,x+8,textY+22,cw-16,1,EDGE);
-            int base=textY+26;
-            prose(g,cx,base,limit,top+ch-base-14,effect(v,id,refill?4:after),WHITE);
-            boolean advances=!swap&&v.form==0&&v.progress<5&&spell(id);
-            String tail=swap?"移除 Lv."+now:refill?"立即回满":max==1?"获得专属":
-                "Lv."+now+" → "+after+(advances?" · 晋升+1":"");
-            center(g,cx,top+ch-12,fit(tail,limit),swap||advances?GOLD:hot?WHITE:tone);
+            FireChoice.draw(g,v,ids[i],i,x,top,cw,ch,hot,swap);
         }
         boolean hot=in(px,py,rx,bottom,98,21);
         boolean enabled=swap||v.price>0&&v.coins>=v.price;
@@ -434,7 +416,11 @@ final class FireHud {
     static void ledger(GuiGraphics g,FireView v,int x,int y,int w,int h){
         String[][] rows=liveRows(v);
         int cx=x+w/2;
-        center(g,cx,y+6,fit(form(v.form,false)+"  ·  "+(v.recovering?"待恢复":"实战属性"),w-10),HEAT);
+        boolean fused=FireRates.fused(v.form,v.levels);
+        int count=FireRates.layers(v.levels);
+        String name=fused?"聚聚爆 · "+count+" 层":form(v.form,false);
+        String state=v.form==2?"半径 "+value(FireRates.radius(v.levels))+" 格":v.recovering?"待恢复":"实战属性";
+        center(g,cx,y+6,fit(name+"  ·  "+state,w-10),HEAT);
         int pitch=min(17,(h-33)/rows.length);
         int top=y+17+max(0,(h-33-rows.length*pitch)/2);
         for(int i=0;i<rows.length;i++){
@@ -446,6 +432,7 @@ final class FireHud {
         }
         String note=v.recovering?"火焰箭  "+value(FireRates.active(v.form,v.levels,v.speed,0,v.cdr,true).rate())+" 发/秒 · 免费":
             v.form==0?"每击叠1层灼烧 · 不计暴击":"不计暴击、易伤和触发回蓝";
+        if(fused)note="火球暴击 / 暴伤  "+FireShrine.critical(v,count);
         center(g,cx,y+h-13,fit(note,w-8),MINT);
     }
     static void cards(TacticalScreen s,GuiGraphics g,int x,int y,int w,int h){

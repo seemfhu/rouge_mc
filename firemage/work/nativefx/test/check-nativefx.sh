@@ -35,13 +35,13 @@ public class Minecraft {
     public LocalPlayer f_91074_=new LocalPlayer();
     public static int draws,age;
     public static boolean broken;
-    public static double x;
+    public static double x,y,scale;
     public Minecraft m_91290_(){return mc;}
     public Minecraft m_114382_(Entity e){return mc;}
     public void m_7392_(Entity e,float yaw,float partial,PoseStack ps,MultiBufferSource src,int light){
         if(broken)throw new IllegalArgumentException("incompatible renderer");
         assert e.dx==2&&light==0xF000F0;
-        draws++;x=ps.translated;age=e.f_19797_;
+        draws++;x=ps.translated;y=ps.y;scale=ps.scale;age=e.f_19797_;
         src.m_6299_(new RenderType());
     }
 }
@@ -50,10 +50,11 @@ cat >"$d/mock/PoseStack.java" <<'JAVA'
 package com.mojang.blaze3d.vertex;
 import org.joml.*;
 public class PoseStack {
-    public double translated;
+    public double translated,y,scale=1;
+    public void m_85841_(float a,float b,float c){assert a==b&&a==c;scale=a;}
     public void m_85836_(){}
-    public void m_85849_(){translated=0;}
-    public void m_85837_(double x,double y,double z){translated=x;}
+    public void m_85849_(){translated=0;scale=1;}
+    public void m_85837_(double x,double y,double z){translated=x;this.y=y;}
     public Pose m_85850_(){return new Pose();}
     public static class Pose implements Matrix3fc {
         public Matrix4f m_252922_(){return new Matrix4f();}
@@ -82,16 +83,22 @@ public interface MultiBufferSource {
     static BufferSource m_109900_(Map<?,?> map,BufferBuilder fallback){return new BufferSource();}
     class BufferSource implements MultiBufferSource {
         public static int flushes,vertices;
+        public static boolean orb;
         public VertexConsumer m_6299_(RenderType layer){
             if(layer!=RenderType.quad)return null;
             return (VertexConsumer)java.lang.reflect.Proxy.newProxyInstance(getClass().getClassLoader(),
                     new Class<?>[]{VertexConsumer.class},(proxy,method,args)->{
                 switch(method.getName()){
                     case "m_5483_" -> {
+                        if(orb){
+                            double xx=(Double)args[0]-3,yy=(Double)args[1]-2,zz=(Double)args[2];
+                            assert Math.abs(xx*xx+yy*yy+zz*zz-1)<.001;
+                            break;
+                        }
                         double r=Math.hypot((Double)args[0]-3,(Double)args[2]-2);
                         assert r>1.899&&r<2.001&&(Double)args[1]==1.25;
                     }
-                    case "m_6122_" -> {assert java.util.Arrays.equals(args,new Object[]{255,165,51,128});}
+                    case "m_6122_" -> {if(orb)assert (int)args[0]==255&&(int)args[3]==255;else assert java.util.Arrays.equals(args,new Object[]{255,165,51,128});}
                     case "m_5752_" -> {vertices++;return null;}
                     default -> throw new AssertionError(method);
                 }
@@ -158,7 +165,15 @@ class NativeCheck extends ClientLevel {
             assert Minecraft.draws==0&&level.count==37;
             FireProjectileFX.embers(0,0,0,400,.12);
             assert level.count==192;
-            System.out.println("No Iron: local fallback and particle budget OK");
+            BufferSource.orb=true;
+            FireProjectileFX.tick(true);
+            FireProjectileFX.orb(5,2,2,2,0,4,2,0);
+            FireProjectileFX.render(event);
+            assert BufferSource.vertices==7*12*4;
+            FireProjectileFX.tick(true);
+            FireProjectileFX.render(event);
+            assert BufferSource.vertices==7*12*4;
+            System.out.println("PASS no Iron: molten shell radius and age, particle budget");
             return;
         }
         assert Entity.materials==5&&Entity.emits==5&&Minecraft.draws==6;
@@ -182,6 +197,18 @@ class NativeCheck extends ClientLevel {
         assert Minecraft.draws==13+128;
         FireProjectileFX.tick(true);
         flight(42,1);
+        FireProjectileFX.tick(true);
+        FireProjectileFX.orb(5,1,2,2,0,4,2,0);
+        FireProjectileFX.render(event);
+        assert Minecraft.scale==1&&Minecraft.y==1.75;
+        FireProjectileFX.tick(true);
+        FireProjectileFX.orb(5,2,2,2,0,4,2,0);
+        FireProjectileFX.render(event);
+        assert Minecraft.scale==1.5&&Minecraft.y==1.625&&Minecraft.age==1;
+        System.out.println("PASS native MagicFireball: continuous model identity, growth interpolation, centred render transform");
+        FireProjectileFX.tick(true);
+        flight(42,1);
+        level.count=0;
         Minecraft.broken=true;
         FireProjectileFX.render(event);
         flight(42,1);

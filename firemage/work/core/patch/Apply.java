@@ -93,6 +93,7 @@ public class Apply {
     static byte[] bytes(ClassNode node){
         var out=new ClassWriter(ClassWriter.COMPUTE_MAXS);node.accept(out);return out.toByteArray();
     }
+    static boolean baseName(String path){return path.endsWith("3.1.0-render.4-Forge-1.20.1.jar");}
     public static void main(String[] args)throws Exception{
         Map<String,ClassNode> classes=new HashMap<>();
         try(JarFile base=new JarFile(args[0])){
@@ -105,7 +106,7 @@ public class Apply {
         }
         Map<String,byte[]> before=new HashMap<>();
         classes.forEach((k,v)->before.put(k,bytes(v)));
-        patch(classes);
+        if(!baseName(args[0]))patch(classes);
         for(int i=2;i<args.length;i++)Class.forName(args[i]).getDeclaredMethod("patch",Map.class).invoke(null,classes);
         for(var c:classes.values()){
             byte[] content=bytes(c);

@@ -64,6 +64,8 @@ public final class FireCombat {
         double delay=1,windup;
         Mob anchor;
         double ax,az;
+        int orbId;
+        double orbX,orbY,orbZ;
         State(ServerPlayer p,Journey r,FireBuild b){
             UUID uid=p.m_20148_();
             armorId=new UUID(uid.getMostSignificantBits()^0x32fd7f1f9470e517L,uid.getLeastSignificantBits()^0x1370aa45a33bc07aL);
@@ -93,20 +95,27 @@ public final class FireCombat {
     private enum KindOf { SPARK, BURST, EXTRA, SPLINTER, ORB, DROP, ALSO, METEOR, MAGMA, FUSION, ECLIPSE, COMET, SEEKER }
     private static final class Flight {
         final KindOf type;
-        final int visual=FireTrails.nextId();
+        int visual=FireTrails.nextId();
+        int source;
         final double speed;
         final float damage;
         double x,y,z,tx,ty,tz;
         Mob target;
         int age;
         Flight(KindOf type,double x,double y,double z,double tx,double ty,double tz,double speed,Mob target,float damage){
+            source=switch(type){
+                case SPARK->-1; case BURST->-2; case ORB->-3; case DROP->-5;
+                case EXTRA->9; case SPLINTER->12; case ALSO, FUSION->13;
+                case METEOR->21; case MAGMA->18; case ECLIPSE->29;
+                case COMET->31; case SEEKER->23;
+            };
             this.type=type;this.x=x;this.y=y;this.z=z;
             this.tx=tx;this.ty=ty;this.tz=tz;
             this.speed=speed;this.target=target;this.damage=damage;
         }
         boolean fall(){return type==KindOf.DROP||type==KindOf.ALSO||type==KindOf.METEOR;}
     }
-    private record Zone(double x,double z,double radius,int until,int damage,boolean erupt){}
+    private record Zone(double x,double z,double radius,int until,int damage,boolean erupt,int source){}
     private record Wave(double x,double z,int due){}
     private record Well(double x,double z,int due,int level){}
     private static final class Volley {
@@ -129,7 +138,7 @@ public final class FireCombat {
             count=level;due=age+5;
         }
     }
-    private record Blast(double x,double y,double z,double radius,int due,float amount){}
+    private record Blast(double x,double y,double z,double radius,int due,float amount,int source){}
     private static double sq(double x){return x*x;}
     private static double d2(Mob m,double x,double z){return sq(m.m_20185_()-x)+sq(m.m_20189_()-z);}
     private static double mid(Mob m){return m.m_20186_()+.9;}
@@ -143,7 +152,7 @@ public final class FireCombat {
         final State state;
         final List<Mob> guards;
         final double x,y,z,ground;
-        final boolean rage;
+        final boolean rage,fused;
         final FireTrails visuals;
         final ThreadLocalRandom random=ThreadLocalRandom.current();
         int particles=22,flashes=5,bursts=2;
@@ -153,10 +162,13 @@ public final class FireCombat {
             // All five water courts have a fixed combat deck. Do not project
             // fields onto the hit entity's Y (e.g. a target in knockback).
             ground=Arena.height(r.id())+1.04;
-            rage=b.form==1&&b.lv(20)>0;
+            rage=b.form==1&&b.lv(20)>0;fused=FireRates.fused(b.form,b.levels);
             visuals=new FireTrails(x,y,z);
         }
-        int rank(int id){return build.lv(id);}
+        int rank(int id){
+            if(fused&&(id>=9&&id<=12||id==21||id==29))return 0;
+            return build.lv(id);
+        }
         Mark mark(Mob m){return state.marks.computeIfAbsent(m,key->new Mark());}
         double jitter(){
             if(!rage)return 0;
@@ -229,7 +241,7 @@ public final class FireCombat {
                 Blast hit=it.next();
                 if(state.age>=hit.due){
                     it.remove();
-                    nova(hit.x,hit.z,hit.radius,hit.amount,false);
+                    nova(hit.x,hit.z,hit.radius,hit.amount,false,hit.source);
                     spark(hit.x,hit.y+.45,hit.z,8,.45);
                     if(hit.radius>=4)burst(Kind.BLAST,hit.x,hit.y,hit.z,hit.radius);
                 }else if(hit.radius<4){
@@ -307,7 +319,11 @@ public final class FireCombat {
             // between paid shots, but not during the last free bolt's delay.
             if(state.delay>1e-5)return form==3||form==4||form==1&&state.casting==1?form:0;
             if(form==2||form==4){
-                target=cluster(reach,null);
+                // Keep attraction centred on one enemy during windup, even when
+                // another group becomes marginally denser as the pack moves.
+                if(form==2&&state.windup>0&&visible(state.anchor)&&player.m_20280_(state.anchor)<=sq(reach))
+                    target=state.anchor;
+                else target=cluster(reach,null);
                 if(target==null)return 0;
                 Combat.face(player,target);
             }
@@ -333,24 +349,39 @@ public final class FireCombat {
                 }while(state.delay<=1e-6);
             }else if(form==2){
                 state.delay=0;
-                if(state.windup==0)FireIronEffects.charge(player);
-                state.windup+=1./rates.windupTicks();
-                build.charge=(int)min(100,100*state.windup+1e-6);
-                if((state.age&1)==0){
-                    ring(x,y+.13,z,.5+build.charge*.009,7);
-                    if(rank(13)>0)ring(x,y+1.65,z,2.2-build.charge*.018,9);
+                if(state.windup==0){
+                    FireIronEffects.charge(player);
+                    state.orbId=FireTrails.nextId();
+                    state.orbX=x;state.orbY=y+2.4;state.orbZ=z;
                 }
-                spark(x,y+1.85,z,3,.1+build.charge*.002);
-                if(state.windup+1e-6>=1){
-                    boolean released=mana.spend(cost);
-                    if(released){
-                        launch(KindOf.ORB,target,FireRates.primary(2,build.levels),0);
-                        // delay decrements before the next availability test.
-                        state.delay=1+rates.cooldownTicks();
-                    }
-                    else build.recovering=true;
-                    build.charge=0;state.windup=0;
-                    return released?ORB_RELEASE:0;
+                state.anchor=target;
+                state.windup=min(1,state.windup+1./rates.windupTicks());
+                build.charge=(int)min(100,100*state.windup+1e-6);
+                boolean full=state.windup+1e-6>=1;
+                if(full&&!mana.spend(cost)){
+                    build.recovering=true;build.charge=0;state.windup=0;state.anchor=null;
+                    return 0;
+                }
+                double radius=FireRates.radius(build.levels), progress=state.windup;
+                double diameter=orbSize(radius,progress);
+                double cy=y+2.4+diameter*.55;
+                visuals.orb(state.orbId,diameter,state.orbX,state.orbY,state.orbZ,x,cy,z);
+                state.orbX=x;state.orbY=cy;state.orbZ=z;
+                if(fused){
+                    double cx=target.m_20185_(),cz=target.m_20189_();
+                    double reachNow=radius*(.4+.6*progress);
+                    pull(cx,cz,reachNow,.12+.24*progress);
+                    visuals.gather(cx,ground,cz,reachNow,state.age);
+                }
+                if((state.age&1)==0){
+                    ring(x,y+.13,z,.5+progress*.9,7);
+                    if(rank(13)>0)ring(x,cy,z,diameter*.5+1.4*(1-progress),9);
+                }
+                if(full){
+                    launch(KindOf.ORB,target,FireRates.primary(2,build.levels),0);
+                    state.delay=1+rates.cooldownTicks();
+                    build.charge=0;state.windup=0;state.anchor=null;
+                    return ORB_RELEASE;
                 }
             }else if(form==3){
                 breathe(reach,target);
@@ -366,14 +397,21 @@ public final class FireCombat {
             return form;
         }
 
+        // The ground radius and the model use the same upgrade calculation.
+        // A 4-block explosion yields a 1.12-block orb; a 9-block one yields 2.52.
+        double orbSize(double radius,double progress){return .23+(.28*radius-.23)*progress;}
         void launch(KindOf kind,Mob target,double damage,double side){
             double a=atan2(target.m_20189_()-z,target.m_20185_()-x);
             double startX=x-side*sin(a),startZ=z+side*cos(a),startY=y+1.28;
+            if(kind==KindOf.ORB)startY=state.orbY;
             if(abs(side)>1){startX-=cos(a);startZ-=sin(a);startY+=.25;}
             double dx=target.m_20185_()-startX,dz=target.m_20189_()-startZ;
             double theta=jitter(),v=kind==KindOf.ORB?1.4:1.85;
-            state.shots.add(new Flight(kind,startX,startY,startZ,startX+dx*cos(theta)-dz*sin(theta),mid(target),
-                    startZ+dz*cos(theta)+dx*sin(theta),v,rage?null:target,(float)damage));
+            Flight missile=new Flight(kind,startX,startY,startZ,startX+dx*cos(theta)-dz*sin(theta),mid(target),
+                    startZ+dz*cos(theta)+dx*sin(theta),v,rage?null:target,(float)damage);
+            if(kind==KindOf.ORB)missile.visual=state.orbId;
+            if(kind==KindOf.EXTRA&&abs(side)>1)missile.source=21;
+            state.shots.add(missile);
             if(kind!=KindOf.EXTRA&&!rage)SpellFlash.cast(player,run,target,Skill.FIRE,startX,startY,startZ,v);
 
         }
@@ -402,25 +440,26 @@ public final class FireCombat {
                 case BURST,EXTRA,SPLINTER,SEEKER -> FireTrails.SMALL;
                 default -> FireTrails.ARROW;
             };
-            visuals.add(f.visual,model,ox,oy,oz,f.x,f.y,f.z);
+            if(f.type==KindOf.ORB)visuals.orb(f.visual,orbSize(FireRates.radius(build.levels),1),ox,oy,oz,f.x,f.y,f.z);
+            else visuals.add(f.visual,model,ox,oy,oz,f.x,f.y,f.z);
             if(t<1)return false;
             Mob m=f.target!=null?f.target:near(f.x,f.z,f.fall()?.8:.68,null);
             if(f.type==KindOf.ORB){
-                double radius=4+3*rank(9);
+                double radius=FireRates.radius(build.levels);
                 visuals.add((int)radius,FireTrails.BLAST,f.x,f.y,f.z,f.x,f.y-.6,f.z);
                 burst(Kind.BLAST,f.x,f.y-.6,f.z,radius);
                 if(rank(11)>0){
                     visuals.vortex(f.x,ground,f.z,radius,10);
                     pull(f.x,f.z,radius,.65);
                 }
-                nova(f.x,f.z,radius,f.damage,true);
-                if(rank(10)>0)state.blasts.add(new Blast(f.x,ground,f.z,radius,state.age+10,f.damage*.5f));
-                if(rank(12)>0)field(f.x,f.z,4,80,5,false);
+                nova(f.x,f.z,radius,f.damage,true,f.source);
+                if(rank(10)>0)state.blasts.add(new Blast(f.x,ground,f.z,radius,state.age+10,f.damage*.5f,10));
+                if(rank(12)>0)field(f.x,f.z,4,80,5,false,12);
                 if(rank(29)>0)state.shots.add(new Flight(KindOf.ECLIPSE,f.x,ground+8,f.z,
                         f.x,ground,f.z,.5,null,.7f*f.damage));
-                if(build.awake)for(int i=0;i<6;i++){
+                if(!fused&&build.awake)for(int i=0;i<6;i++){
                     double theta=i*PI/3+state.age;
-                    state.blasts.add(new Blast(f.x+cos(theta)*2.95,f.y-.8,f.z+sin(theta)*2.95,2,state.age+8+i%3,12));
+                    state.blasts.add(new Blast(f.x+cos(theta)*2.95,f.y-.8,f.z+sin(theta)*2.95,2,state.age+8+i%3,12,21));
                 }
             }else if(f.type==KindOf.METEOR||f.type==KindOf.MAGMA||f.type==KindOf.FUSION||
                     f.type==KindOf.ECLIPSE||f.type==KindOf.COMET){
@@ -430,19 +469,19 @@ public final class FireCombat {
                 };
                 visuals.add(r,FireTrails.BLAST,f.x,ground,f.z,f.x,ground,f.z);
                 burst(Kind.BLAST,f.x,ground,f.z,r);
-                nova(f.x,f.z,r,f.type==KindOf.METEOR?30:f.damage,false);
-                if(f.type==KindOf.MAGMA)field(f.x,f.z,2,60,4,false);
+                nova(f.x,f.z,r,f.type==KindOf.METEOR?30:f.damage,false,f.source);
+                if(f.type==KindOf.MAGMA)field(f.x,f.z,2,60,4,false,18);
                 if(f.type==KindOf.COMET)for(Mob m2:guards)
                     if(alive(m2)&&d2(m2,f.x,f.z)<=9)mark(m2).burn(2,rank(26)>0);
             }else if(f.type==KindOf.DROP){
-                if(m!=null)hit(m,f.damage,true);
+                if(m!=null)hit(m,f.damage,true,f.source);
                 if(rank(11)>0){
-                    nova(f.x,f.z,2,3,false);
+                    nova(f.x,f.z,2,3,false,11);
                     ring(f.x,ground,f.z,2,5);
                 }
             }else if(m!=null){
                 boolean primary=f.type==KindOf.SPARK||f.type==KindOf.BURST;
-                if(hit(m,f.damage,primary)&&f.type==KindOf.BURST&&rank(12)>0){
+                if(hit(m,f.damage,primary,f.source)&&f.type==KindOf.BURST&&rank(12)>0){
                     int left=3;
                     for(Mob other:guards)if(other!=m&&alive(other)&&other.m_20280_(m)<=36){
                         state.shots.add(new Flight(KindOf.SPLINTER,f.x,f.y,f.z,other.m_20185_(),mid(other),other.m_20189_(),
@@ -454,10 +493,10 @@ public final class FireCombat {
             return true;
         }
 
-        void nova(double cx,double cz,double radius,float amount,boolean orb){
+        void nova(double cx,double cz,double radius,float amount,boolean orb,int source){
             for(Mob m:guards)if(alive(m)){
                 double d=d2(m,cx,cz);
-                if(d<=sq(radius))hit(m,orb&&d<=4?amount*(1+.6f*rank(11)):amount,orb);
+                if(d<=sq(radius))hit(m,orb&&d<=4?amount*(1+.6f*rank(11)):amount,orb,source);
             }
         }
 
@@ -491,18 +530,18 @@ public final class FireCombat {
             }
             if(rank(30)>0&&state.age>=state.hearthAt){
                 state.hearthAt=state.age+40;
-                field(x,z,2,40,5,false);
+                field(x,z,2,40,5,false,30);
             }
             if(rank(13)>0&&state.age>=state.trailAt){
                 state.trailAt=state.age+20;
                 for(double d=1.5;d<=reach;d+=2)
-                    field(x+cos(best)*d,z+sin(best)*d,1.65,40,5,false);
+                    field(x+cos(best)*d,z+sin(best)*d,1.65,40,5,false,13);
             }
             for(Mob m:guards)if(alive(m)&&d2(m,x,z)<=sq(reach)
                     &&abs(turn(atan2(m.m_20189_()-z,m.m_20185_()-x)-best))<=half){
                 Mark e=mark(m);
-                float boost=rank(30)>0&&floorDamage(m)>0?1.5f:1;
-                if(hit(m,FireRates.primary(3,build.levels)*(1+.10f*rank(11)*e.baked)*boost,true)){
+                float boost=rank(30)>0&&strongestField(m)!=null?1.5f:1;
+                if(hit(m,FireRates.primary(3,build.levels)*(1+.10f*rank(11)*e.baked)*boost,true,-4)){
                     if(rank(11)>0&&e.baked==4)spark(m.m_20185_(),mid(m),m.m_20189_(),12,.4);
                     e.baked=min(5,e.baked+1);e.roast=20;
                     if(rank(12)>0&&alive(m)){
@@ -510,7 +549,7 @@ public final class FireCombat {
                         e.armorHeat=60;
                         e.setArmor(m,state.armorId,30);
                     }
-                    if(wave)hit(m,15,false);
+                    if(wave)hit(m,15,false,21);
                 }
             }
         }
@@ -539,7 +578,7 @@ public final class FireCombat {
                 for(int i=0;i<3;i++)drop(KindOf.ALSO,other.m_20185_()+random.nextDouble(-.4,.4),mid(other),
                         other.m_20189_()+random.nextDouble(-.4,.4),rank(10)>0?other:null);
             }
-            if(rank(12)>0&&state.shotCount%10==0)field(state.ax,state.az,3,60,5,false);
+            if(rank(12)>0&&state.shotCount%10==0)field(state.ax,state.az,3,60,5,false,12);
             if(rank(31)>0&&state.shotCount%12==0)rainBurst(KindOf.COMET,state.ax,state.az,3,12);
             if(build.awake&&state.shotCount%20==0)drop(KindOf.METEOR,state.ax,mid(victim),state.az,null);
         }
@@ -552,10 +591,10 @@ public final class FireCombat {
 
         /** Damage events, not attempted shots, are the only triggers. No area,
          * lightning, burn, delayed explosion, split or secondary can recurse. */
-        boolean hit(Mob m,float base,boolean primary){
+        boolean hit(Mob m,float base,boolean primary,int source){
             if(!alive(m))return false;
             float damage=base*mana.power();
-            if(!(damage>0)||!m.m_6469_(Elements.source(player,Skill.FIRE),damage))return false;
+            if(!(damage>0)||!FireLedger.hit(player,build,m,Elements.source(player,Skill.FIRE),damage,source))return false;
             if(primary&&flashes-->0){
                 SpellFlash.impact(player,run,m,Skill.FIRE);
                 var school=SkillBook.provider();
@@ -591,11 +630,11 @@ public final class FireCombat {
                         visuals.add(min(7,2+e.stacks/2),FireTrails.BLAST,a,ground,c,a,ground,c);
                         e.stacks=e.burning=0;
                         burst(Kind.BLAST,a,ground,c,3);
-                        nova(a,c,3,amount,false);
+                        nova(a,c,3,amount,false,16);
                         if(n==3)for(Mob m:guards)
                             if(m!=center&&alive(m)&&d2(m,a,c)<=9)mark(m).burn(3,rank(26)>0);
                     }
-                    case 17 -> field(a,c,n==1?3.5:4.5,n==1?80:120,5,n==3);
+                    case 17 -> field(a,c,n==1?3.5:4.5,n==1?80:120,5,n==3,17);
                     case 18 -> {
                         Mob group=cluster(26,null);
                         rainBurst(KindOf.MAGMA,group==null?a:group.m_20185_(),
@@ -626,7 +665,7 @@ public final class FireCombat {
                 visuals.strike(s.tx,ground,s.tz);
                 float damage=(s.index==0?18:12)*mana.power();
                 for(Mob m:guards)if(alive(m)&&d2(m,s.tx,s.tz)<=4&&damage>0
-                        &&m.m_6469_(Elements.source(player,Skill.LIGHTNING),damage))
+                        &&FireLedger.hit(player,build,m,Elements.source(player,Skill.LIGHTNING),damage,14))
                     SpellFlash.impact(player,run,m,Skill.LIGHTNING);
                 if(++s.index>=s.count){state.storm=null;return;}
             }
@@ -642,7 +681,7 @@ public final class FireCombat {
         void surge(double a,double c,double radius){
             visuals.surge(a,ground,c,radius);
             SpellFlash.resonance(player,Kind.PYRE,new ResonanceCombat.Zone(a,ground,c,0,1,radius,0));
-            for(Mob m:guards)if(alive(m)&&d2(m,a,c)<=sq(radius)&&hit(m,12,false)&&alive(m)){
+            for(Mob m:guards)if(alive(m)&&d2(m,a,c)<=sq(radius)&&hit(m,12,false,15)&&alive(m)){
                 var e=mark(m);
                 e.armorWave=100;
                 e.setArmor(m,state.armorId,max(20,e.penalty));
@@ -652,7 +691,7 @@ public final class FireCombat {
             visuals.slash(x,ground,z,a,4,degrees);
             for(Mob m:guards)if(alive(m)&&d2(m,x,z)<=16
                     &&abs(turn(atan2(m.m_20189_()-z,m.m_20185_()-x)-a))<=toRadians(degrees*.5)
-                    &&hit(m,16,false)&&alive(m))shift(m,x,z,-.4);
+                    &&hit(m,16,false,19)&&alive(m))shift(m,x,z,-.4);
         }
         void rainBurst(KindOf type,double cx,double cz,int count,int damage){
             for(int i=0;i<count;i++){
@@ -682,7 +721,7 @@ public final class FireCombat {
                 Well w=it.next();
                 if(w.due<=state.age){
                     it.remove();burst(Kind.BLAST,w.x,ground,w.z,5);
-                    nova(w.x,w.z,5,w.level==1?12:18,false);
+                    nova(w.x,w.z,5,w.level==1?12:18,false,22);
                 }else if((w.due-state.age)%2==1)pull(w.x,w.z,5,w.level==1?.4:.6);
             }
         }
@@ -704,28 +743,28 @@ public final class FireCombat {
                 if(age>=7+2*(v.ids.length-1))it.remove();
             }
         }
-        void field(double a,double c,double radius,int life,int damage,boolean erupt){
+        void field(double a,double c,double radius,int life,int damage,boolean erupt,int source){
             if(state.fields.size()>=64)state.fields.remove(0);
-            state.fields.add(new Zone(a,c,radius,state.age+life,damage,erupt));
+            state.fields.add(new Zone(a,c,radius,state.age+life,damage,erupt,source));
             visuals.field(a,ground,c,radius,life);
         }
-        int floorDamage(Mob m){
-            int damage=0;
-            for(Zone field:state.fields)if(d2(m,field.x,field.z)<=sq(field.radius))
-                damage=max(damage,field.damage);
-            return damage;
+        Zone strongestField(Mob m){
+            Zone best=null;
+            for(Zone field:state.fields)if((best==null||field.damage>best.damage)&&d2(m,field.x,field.z)<=sq(field.radius))
+                best=field;
+            return best;
         }
         void floor(){
             state.fields.removeIf(zone->zone.until<state.age);
             if(state.fields.isEmpty())return;
             for(Zone f:state.fields)if(f.erupt&&((f.until-state.age)%40==0)){
                 visuals.surge(f.x,ground,f.z,f.radius);
-                nova(f.x,f.z,f.radius,8,false);
+                nova(f.x,f.z,f.radius,8,false,f.source);
             }
             if(state.age%10!=0)return;
             for(Mob m:guards)if(alive(m)){
-                int damage=floorDamage(m);
-                if(damage>0)hit(m,damage,false);
+                Zone field=strongestField(m);
+                if(field!=null)hit(m,field.damage,false,field.source);
             }
         }
         void decay(){
@@ -743,7 +782,7 @@ public final class FireCombat {
                 if(e.burning>0){
                     if(--e.nextBurn==0){
                         if(visible(m)){
-                            hit(m,e.stacks,false);
+                            hit(m,e.stacks,false,-6);
                             spark(m.m_20185_(),mid(m),m.m_20189_(),min(6,e.stacks),.21);
                         }
                         e.nextBurn=20;

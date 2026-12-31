@@ -15,6 +15,7 @@ final class VoyageHold {
             // Encode only the server-frozen score, never a client amount.
             cue=new VaultNet.PassageCue(cue.token(),cue.mode(),cue.room(),cue.origin(),
                 wait.exit.cleared(),wait.exit.endless()?1:0,-3003);
+            FireLedger.finalReport(player,cue.origin());
             wait.remaining=LEASE;
         }
         VaultNet.cue(player,cue);

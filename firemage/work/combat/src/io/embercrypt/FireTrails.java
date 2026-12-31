@@ -12,7 +12,7 @@ import net.minecraftforge.network.simple.SimpleChannel;
  * Packed coordinates are relative to a nearby block, never world floats. */
 public final class FireTrails {
     public static final int ARROW=0, SMALL=1, LARGE=2, ASH=3, BLAST=4, MAGMA=5,
-        CLOUD=6, WARN=7, STRIKE=8, FIELD=9, SLASH=10, VORTEX=11, SURGE=12, PROMOTION=13;
+        CLOUD=6, WARN=7, STRIKE=8, FIELD=9, SLASH=10, VORTEX=11, SURGE=12, PROMOTION=13, ORB=14, GATHER=15;
     private static final int LIMIT=96, SCALE=256;
     private static SimpleChannel channel;
     private static final ArrayDeque<Batch> queue=new ArrayDeque<>();
@@ -39,8 +39,9 @@ public final class FireTrails {
             var traces=new ArrayList<Trace>(n);
             for(int i=0;i<n;i++){
                 int header=buf.m_130242_(),id=header>>>4,k=header&15;
-                if(k>PROMOTION||id<1||k==ASH&&id>2047||k==BLAST&&id>7||
-                        k>=CLOUD&&((id&255)<1||(id&255)>200||(id>>>8&255)==0)||
+                if(id<1||k==ASH&&id>2047||k==BLAST&&id>9||
+                        k==ORB&&((id&255)==0||(id&255)>192)||
+                        k>=CLOUD&&k!=ORB&&((id&255)<1||(id&255)>200||(id>>>8&255)==0)||
                         k==PROMOTION&&(id>>>16<1||id>>>16>4))
                     throw new IllegalArgumentException("Bad visual sample");
                 int x=buf.m_130242_(),y=buf.m_130242_(),z=buf.m_130242_();
@@ -84,6 +85,15 @@ public final class FireTrails {
         int shape=(detail<<16)|(Math.max(1,Math.min(255,(int)Math.round(radius*16)))<<8)
                 |Math.max(1,Math.min(200,ticks));
         add(shape,kind,x,y,z,x,y,z);
+    }
+    // Only one orb sample per paid cast per tick. Its visual identity survives
+    // launch. Reserve eight bits for the current diameter in 1/64 block units.
+    void orb(int serial,double size,double ax,double ay,double az,double x,double y,double z){
+        int packed=((serial&0x7ffff)<<8)|Math.max(1,Math.min(192,(int)Math.round(size*64)));
+        add(packed,ORB,ax,ay,az,x,y,z);
+    }
+    void gather(double x,double y,double z,double r,int age){
+        pulse(GATHER,x,y,z,r,1,age&1023);
     }
     void cloud(double x,double y,double z,int ticks){pulse(CLOUD,x,y,z,1,ticks,0);}
     void warn(double x,double y,double z,double radius,int ticks){pulse(WARN,x,y,z,radius,ticks,0);}

@@ -121,6 +121,6 @@ public final class FlowCheck {
     }
     public static void main(String[] args)throws Exception{
         preference();defer();replacement();recovery();
-        System.out.println("3.1.0 flow PASS | deferred hand, XP, elite order, shop, reconnect, combat queue, replacement, player preference and dimension-scoped food hook");
+        System.out.println("3.2.0 flow PASS | deferred hand, XP, elite order, shop, reconnect, combat queue, replacement, player preference and dimension-scoped food hook");
     }
 }
