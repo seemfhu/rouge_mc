@@ -15,6 +15,7 @@ Linked io/embercrypt/Blessings
 Linked io/embercrypt/client/FloorTide$Clip
 Linked io/embercrypt/Passage$Wait
 Linked io/embercrypt/client/TacticalFlow
+Linked io/embercrypt/client/SkywakeFilm
 Linked io/embercrypt/client/WaterHud
 Linked io/embercrypt/client/DepthCue
 Linked io/embercrypt/client/FloorTide
@@ -23,13 +24,13 @@ Linked io/embercrypt/client/Harvest
 Linked io/embercrypt/Raid
 warning: [options] system modules path not set in conjunction with -source 17
 1 warning
-Verified 786 entries
-bf4db0deb5201bb2f95c55749ee1e1cfa7ad146dd610e3965033e29a64d0a7d7 EmberCrypt-3.0.2-Forge-1.20.1.jar
+Verified 785 entries
+5d0d840dd1d0b669e96d691f038c1caa9d134a1aa3d74c705bf73a5c2c2b7c8a EmberCrypt-3.0.3-Forge-1.20.1.jar
 warning: [options] system modules path not set in conjunction with -source 17
 1 warning
 3.0 integration PASS | 400 randomized builds, all markets, reforge, awakening, ranks, save and packet round-trip
 3.0.1 PASS | deferred hand, XP, elite order, shop, reconnect, combat queue, replacement, player preference and dimension-scoped food hook
-PASS cast wire: channel 14, 6 poses, 20-tick heartbeat, 96-block audience, 18 deliveries, no duplicate release/stop
+PASS cast wire: 6 poses, upgraded breath cone and turning, 20-tick heartbeat, 96-block audience, 20 deliveries
 PASS absent
 PASS incompatible
 PASS native
@@ -51,13 +52,15 @@ Linked io/embercrypt/client/Harvest
 Linked io/embercrypt/Raid
 warning: [options] system modules path not set in conjunction with -source 17
 1 warning
-1664 fire GUI checks passed
+1960 fire GUI checks passed
 PASS five floors: 1357835 samples, 426685 silhouettes, 22426 amber / 25479 cold lights
 PASS real OpenGL shader compile/link: llvmpipe (LLVM 19.1.7, 256 bits)
 warning: [options] system modules path not set in conjunction with -source 17
 1 warning
 PASS Voyage server: separate frozen scores, long wait, peer and stale token refused, actual ACK released
-PASS Voyage client: 12 menu/curtain/arrival/receipt paths, no early click, actual controls, endless vote
+PASS Voyage client: 12 route/receipt paths, actual render-stage hook, Skywake camera + mist, vote without film, cancel
 PASS optional PlayerAnimator absent: all pose events, world exit and reset
 PASS PlayerAnimator poses: 5 clips, per-player IDs, stable loop, 4-tick release, ownership, expiry, exit and logout
+PASS FireBreathProjectile: continuous native visual, sound, turn, upgrades, peer, stop, timeout, failure fallback
+PASS FireBreathProjectile: continuous native visual, sound, turn, upgrades, peer, stop, timeout, failure fallback
 Fire mage offline checks passed.

@@ -181,6 +181,9 @@ final class FireHud {
     }
     static void render(GuiGraphics g,int w,int h,Frame f){
         viewport=w;
+        // The battlefield choice owns the completed run. Don't draw the legacy
+        // "waiting for settlement" panel under its buttons.
+        if(f.phase()==Journey.Phase.COMPLETE.ordinal()&&f.endless()==0)return;
         FireView v=match(f);
         if(f.offer()>0){
             box(g,0,0,w,h,0xa0050e1a);

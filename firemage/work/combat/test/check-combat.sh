@@ -16,9 +16,16 @@ import net.minecraft.core.particles.*;
 
 class Combat {static void face(ServerPlayer p,Mob m){}}
 class FireCasting {
-    static class Trace {int active,starts,cancels,releases,reports;}
+    static class Trace {int active,starts,cancels,releases,reports,aim;}
     static final Map<ServerPlayer,Trace> trace=new IdentityHashMap<>();
     static Trace of(ServerPlayer p){return trace.computeIfAbsent(p,key->new Trace());}
+    static int cone(float yaw,int half,int range){
+        return Math.floorMod(Math.round(yaw),360)|(half<<9)|(range<<16);
+    }
+    static void update(ServerPlayer p,int form,int aim){
+        if(form!=3||aim==0)throw new AssertionError("missing cone");
+        of(p).aim=aim;update(p,form);
+    }
     static void update(ServerPlayer p,int form){
         Trace t=of(p);t.reports++;
         if(t.active==form)return;
@@ -175,6 +182,13 @@ class FireFightTest {
     }
     public static void main(String[] args){
         casting();
+        FireFightTest breath=new FireFightTest(3).card(9,3).card(10,3);
+        breath.b.awake=true;breath.step(1);
+        eq(breath.cast.aim,FireCasting.cone(-90,75,15));eq(breath.particles,1); // only the hit flash
+        breath.first.x=0;breath.first.z=12;breath.step(4);
+        eq(breath.cast.aim,FireCasting.cone(-90,75,15));
+        breath.step(1);eq(breath.cast.aim,FireCasting.cone(0,75,15));
+        eq(breath.first.total,10);eq(breath.mp.value,94.6);eq(breath.cast.starts,1);
         FireFightTest f=new FireFightTest(0);
         f.step(15);eq(f.first.total,6);f.step(1);eq(f.first.total,12);
         eq(f.mp.value,100);f.step(7);eq(f.first.total,14);

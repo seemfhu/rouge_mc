@@ -2,8 +2,7 @@ import java.util.*;
 import jdk.internal.org.objectweb.asm.tree.*;
 import static jdk.internal.org.objectweb.asm.Opcodes.*;
 
-/** Reuse the existing two-phase passage and receipt. Only the client presentation
- * and initial wait of an endless return change. Prize delivery remains untouched. */
+/** Keep the two-phase passage, real world render stage and server receipt. */
 public final class VoyagePatch {
     static final String BASE="io/embercrypt/", CLIENT=BASE+"client/", SCREEN=CLIENT+"VoyageScreen",
         HOLD=BASE+"VoyageHold", WAIT=BASE+"Passage$Wait", EXIT=BASE+"Passage$Exit", CLIP=CLIENT+"FloorTide$Clip";
@@ -42,13 +41,41 @@ public final class VoyagePatch {
         wrapper.instructions.add(Apply.call(SCREEN,"receive",receive.desc));wrapper.visitInsn(RETURN);
         tide.methods.add(wrapper);
         Apply.get(tide,"logout").instructions.insert(Apply.call(SCREEN,"logout","()V"));
-        // Give the cloud-only tail the same low-graphics compatibility path
-        // as a floor change, without changing mode 4's arrival or prize ACK.
+        // The original scene fallback is removed. Only skywake or the regular
+        // floor clouds can render the return. No null event from a GUI preview.
+        var paint=Apply.get(clip,"paint");
+        paint.instructions.clear();paint.tryCatchBlocks.clear();paint.localVariables=null;
+        for(int i=0;i<3;i++)paint.visitVarInsn(ALOAD,i);
+        paint.instructions.add(Apply.call(SCREEN,"paint","(L"+CLIP+";"+paint.desc.substring(1)));
+        paint.visitInsn(RETURN);
+        int gates=0;
         for(String name:List.of("hud","render","bridge")){
             var m=Apply.get(tide,name);
-            for(var ins:m.instructions.toArray())if(ins instanceof FieldInsnNode f&&f.getOpcode()==GETFIELD&&f.owner.equals(CLIP)&&f.name.equals("mode")){
-                m.instructions.set(f,Apply.call(SCREEN,"renderMode","(L"+CLIP+";)I"));
+            for(var ins:m.instructions.toArray()){
+                if(ins instanceof FieldInsnNode f&&f.getOpcode()==GETFIELD&&f.owner.equals(CLIP)&&f.name.equals("mode"))
+                    m.instructions.set(f,Apply.call(SCREEN,"renderMode","(L"+CLIP+";)I"));
+                if(ins instanceof MethodInsnNode call&&call.owner.equals(CLIP)&&call.name.equals("cover")){
+                    m.instructions.set(call,Apply.call(SCREEN,"cover","(L"+CLIP+";)V"));gates++;
+                }
             }
+        }
+        if(gates!=2)throw new IllegalStateException("Return gate count "+gates);
+        for(var ins:Apply.get(tide,"skip").instructions)if(ins instanceof MethodInsnNode call&&call.name.equals("active")){
+            call.owner=SCREEN;call.name="canSkip";
+        }
+        // 0.10.0 Rules.cameraAge(age,true) starts at the beginning of the
+        // dolly. The old bridge skipped all eight seconds of camera keys.
+        var film=classes.get(CLIENT+"SkywakeFilm");
+        int keys=0;
+        for(var ins:Apply.get(film,"draw").instructions)if(ins instanceof LdcInsnNode l&&Float.valueOf(8f).equals(l.cst)){
+            l.cst=0f;keys++;
+        }
+        if(keys!=1)throw new IllegalStateException("Skywake camera mismatch");
+        // Use the fog ending for this return without editing Skywake's own config.
+        var init=Apply.get(film,"<init>");
+        for(var ins:init.instructions.toArray())if(ins instanceof FieldInsnNode f&&f.getOpcode()==PUTFIELD&&f.name.equals("mistEnding")){
+            var fog=new InsnList();fog.add(new InsnNode(POP));fog.add(new InsnNode(ICONST_1));
+            init.instructions.insertBefore(ins,fog);
         }
 
         var flow=Apply.get(classes.get(CLIENT+"TacticalFlow"),"tick");

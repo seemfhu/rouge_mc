@@ -63,7 +63,10 @@ public final class CastWireCheck {
             count++;
         }
         void expect(Actor source,int form,Actor... viewers){
-            Pose expected=new Pose(source.id,source.m_20148_(),form);
+            expectCone(source,form,0,viewers);
+        }
+        void expectCone(Actor source,int form,int cone,Actor... viewers){
+            Pose expected=new Pose(source.id,source.m_20148_(),form,cone);
             check(sent.size()==viewers.length,"expected "+viewers.length+" recipients for "+expected+", got "+sent);
             for(Actor viewer:viewers)
                 check(List.of(expected).equals(sent.get(viewer)),"missing/duplicated update for "+viewer.id+" in "+sent);
@@ -99,6 +102,14 @@ public final class CastWireCheck {
             link.receive.accept(event);
             check(event.equals(FireCasting.poll())&&FireCasting.poll()==null,"pose queue "+i);
         }
+        Pose breath=new Pose(13,id,3,FireCasting.cone(-91.6f,75,15));
+        link.receive.accept(breath);
+        check(breath.equals(FireCasting.poll())&&breath.yaw()==268&&breath.half()==75&&breath.range()==15,
+            "upgraded breath cone codec");
+        for(int cone:new int[]{-1,1,FireCasting.cone(90,76,9),FireCasting.cone(270,30,16)}){
+            try{link.receive.accept(new Pose(13,id,3,cone));throw new AssertionError("bad cone accepted");}
+            catch(IllegalArgumentException expected){}
+        }
         link.receive.accept(new Pose(13,id,4));
         FireCasting.reset();
         check(FireCasting.poll()==null,"stale pose after reset");
@@ -128,7 +139,12 @@ public final class CastWireCheck {
         }
         check(link.count==6,"1 start and 2 heartbeats for two players");
         room.time++;
-        FireCasting.update(self,3);link.expect(self,3,self,near);
+        int cone=FireCasting.cone(8,30,9);
+        FireCasting.update(self,3,cone);link.expectCone(self,3,cone,self,near);
+        room.time++;
+        FireCasting.update(self,3,cone);link.silent();
+        cone=FireCasting.cone(-120,75,15);
+        FireCasting.update(self,3,cone);link.expectCone(self,3,cone,self,near);
         room.time++;
         FireCasting.update(self,4);link.expect(self,4,self,near);
         FireCasting.update(self,0);link.expect(self,0,self,near);
@@ -139,12 +155,12 @@ public final class CastWireCheck {
         FireCasting.release(self,2);link.expect(self,5,self,near);
         FireCasting.release(self,2);FireCasting.update(self,0);link.silent();
         room.time+=21;FireCasting.release(self,2);FireCasting.update(self,0);link.silent();
-        check(link.count==16,"exact delivery count, got "+link.count);
+        check(link.count==18,"exact delivery count, got "+link.count);
         room.players.remove(near);
         FireCasting.update(self,2);link.expect(self,2,self);
         FireCasting.update(self,0);link.expect(self,0,self);
         FireCasting.release(self,2);link.silent();
-        check(link.count==18,"audience must follow current room list");
+        check(link.count==20,"audience must follow current room list");
     }
     public static void main(String[] args)throws Exception {
         var field=VaultNet.class.getDeclaredField("channel");field.setAccessible(true);
@@ -157,6 +173,6 @@ public final class CastWireCheck {
         }finally{
             FireCasting.reset();field.set(null,original);casting.set(null,oldCast);PacketDistributor.PLAYER=distributor;
         }
-        System.out.println("PASS cast wire: channel 14, 6 poses, 20-tick heartbeat, 96-block audience, 18 deliveries, no duplicate release/stop");
+        System.out.println("PASS cast wire: 6 poses, upgraded breath cone and turning, 20-tick heartbeat, 96-block audience, 20 deliveries");
     }
 }

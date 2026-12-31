@@ -19,7 +19,7 @@ fi
 )
 bash compile.sh
 python3 package.py
-jar=output/EmberCrypt-3.0.2-Forge-1.20.1.jar
+jar=output/EmberCrypt-3.0.3-Forge-1.20.1.jar
 bash check.sh "$jar"
 for part in mana combat ui gloss; do bash "work/$part/test/check-$part.sh"; done
 bash work/voyage/test/check-voyage.sh "$jar"

@@ -27,7 +27,7 @@ public final class HudCheck extends GuiGraphics {
         int right=x+font.m_92895_(s);
         check(x>=0&&y>=0&&right<=w&&y+8<=h,"clip "+s);
         for(var a:boxes)check(x>=a[2]||right<=a[0]||y>=a[1]+8||a[1]>=y+8,"overlap "+s+" at "+x+","+y);
-        boxes.add(new int[]{x,y,right});labels.put(s,new int[]{x+2,y+4});return 0;
+        boxes.add(new int[]{x,y,right});labels.put(s,new int[]{x+2,y+4,color});return 0;
     }
     void reset(){labels.clear();boxes.clear();cases++;}
     void set(String key,Object value)throws Exception{
@@ -109,6 +109,9 @@ public final class HudCheck extends GuiGraphics {
         events.add(new VaultNet.HarvestCue(0,0,0,43,seed,0,99,100));
         var camera=new Navigation.Camera(0,1.5,0,12,w/(double)h);
         int[] first=null;
+        String[] order={"+3","+2","+7","+1","+11","+5"};
+        var seen=new LinkedHashSet<String>();
+        var dealt=new LinkedHashSet<String>();
         for(int tick=0;tick<=57;tick++){
             Harvest.tick(true);
             reset();Harvest.draw(this,camera,.5f);
@@ -118,18 +121,62 @@ public final class HudCheck extends GuiGraphics {
             }
             check(!labels.containsKey("+99")&&!labels.containsKey("+100"),"wrong world");
             if(tick<16)check(labels.isEmpty(),"before arrival");
-            if(tick==16){first=labels.get("+3");check(first!=null,"first gold");}
-            if(tick<20)check(!labels.containsKey("+2"),"experience delay");
-            if(tick==20){
-                check(labels.get("+3")[1]<first[1],"rises");
-                int[] xp=labels.get("+2");
-                check(xp!=null&&xp[0]>first[0]&&xp[1]!=first[1],"distinct paths");
+            if(tick==16){
+                first=labels.get("+3");
+                check(first!=null&&first[1]<h/2&&first[1]>=h/2-21,"starts above the player");
             }
-            if(tick==32)check(labels.size()==6,"individual values");
-            if(tick>=50)check(labels.isEmpty(),"expiry");
+            for(var e:labels.entrySet()){
+                int[] pos=e.getValue();
+                int i=Arrays.asList(order).indexOf(e.getKey());
+                check(i>=0&&tick>=16+5*i&&tick<31+5*i,"individual timing");
+                check(Math.abs(pos[0]-w/2)<=15,"near player");
+                if(seen.add(e.getKey())){
+                    check(tick==16+5*i&&Math.abs(pos[0]-first[0])<=3&&pos[1]==first[1],"one shared start");
+                }
+            }
+            if(tick==21){
+                check(labels.get("+3")[1]==first[1]-12,"rises clear of next receipt");
+                check(labels.get("+2")[1]==first[1],"XP anchored at gold start");
+            }
+            if(tick>=56)check(labels.isEmpty(),"expiry");
             reset();Harvest.deal(this);
-            for(var pos:labels.values())check(pos[1]<17,"outside card panel");
+            check(labels.size()<=1,"one centered receipt over cards");
+            for(var pos:labels.values())check(pos[1]<17&&Math.abs(pos[0]-w/2)<=3,"outside card panel");
+            dealt.addAll(labels.keySet());
         }
+        check(List.copyOf(seen).equals(Arrays.asList(order))&&seen.equals(dealt),"each receipt shown");
+
+        // A moving orthographic view should carry both receipts along with the hero.
+        var shifted=new Navigation.Camera(-3,1.5,3,12,w/(double)h);
+        int projected=VaultHud.sx(w,shifted.project(0,1.95,0).x());
+        events.add(new VaultNet.HarvestCue(0,0,0,42,seed,0,18,22));
+        for(int tick=0;tick<=36;tick++){
+            Harvest.tick(true);
+            if(tick!=21)continue;
+            for(float pt:new float[]{0,.25f,.999f,1}){
+                reset();Harvest.draw(this,shifted,pt);
+                check(labels.size()==2,"both visible after movement");
+                for(var pos:labels.values())check(Math.abs(pos[0]-projected)<=3,"camera follows player");
+                check(labels.get("+22")[1]-labels.get("+18")[1]>=11,"icon clearance");
+            }
+        }
+
+        // Under load the only sums allowed are same-kind, not-yet-drawn
+        // receipts. Inspect each pop at its start and preserve both totals.
+        for(int i=0;i<100;i++)events.add(new VaultNet.HarvestCue(0,0,0,42,seed,0,31,20));
+        long sumGold=0,sumXp=0;
+        for(int tick=0;tick<70;tick++){
+            Harvest.tick(true);reset();Harvest.draw(this,camera,.5f);
+            if(tick>=16&&(tick-16)%5==0&&!labels.isEmpty()){
+                var latest=labels.entrySet().stream().max(Comparator.comparingInt(e->e.getValue()[1])).get();
+                if(latest.getValue()[1]!=first[1])continue;
+                int amount=Integer.parseInt(latest.getKey());
+                if((latest.getValue()[2]&0xffffff)==(PickupHud.Kind.GOLD.tint&0xffffff))sumGold+=amount;
+                else sumXp+=amount;
+            }
+            if(tick>=61)check(labels.isEmpty(),"bounded burst latency");
+        }
+        check(sumGold==3100&&sumXp==2000,"burst total "+sumGold+"/"+sumXp);
         events.add(new VaultNet.HarvestCue(0,0,0,42,seed,0,31,20));
         Harvest.tick(true);Harvest.tick(false);
         for(int tick=0;tick<30;tick++){

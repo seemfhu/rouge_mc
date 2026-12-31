@@ -52,6 +52,7 @@ public final class FireCombat {
         final List<Zone> fields=new ArrayList<>();
         final List<Blast> blasts=new ArrayList<>();
         int age,streak,heatLock,shotCount,trailAt,casting;
+        float breathYaw;
         double delay=1,windup;
         Mob anchor;
         double ax,az;
@@ -192,6 +193,7 @@ public final class FireCombat {
             int next=attack();
             state.casting=max(0,next);
             if(next==ORB_RELEASE)FireCasting.release(player,2);
+            else if(next==3)FireCasting.update(player,3,FireCasting.cone(state.breathYaw,halfAngle(),breathRange()));
             else FireCasting.update(player,state.casting);
         }
 
@@ -207,7 +209,7 @@ public final class FireCombat {
             else if(mana.mana()+1e-5>=mana.max()*.3)build.recovering=false;
             if(build.recovering)form=0;
             if(form!=2){state.windup=0;build.charge=0;}
-            double reach=switch(form){case 1,4->18;case 2->20;case 3->9+2*rank(10);default->16;};
+            double reach=switch(form){case 1,4->18;case 2->20;case 3->breathRange();default->16;};
             Mob target=null;
             for(Mob m:guards)if(alive(m)&&player.m_20280_(m)<=sq(reach)){target=m;break;}
             state.delay=max(-.999,state.delay-1);
@@ -217,6 +219,10 @@ public final class FireCombat {
                 return 0;
             }
             Combat.face(player,target);
+            if(form==3){
+                if(state.casting!=3)state.breathYaw=player.m_146908_();
+                else{player.m_146922_(state.breathYaw);player.m_5616_(state.breathYaw);}
+            }
             if(form==0)state.streak=0;
             if(form==1)state.streak++;
             if(form==1&&build.awake){
@@ -349,8 +355,10 @@ public final class FireCombat {
             }
         }
 
+        int breathRange(){return 9+2*rank(10);}
+        int halfAngle(){return 30+10*rank(9)+(build.awake?15:0);}
         void breathe(double reach,Mob first){
-            double half=toRadians(30+10*rank(9)+(build.awake?15:0));
+            double half=toRadians(halfAngle());
             double best=atan2(first.m_20189_()-z,first.m_20185_()-x);
             // Include cone boundaries as aim candidates. A cone centred on one
             // enemy is often worse than one straddling both flanks.
@@ -367,16 +375,10 @@ public final class FireCombat {
             }
             best+=jitter();
             float yaw=(float)toDegrees(best)-90;
+            state.breathYaw=yaw;
             player.m_146922_(yaw);player.m_5616_(yaw);
             state.shotCount++;
             boolean wave=build.awake&&state.shotCount%4==0;
-            for(int i=1;i<=5;i++){
-                double dist=reach*i*.2;
-                for(int j=-1;j<=1;j++){
-                    double a=best+half*(j*.85+random.nextDouble(-.12,.12));
-                    spark(x+cos(a)*dist,y+1.22-.1*i,z+sin(a)*dist,4,.09*i);
-                }
-            }
             if(wave){
                 ResonanceFX.play(player,Kind.PYRE,x,y+.1,z,cos(best),sin(best),reach);
                 SpellFlash.resonance(player,Kind.PYRE,new ResonanceCombat.Zone(x,y,z,cos(best),sin(best),reach,3));

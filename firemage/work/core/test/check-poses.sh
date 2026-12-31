@@ -5,7 +5,7 @@ cp="$1:source/build/api"
 mkdir -p build
 d=$(mktemp -d build/pose-check.XXXXXXXX)
 trap 'rm -rf "$d"' EXIT
-mkdir -p "$d"/{src,out,animator}
+mkdir -p "$d"/{src,out,animator,iron/io}
 cat >"$d/src/IAnimation.java" <<'JAVA'
 package dev.kosmx.playerAnim.api.layered;
 public interface IAnimation {boolean isActive();}
@@ -86,6 +86,32 @@ public final class PlayerAnimationAccess {
     }
 }
 JAVA
+cat >"$d/src/FireBreathProjectile.java" <<'JAVA'
+package io.redspace.ironsspellbooks.entity.spells.fire_breath;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.level.Level;
+public class FireBreathProjectile {
+    public static int constructed,emitted;
+    public static LivingEntity last;
+    public static float yaw,pitch;
+    public static boolean fail;
+    private final LivingEntity owner;
+    public FireBreathProjectile(Level level,LivingEntity owner){
+        if(!(level instanceof net.minecraft.client.multiplayer.ClientLevel))throw new AssertionError("server projectile");
+        this.owner=owner;constructed++;
+    }
+    public void tick(){throw new AssertionError("must not tick the projectile");}
+    public void spawnParticles(){
+        if(fail)throw new IllegalStateException("unsupported version");
+        last=owner;emitted++;yaw=owner.m_146908_();pitch=owner.m_146909_();
+    }
+}
+JAVA
+cat >"$d/src/ParticleHelper.java" <<'JAVA'
+package io.redspace.ironsspellbooks.util;
+import net.minecraft.core.particles.*;
+public class ParticleHelper { public static final ParticleOptions FIRE=new SimpleParticleType(); }
+JAVA
 cat >"$d/src/PoseRoom.java" <<'JAVA'
 package io.embercrypt.client;
 import java.util.*;
@@ -96,7 +122,19 @@ import net.minecraft.client.player.*;
 import net.minecraft.world.entity.Entity;
 class PoseRoom {
     static final Minecraft mc=Minecraft.m_91087_();
-    static final LocalPlayer self=new LocalPlayer(){public int m_19879_(){return 21;}};
+    static int fallback,fringe,sounds;
+    static final LocalPlayer self=new LocalPlayer(){
+        public int m_19879_(){return 21;}
+        float yaw=41,pitch=-7;
+        public float m_146908_(){return yaw;}
+        public float m_146909_(){return pitch;}
+        public void m_146922_(float f){yaw=f;}
+        public void m_146926_(float f){pitch=f;}
+        public void m_5496_(net.minecraft.sounds.SoundEvent s,float volume,float pitch){
+            check(s.location.toString().equals("irons_spellbooks:loop.fire_breath"),"wrong loop");
+            sounds++;
+        }
+    };
     static final AbstractClientPlayer peer=new AbstractClientPlayer(){public int m_19879_(){return 22;}};
     static final VaultNet.Frame fight=new VaultNet.Frame(1,Journey.Phase.COMBAT.ordinal(),0,0,0,0,0,20,20,0,0,0,0,0,0);
     static final VaultNet.Frame open=new VaultNet.Frame(1,Journey.Phase.OPEN.ordinal(),0,0,0,0,0,20,20,0,0,0,0,0,0);
@@ -113,6 +151,11 @@ class PoseRoom {
         mc.f_91073_=new ClientLevel(){
             public Entity m_6815_(int id){return seen.get(id);}
             public long m_46467_(){return tick;}
+            public void m_7106_(net.minecraft.core.particles.ParticleOptions type,double x,double y,double z,double u,double v,double w){
+                check(Double.isFinite(x+y+z+u+v+w)&&u*u+w*w>0,"invalid particle velocity");
+                if(type==net.minecraft.core.particles.ParticleTypes.f_123744_)fallback++;
+                else fringe++;
+            }
         };
         seen.put(21,self);seen.put(22,peer);
     }
@@ -127,10 +170,41 @@ class PoseRoom {
         catch(ClassNotFoundException expected){}
         for(int form:new int[]{1,2,5,2,3,4,0}){cue(peer,form);send(form);}
         advance(65);
+        check(fallback==16&&sounds==0,"missing local and peer vanilla fallback");
         FireCastPlayer.tick(open,false);
         mc.f_91073_=null;mc.f_91074_=null;
         FireCastPlayer.reset();
         System.out.println("PASS optional PlayerAnimator absent: all pose events, world exit and reset");
+    }
+}
+JAVA
+cat >"$d/src/BreathCheck.java" <<'JAVA'
+package io.embercrypt.client;
+import io.embercrypt.FireCasting.Pose;
+import static io.redspace.ironsspellbooks.entity.spells.fire_breath.FireBreathProjectile.*;
+public class BreathCheck extends PoseRoom {
+    static void aim(int yaw,int half,int range){
+        inbox.add(new Pose(21,self.m_20148_(),3,yaw|(half<<9)|(range<<16)));advance(1);
+        check(self.m_146908_()==41&&self.m_146909_()==-7,"leaked aim to player");
+    }
+    public static void main(String[] args)throws Exception{
+        load();
+        aim(270,30,9);advance(19);aim(270,30,9);
+        check(constructed==1&&emitted==21&&last==self&&yaw==270&&pitch==0,"native continuous stream");
+        check(fallback==0&&fringe==0&&sounds==3,"base breath should only use native emission");
+        aim(45,75,15);
+        check(constructed==1&&emitted==22&&yaw==45&&fringe==4,"talent cone or emitter turn");
+        cue(peer,3);send(0);
+        check(constructed==2&&last==peer&&emitted==23&&sounds==3,"local/remote separation");
+        cue(peer,0);advance(5);
+        check(emitted==23,"emitting after stop");
+        send(3);advance(47);advance(10);
+        check(emitted==71&&constructed==3,"expiry must stop the stream");
+        aim(30,30,9);FireCastPlayer.tick(open,true);advance(12);
+        check(emitted==72,"continued after leaving room");
+        fail=true;aim(150,45,11);
+        check(fallback==8,"incompatible native emitter did not fall back");
+        System.out.println("PASS FireBreathProjectile: continuous native visual, sound, turn, upgrades, peer, stop, timeout, failure fallback");
     }
 }
 JAVA
@@ -232,5 +306,10 @@ public class PoseCheck extends PoseRoom {
 JAVA
 java -XX:TieredStopAtLevel=1 -m jdk.compiler/com.sun.tools.javac.Main -proc:none -encoding UTF-8 -source 17 -target 17 -Xlint:-options -cp "$cp" -d "$d/out" "$d"/src/*.java
 mv "$d/out/dev" "$d/animator/"
+mv "$d/out/io/redspace" "$d/iron/io/"
 java -XX:TieredStopAtLevel=1 -Xverify:all -cp "$d/out:$cp" io.embercrypt.client.PoseRoom
 java -XX:TieredStopAtLevel=1 -Xverify:all -cp "$d/out:$d/animator:$cp" io.embercrypt.client.PoseCheck
+echo '.level=OFF' > "$d/logging.properties"
+for extra in "$d/iron" "$d/iron:$d/animator"; do
+    java -Djava.util.logging.config.file="$d/logging.properties" -XX:TieredStopAtLevel=1 -Xverify:all -cp "$d/out:$extra:$cp" io.embercrypt.client.BreathCheck
+done

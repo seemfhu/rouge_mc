@@ -8,51 +8,53 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.client.event.RenderLevelStageEvent;
 import static io.embercrypt.client.VaultHud.*;
 import static io.embercrypt.client.WaterHud.*;
 import static java.lang.Math.*;
 
 /**
- * The ship is the middle of one passage. A preview clip never acknowledges
- * travel; only its fully opaque closing curtain can release the real ticket.
- * This screen stays non-pausing so votes and other divers continue normally.
+ * The battlefield offers a route. Only a server-issued exit shows the manifest.
+ * Keep one real FloorTide clip through boarding, waiting, loading and landfall.
  */
 final class VoyageScreen extends Screen {
-    static final int ENDLESS=1, AGAIN=2, HOME=3;
-    static final float MENU_AT=2.86f, CLOSE=.82f;
+    static final int FIRST=1, SECOND=2;
+    static final float MENU_AT=3.25f;
     private static VoyageScreen active;
-    private static FloorTide.Clip tail;
-    private static int receiptOrigin;
-    private static int receiptChoice;
+    private static int receiptOrigin,receiptChoice;
     private static long receiptUntil;
-    private final PassageCue frozen;
+    private final PassageCue ticket; // null while deciding whether to enter endless
     private final int origin,cleared;
-    private final FloorTide.Clip sea;
-    private final PortalSurface mist=new PortalSurface(PassageCue.FLOOR);
-    private final long opened;
-    private Frame result;
-    private boolean fallback,buttonPainted,closed,committed;
-    private int heartbeat,voteCooldown,action,width,height;
-    private long leaving;
+    private final boolean endless;
+    private final String details;
+    private boolean buttonPainted,closed;
+    private int heartbeat,voteCooldown,width,height;
+    private long requested;
     private String feedback="";
 
-    VoyageScreen(Frame frame,PassageCue frozen,long now){
-        super(Component.m_237113_("沉月水城 · 凯旋归航"));
-        this.frozen=frozen;result=frame;opened=now;
-        origin=frozen==null?frame.origin():frozen.origin();
-        cleared=frozen==null?0:max(0,frozen.x());
-        PassageCue preview=frozen!=null?frozen:new PassageCue(0,PassageCue.VICTORY,frame.room(),origin);
-        sea=new FloorTide.Clip(preview,now);
+    private VoyageScreen(Frame frame,PassageCue ticket){
+        super(Component.m_237113_(ticket==null?"沉月水城 · 航向选择":"沉月水城 · 通关结算"));
+        this.ticket=ticket;
+        origin=ticket==null?frame.origin():ticket.origin();
+        cleared=ticket==null?0:max(0,ticket.x());
+        endless=ticket!=null&&ticket.z()==1;
+        String line="";
+        var b=FireView.current();
+        if(b!=null&&b.origin==origin)line=FireCard.form(b.form,b.awake)+"  ·  ";
+        var stats=VaultNet.water();
+        if(stats!=null&&stats.origin()==origin)line+="等级 "+stats.level()+"  ·  ";
+        details=line+(frame!=null?"击败 "+frame.kills():"五层通关");
     }
     static void victory(Frame f){
         if(active!=null||FloorTide.active())return;
-        active=new VoyageScreen(f,null,System.nanoTime());
+        active=new VoyageScreen(f,null);
         VaultView.beginPassage();
         Minecraft.m_91087_().m_91152_(active);
     }
     static void logout(){
         if(active!=null)active.release(false);
-        receiptChoice=0;tail=null;
+        receiptChoice=0;
     }
     private void release(boolean closeScreen){
         if(closed)return;
@@ -60,90 +62,85 @@ final class VoyageScreen extends Screen {
         if(active==this)active=null;
         var mc=Minecraft.m_91087_();
         if(closeScreen&&mc.f_91080_==this)mc.m_91152_(null);
-        try{sea.clear();}catch(RuntimeException|LinkageError ignored){}
-        try{mist.close();}catch(RuntimeException|LinkageError ignored){}
     }
-
-    /** Called by the existing client tick, also while an overlay temporarily
-     * hides the result. Endurance uses only the server's frozen score. */
+    private boolean owns(FloorTide.Clip c){
+        return ticket!=null&&c!=null&&c.mode==PassageCue.VICTORY&&ticket.token()==c.token&&origin==c.origin;
+    }
+    static boolean canSkip(){return FloorTide.active()&&(active==null||!active.owns(FloorTide.clip));}
+    static void cover(FloorTide.Clip c){
+        if(active==null||!active.owns(c))c.cover();
+    }
     static void watch(Frame f,boolean inside){
-        if(tail!=null&&FloorTide.clip!=tail)tail=null;
         VoyageScreen s=active;
         if(s==null)return;
         var mc=Minecraft.m_91087_();
-        if(!inside||mc.f_91074_==null||mc.f_91073_==null){
-            s.release(true);return;
-        }
-        if(s.frozen==null){
-            if(f!=null&&(f.origin()!=s.origin||f.phase()!=Journey.Phase.COMPLETE.ordinal()||f.endless()!=0)){
+        if(!inside||mc.f_91074_==null||mc.f_91073_==null){s.release(true);return;}
+        if(s.ticket==null){
+            if(FloorTide.active()||f!=null&&(f.origin()!=s.origin||f.phase()!=Journey.Phase.COMPLETE.ordinal()||f.endless()!=0)){
                 s.release(true);return;
             }
             if(s.voteCooldown>0)s.voteCooldown--;
-            if(s.committed&&System.nanoTime()-s.leaving>8_000_000_000L){
-                // A server rejected the leave while equipment/a menu changed.
-                s.action=0;s.committed=false;s.buttonPainted=false;
-                s.feedback="未收到返航确认，请重试";receiptChoice=0;
+            if(s.requested!=0&&System.nanoTime()-s.requested>8_000_000_000L){
+                s.requested=0;s.feedback="未收到返航确认，请重试";
             }
         }else{
-            if(s.result==null&&f!=null&&f.origin()==s.origin)s.result=f;
+            var c=FloorTide.clip;
+            if(!s.owns(c)||c.sent||c.arrived){s.release(true);return;}
+            c.expiry=System.nanoTime()+12_000_000_000L;
             if(--s.heartbeat<=0){
-                VaultNet.decide(Tactics.AGAIN,s.frozen.token(),-3001);
+                VaultNet.decide(Tactics.AGAIN,s.ticket.token(),-3003);
                 s.heartbeat=40;
             }
         }
         if(mc.f_91080_==null||mc.f_91080_ instanceof TacticalScreen)mc.m_91152_(s);
-        if(s.action>0&&!s.committed&&s.covered())s.depart(System.nanoTime());
     }
-
-    /** Existing trip cue. No progression, loot quantity or layer count is
-     * accepted from the client. A duplicate cue must not restart the boat. */
     static void receive(PassageCue cue,long now){
         var s=active;
-        if(cue.mode()==PassageCue.VICTORY&&cue.riseHalf()==-3001){
-            if(s!=null&&s.frozen!=null&&s.frozen.token()==cue.token())return;
-            if(tail!=null&&tail.token==cue.token())return;
-            if(s!=null)s.release(true);
+        if(cue.mode()==PassageCue.VICTORY){
+            if(FloorTide.clip!=null&&FloorTide.clip.token==cue.token())return;
             Frame f=VaultNet.frame();
-            active=new VoyageScreen(f!=null&&f.origin()==cue.origin()?f:null,cue,now);
-            VaultView.beginPassage();
+            if(f==null||f.origin()!=cue.origin())f=null;
+            if(s!=null)s.release(true);
+            FloorTide.voyage$receive(cue,now);
+            if(cue.riseHalf()==-3003&&FloorTide.clip!=null&&FloorTide.clip.token==cue.token()){
+                active=new VoyageScreen(f,cue);
+                // Stop automatic departure immediately, even before the next GUI tick.
+                FloorTide.clip.expiry=now+12_000_000_000L;
+            }
             return;
         }
-        if(s!=null&&s.frozen!=null&&cue.token()==s.frozen.token()&&
-                (cue.mode()==PassageCue.CANCEL||cue.mode()==PassageCue.ARRIVE)){
-            s.release(true); // disconnected or stalled past the server's recovery lease
-        }else if(s!=null&&s.frozen==null&&s.committed&&cue.mode()==PassageCue.VICTORY&&cue.origin()==s.origin){
-            s.continueHome(cue,now);return;
+        if(s!=null&&s.ticket!=null&&cue.token()==s.ticket.token()&&
+                (cue.mode()==PassageCue.CANCEL||cue.mode()==PassageCue.ARRIVE))s.release(true);
+        if(cue.mode()==PassageCue.CANCEL&&cue.origin()==receiptOrigin)receiptChoice=0;
+        FloorTide.voyage$receive(cue,now);
+    }
+    static int renderMode(FloorTide.Clip c){
+        return c.mode==PassageCue.VICTORY?PassageCue.FLOOR:c.mode;
+    }
+    static void paint(FloorTide.Clip c,RenderLevelStageEvent world,Vec3 feet)throws IOException{
+        if(c.mode!=PassageCue.VICTORY){c.surface.draw(world,c.age,c.reveal,feet);return;}
+        if(!c.probed){
+            // No preview from Screen.render. Projection needs the camera, world depth
+            // and a valid render event on the first frame of the crossing.
+            if(world==null)return;
+            c.probed=true;
+            c.surface=new PortalSurface(PassageCue.FLOOR);
+            c.film=SkywakeFilm.openReturn();
         }
-        FloorTide.voyage$receive(cue,now);
+        if(c.film!=null){
+            if(c.film.draw(world,c.age,c.reveal,feet))return;
+            c.film.close();c.film=null;
+        }
+        // Never invoke the old miniature ship or its shader on low-end clients.
+        c.surface.draw(world,c.age*(.82f/2.16f),c.reveal,feet);
     }
-    static int renderMode(FloorTide.Clip c){return c==tail?PassageCue.FLOOR:c.mode;}
-
-    private void continueHome(PassageCue cue,long now){
-        release(true);
-        FloorTide.voyage$receive(cue,now);
-        var clip=FloorTide.clip;
-        if(clip==null||clip.token!=cue.token()||clip.mode!=PassageCue.VICTORY)return;
-        // Keep token, mode, ready-frame, dimension and reward checks intact.
-        // Only swap the unallocated renderer to avoid replaying the ship.
-        tail=clip;
-        clip.probed=true;
-        clip.surface=new PortalSurface(PassageCue.FLOOR);
-        clip.age=3.24f;
-        clip.cover();
-    }
-    private boolean curtainDrawn;
-    private boolean covered(){return curtainDrawn&&System.nanoTime()-leaving>=820_000_000L;}
-    private void depart(long now){
-        if(committed||action==0)return;
-        committed=true;
-        receiptOrigin=origin;receiptChoice=action;receiptUntil=now+90_000_000_000L;
-        if(frozen==null)VaultNet.decide(Tactics.LEAVE,origin,0);
-        else continueHome(frozen,now);
-    }
-
-    /** The old home receipt remains the sole authority for reward delivery.
-     * A matching receipt becomes a short notification, not a second chooser. */
     static void open(Tactics.Sheet sheet){
+        if(sheet.mode()==Tactics.REPLAY||sheet.mode()==Tactics.WAIT){
+            var f=VaultNet.frame();
+            if(f!=null&&f.origin()==sheet.origin()&&f.phase()==Journey.Phase.COMPLETE.ordinal()&&f.endless()==0){
+                victory(f);return;
+            }
+        }
         if((sheet.mode()==Tactics.WON||sheet.mode()==Tactics.END_WIN)&&sheet.origin()==receiptOrigin&&
                 receiptChoice!=0&&System.nanoTime()<receiptUntil){
             int choice=receiptChoice;receiptChoice=0;
@@ -151,124 +148,97 @@ final class VoyageScreen extends Screen {
             if(p!=null)p.m_5661_(Component.m_237113_(sheet.flags()>0
                     ?"水城宝匣待补发 "+sheet.flags()+" 个，腾出背包空位后自动领取"
                     :"已领取水城宝匣 × "+sheet.token()),true);
-            if(choice==AGAIN)VaultNet.decide(Tactics.REENTER,sheet.origin(),0);
+            if(choice==FIRST)VaultNet.decide(Tactics.REENTER,sheet.origin(),0);
             return;
         }
         TacticalScreen.open(sheet);
     }
 
     @Override public boolean m_7043_(){return false;}
-    @Override public void m_7379_(){} // Esc must never silently cash out.
+    @Override public void m_7379_(){}
     @Override public boolean m_7933_(int key,int scan,int mods){
-        if(key>=49&&key<=51)choose(key-48);
+        if(key==49||key==50)choose(key-48);
         return true;
     }
     @Override public boolean m_6375_(double x,double y,int button){
-        if(button==0)choose(buttonAt(width,height,frozen!=null,(int)x,(int)y));
+        if(button==0)choose(buttonAt(width,height,(int)x,(int)y));
         return true;
     }
     private void choose(int id){
-        if(!buttonPainted||action!=0||closed||id<1||id>3)return;
-        if(id==ENDLESS){
-            if(frozen!=null||voteCooldown>0)return;
-            voteCooldown=40;feedback="已就绪，等待队友";
-            VaultNet.decide(Tactics.ENDLESS,origin,0);
+        if(!buttonPainted||closed||requested!=0||id<FIRST||id>SECOND)return;
+        if(ticket==null){
+            if(id==FIRST){
+                if(voteCooldown>0)return;
+                voteCooldown=40;feedback="已选择无尽，等待队友";
+                VaultNet.decide(Tactics.ENDLESS,origin,0);
+            }else{
+                requested=System.nanoTime();feedback="正在准备返航";
+                VaultNet.decide(Tactics.LEAVE,origin,0);
+            }
             return;
         }
-        action=id;leaving=System.nanoTime();curtainDrawn=false;
+        var c=FloorTide.clip;
+        if(!owns(c)||c.sent||c.arrived||c.age<MENU_AT)return;
+        receiptOrigin=origin;receiptChoice=id;receiptUntil=System.nanoTime()+90_000_000_000L;
+        release(true);
+        // The ship now covers the whole framebuffer. Only the actual arrival
+        // and ready terrain will begin Skywake's closing/opening mist.
+        c.cover();
     }
-    static int pitch(int w,boolean extra){return min(100,max(1,(w-12)/(extra?2:3)));}
-    static int line(int h){return h-max(32,min(46,h/6));}
-    static int buttonAt(int w,int h,boolean extra,int x,int y){
-        int pitch=pitch(w,extra),count=extra?2:3,left=(w-pitch*count)/2,dy=y-line(h);
-        if(dy<0||dy>=21||x<left||x>=left+count*pitch)return 0;
-        int dx=x-left;
-        if(dx%pitch<2||dx%pitch>=pitch-2)return 0;
-        return dx/pitch+(extra?2:1);
+    static int pitch(int w){return min(110,max(1,(w-20)/2));}
+    static int line(int h){return h-max(33,min(48,h/6));}
+    static int buttonAt(int w,int h,int x,int y){
+        int pitch=pitch(w),dx=x-(w/2-pitch),dy=y-line(h);
+        if(dy<0||dy>=22||dx<0||dx>=pitch*2||dx%pitch<3||dx%pitch>=pitch-3)return 0;
+        return FIRST+dx/pitch;
     }
-
-    private void menu(GuiGraphics g,int w,int h,int px,int py,float t){
-        boolean extra=frozen!=null;
-        int cx=w/2,cy=max(7,min(22,h/15)),span=min(286,w-14);
-        int x=(w-span)/2;
-        String title=extra?"无尽 · 守住 "+cleared+" 层":"沉月水城 · 挑战成功";
-        String details="";
-        if(result!=null){
-            var b=FireView.current();
-            if(b!=null&&b.origin==origin)details=FireCard.form(b.form,b.awake)+"  ·  ";
-            var stats=VaultNet.water();
-            if(stats!=null&&stats.origin()==origin)details+="等级 "+stats.level()+"  ·  ";
-            details+="击败 "+result.kills();
+    // A small brass diamond and breaking lines frame the heading, keeping
+    // the centre of the battlefield and the ship unobscured.
+    private void heading(GuiGraphics g,int cx,int y,String title,int span){
+        String text=fit(title,span-28);
+        int left=cx-span/2,right=cx+span/2,offset=width(text)/2+8;
+        if(offset<span/2){
+            box(g,left,y+4,span/2-offset,1,0x967fbcbe);
+            box(g,cx+offset,y+4,span/2-offset,1,0x967fbcbe);
+            for(int x:new int[]{left,right}){
+                box(g,x-1,y+3,3,3,GOLD);box(g,x,y+2,1,5,GOLD);
+            }
         }
-        int strip=h>=180?45:32;
-        CollectionBook.frame(g,x,cy,span,strip,0xde08192a,0xff69717b);
-        box(g,x+9,cy,span-18,1,GOLD);
-        center(g,cx,cy+7,fit(title+"   水城宝匣 × "+Endless.reward(cleared),span-9),GOLD);
-        center(g,cx,cy+20,fit(details,span-8),WHITE);
-        if(strip>32)center(g,cx,cy+33,fit(extra?"无尽倒下仍算通关，返航后领取奖励":"无尽锁定构筑，每层新增宝匣递增 15%",span-8),MINT);
-        int count=extra?2:3,pitch=pitch(w,extra),left=(w-pitch*count)/2,y=line(h);
-        int hover=buttonAt(w,h,extra,px,py);
-        String hint=!feedback.isEmpty()?feedback:hover==AGAIN?"领取奖励后重新准备出征":
-                hover==ENDLESS?"继续使用当前构筑，无尽中不再升级":"云雾合拢后返回主世界";
-        int bw=min(w-10,width(hint)+12);
-        box(g,cx-bw/2,y-16,bw,13,0xcf08192a);
-        center(g,cx,y-14,fit(hint,bw-4),WHITE);
-        for(int i=0;i<count;i++){
-            int id=i+(extra?2:1),bx=left+pitch*i+2;
-            boolean hot=id==hover;
-            int color=id==ENDLESS?MINT:id==AGAIN?WHITE:GOLD;
-            String text=id==ENDLESS?"1  无尽挑战":id==AGAIN?"2  再战一局":"3  结束返航";
-            CollectionBook.frame(g,bx,y,pitch-4,21,hot?0xff214761:0xf0102538,hot?WHITE:color);
-            if(hot)box(g,bx+3,y+18,pitch-10,1,color);
-            center(g,bx+(pitch-4)/2,y+6,fit(text,pitch-10),hot?WHITE:color);
-        }
-        buttonPainted=true;
-    }
-    // No GL program is required for the low-end fallback.
-    private void fallback(GuiGraphics g,int w,int h,float t){
-        if(t<2.16f){FloorTide.clouds(g,w,h,min(1,t/2.16f),t);return;}
-        int horizon=h*55/100,m=w/2-24,y=h*66/100+(int)(sin(t*1.9)*2);
-        box(g,0,0,w,h,0xff102343);
-        box(g,0,horizon,w,h-horizon,0xff1a4963);
-        for(int i=0;i<60;i++){
-            int x=(i*67+12)%max(1,w),v=(i*43+7)%max(1,horizon);
-            box(g,x,v,1,1,i%5==0?GOLD:0xff75a2bd);
-            int col=0x762f8399;
-            box(g,(x+(int)(i+t*9))%max(1,w),horizon+v*2/3,7+i%7,1,col);
-        }
-        for(int i=0;i<9;i++)box(g,m-38+2*i,y+i,76-4*i,1,i==2?GOLD:0xff201939);
-        box(g,m-4,y-35,2,35,0xff291d38);box(g,m+13,y-25,2,25,0xff291d38);
-        for(int i=0;i<21;i++){
-            box(g,m-6-i,y-30+i,i+1,1,0xffe9e4ba);
-            box(g,m-1,y-30+i,i/2+1,1,0xffc08961);
-        }
-        for(int i=0;i<16;i++)box(g,m+16,y-22+i,i+1,1,0xfffaf0c2);
-        box(g,m-2,y-35,10,4,0xffd64843);
-        if(t<MENU_AT)FloorTide.clouds(g,w,h,(MENU_AT-t)/.7f,t);
+        center(g,cx,y,text,GOLD);
     }
     @Override public void m_88315_(GuiGraphics g,int px,int py,float partial){
         if(closed)return;
-        int w=width=g.m_280182_(),h=height=g.m_280206_();
-        long now=System.nanoTime();
-        float t=max(0,(now-opened)*1e-9f);
-        // Keep the ship in the composition while the player considers a vote.
-        sea.age=t<=5?t:5+1.55f*(float)sin((t-5)/1.55);
-        g.m_280262_();
-        if(!fallback){
-            try{sea.paint(null,null);}
-            catch(IOException|RuntimeException|LinkageError bad){fallback=true;}
+        int w=width=g.m_280182_(),h=height=g.m_280206_(),cx=w/2;
+        int span=min(258,w-14),x=cx-span/2,y=line(h),pitch=pitch(w);
+        int hover=buttonAt(w,h,px,py);
+        boolean sailing=ticket!=null;
+        String hint;
+        if(sailing){
+            var c=FloorTide.clip;
+            if(!owns(c)||c.age<MENU_AT||c.sent)return;
+            int top=max(6,min(24,h/16));
+            CollectionBook.frame(g,x,top,span,43,0xdb08192a,0xff497c89);
+            heading(g,cx,top+5,endless?"无尽守住 "+cleared+" 层 · 通关结算":"沉月水城 · 通关结算",span-20);
+            center(g,cx,top+17,fit(details,span-12),WHITE);
+            center(g,cx,top+30,fit("水城宝匣 × "+Endless.reward(cleared),span-12),GOLD);
+            hint=hover==FIRST?"领取奖励后重新准备出征":"返航后领取奖励";
+            int bw=min(span,width(hint)+16);
+            box(g,cx-bw/2,y-17,bw,14,0xc708192a);
+        }else{
+            CollectionBook.frame(g,x,y-38,span,66,0xe508192a,0xff497c89);
+            heading(g,cx,y-31,"潮汐已平 · 选择航向",span-22);
+            hint=!feedback.isEmpty()?feedback:hover==SECOND?"进入返航动画，查看本局奖励":"无尽挑战将锁定构筑，落败仍算通关";
         }
-        if(fallback)fallback(g,w,h,t);
-        if(action==0&&t>=MENU_AT)menu(g,w,h,px,py,t);
-        if(action!=0){
-            float age=max(0,(now-leaving)*1e-9f);
-            g.m_280262_();
-            boolean done=false;
-            if(!fallback)try{
-                mist.draw(null,age,-1f,null);done=true;
-            }catch(IOException|RuntimeException|LinkageError bad){fallback=true;}
-            if(!done)FloorTide.clouds(g,w,h,min(1,age/CLOSE),age);
-            if(age>=CLOSE)curtainDrawn=true;
+        center(g,cx,y-14,fit(hint,span-12),WHITE);
+        for(int i=0;i<2;i++){
+            int id=i+1,bx=cx-pitch+i*pitch+3,bw=pitch-6;
+            boolean hot=id==hover;
+            int color=id==FIRST?MINT:GOLD;
+            String text=sailing?(i==0?"1  再战一局":"2  结束返航"):(i==0?"1  无尽挑战":"2  返航结算");
+            CollectionBook.frame(g,bx,y,bw,22,hot?0xff214761:0xf0102538,hot?WHITE:color);
+            if(hot)box(g,bx+3,y+19,bw-6,1,color);
+            center(g,bx+bw/2,y+7,fit(text,bw-8),hot?WHITE:color);
         }
+        buttonPainted=true;
     }
 }
