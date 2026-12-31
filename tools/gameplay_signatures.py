@@ -257,3 +257,5 @@ extend('LocalPlayer','public void m_5496_(SoundEvent sound,float volume,float pi
 extend('Font','public int m_92895_(String text){return text.codePoints().map(c->c>255?9:c==32?4:6).sum();}')
 # Type marker inherited by Iron's ice projectile. No GeckoLib calls are made or packaged.
 api('software.bernie.geckolib.animatable.GeoEntity','','interface')
+extend('PoseStack','public void m_85841_(float x,float y,float z){}')
+extend('LivingHealEvent','public float getAmount(){return 0;}')

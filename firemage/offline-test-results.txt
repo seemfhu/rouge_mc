@@ -1,0 +1,99 @@
+reference/base.jar: OK
+warning: [options] system modules path not set in conjunction with -source 17
+1 warning
+warning: [options] system modules path not set in conjunction with -source 17
+1 warning
+../dist/EmberCrypt-3.1.0-render.4-Forge-1.20.1.jar: OK
+Linked io/embercrypt/client/VoyageBar
+Linked io/embercrypt/EmberCrypt
+Linked io/embercrypt/Harbor
+Linked io/embercrypt/Criticals
+Linked io/embercrypt/client/WaterHud
+Linked io/embercrypt/client/MoonTravel
+Linked io/embercrypt/MoonParty
+Linked io/embercrypt/VaultNet
+Linked io/embercrypt/client/HarborRoute
+Linked io/embercrypt/Raid
+Verified render.4 assets, Java 17 overlay, 840 entries
+9fd339b15b0eb18741c838dbe833afa0728969d6891517d47b97406520a3a270 EmberCrypt-3.2.0-Forge-1.20.1.jar
+warning: [options] system modules path not set in conjunction with -source 17
+1 warning
+3.2.0 integration PASS | 400 runs, 9200 upgrades, markets, legendary recipes, promotion, reforge, migration, replay and wire
+3.2.0 flow PASS | deferred hand, XP, elite order, shop, reconnect, combat queue, replacement, player preference and dimension-scoped food hook
+PASS cast wire: 6 poses, upgraded breath cone and turning, 20-tick heartbeat, 96-block audience, 20 deliveries
+PASS fourth floor server: 32 re-entry paths, combat lock, bridge side, backtrack, market, optional sluice, ferry re-arm, reward guard
+PASS fourth floor client: 16 seeds, manual challenge at either sluice, optional routes, real button hits and waypoints, no automatic exit
+PASS report protocol, effective damage, per-room/level/endless, currency and save, shrine exclusion, scoped native and fallback criticals
+PASS 4 report HUD sizes: toggle, 180 scope changes, paging, sailing controls
+warning: [options] system modules path not set in conjunction with -source 17
+1 warning
+PASS ownership: shared enemy, per-caster damage and cooldown, crit hook, cleanup, 10/15 burn stacks and 4/6s lifetimes
+PASS FireRates: 20 controlled 15s trials, haste, rage, costs, effective ICDs, warm-up and free-arrow recovery
+PASS casting: channel continuity, one update per tick, free fallback, target loss, mana veto, orb release and clear
+PASS visual transport: same-tick batching, packed negative and large coordinates, caps, model selection and single damage path
+PASS charged orb: stable overhead-to-flight path, 5 sizes, non-damaging pull, cancellation, dormant talents, ledger sources
+PASS FireCombat: mana switching, attack timings, effects, armor, crit, 24 talents, 24 echo ranks, storm ownership, gravity, cancellation, four full-build stress cases
+warning: [options] system modules path not set in conjunction with -source 17
+1 warning
+PASS no Iron: molten shell radius and age, particle budget
+PASS native MagicFireball: continuous model identity, growth interpolation, centred render transform
+PASS ground outline vertex positions, colors, single flush, budget and reset
+Optional FX: all 5 models (bolt, small, heavy, magma, slash), interpolation, reuse, expiry, budgets and renderer-failure fallback OK
+PASS area effect codec, radii, poses and orientation, no server particles or world entities
+PASS vertical Zap, thunder warning, fire field, heat surge, noncombat promotions and scoped expiry
+PASS client impact hook, native embers, plume budget, stale room suppression and exit reset
+PASS vanilla fallback lightning above the enemy, overlapping field budget, priority
+PASS terrain 5 floors x 3 aspect ratios x 4 frame rates; edge hold, re-entry, sprint, combat, warp, overlay sync
+PASS absent
+PASS incompatible
+PASS native
+Linked io/embercrypt/Kit
+Linked io/embercrypt/Loadout
+Linked io/embercrypt/client/TacticalScreen
+Linked io/embercrypt/client/VoyageBar
+Linked io/embercrypt/Dive
+Linked io/embercrypt/Blessings
+Linked io/embercrypt/client/TacticalFlow
+Linked io/embercrypt/client/WaterHud
+Linked io/embercrypt/client/FloorTide
+Linked io/embercrypt/VaultNet
+Linked io/embercrypt/client/Harvest
+Linked io/embercrypt/Raid
+warning: [options] system modules path not set in conjunction with -source 17
+1 warning
+4892 fire GUI checks passed
+PASS five floors: 1357835 samples, 426685 silhouettes, 22426 amber / 25479 cold lights
+PASS real OpenGL shader compile/link: llvmpipe (LLVM 19.1.7, 256 bits)
+warning: [options] system modules path not set in conjunction with -source 17
+1 warning
+PASS Voyage server: separate frozen scores, long wait, peer and stale token refused, actual ACK released
+Dec 31, 2026 6:32:55 AM io.embercrypt.client.SkywakeFilm draw
+INFO: Skywake return voyage · 0.10 mist
+Dec 31, 2026 6:32:55 AM io.embercrypt.client.SkywakeFilm draw
+INFO: Skywake return voyage · 0.10 mist
+Dec 31, 2026 6:32:55 AM io.embercrypt.client.SkywakeFilm draw
+INFO: Skywake return voyage · 0.10 mist
+Dec 31, 2026 6:32:55 AM io.embercrypt.client.SkywakeFilm draw
+INFO: Skywake return voyage · 0.10 mist
+Dec 31, 2026 6:32:55 AM io.embercrypt.client.SkywakeFilm draw
+INFO: Skywake return voyage · 0.10 mist
+Dec 31, 2026 6:32:55 AM io.embercrypt.client.SkywakeFilm draw
+INFO: Skywake return voyage · 0.10 mist
+Dec 31, 2026 6:32:55 AM io.embercrypt.client.SkywakeFilm draw
+INFO: Skywake return voyage · 0.10 mist
+Dec 31, 2026 6:32:55 AM io.embercrypt.client.SkywakeFilm draw
+INFO: Skywake return voyage · 0.10 mist
+Dec 31, 2026 6:32:55 AM io.embercrypt.client.SkywakeFilm draw
+INFO: Skywake return voyage · 0.10 mist
+Dec 31, 2026 6:32:55 AM io.embercrypt.client.SkywakeFilm draw
+INFO: Skywake return voyage · 0.10 mist
+Dec 31, 2026 6:32:55 AM io.embercrypt.client.SkywakeFilm draw
+INFO: Skywake return voyage · 0.10 mist
+Dec 31, 2026 6:32:55 AM io.embercrypt.client.SkywakeFilm draw
+INFO: Skywake return voyage · 0.10 mist
+PASS Voyage client: 12 route/receipt paths, actual render-stage hook, Skywake camera + mist, vote without film, cancel
+PASS optional PlayerAnimator absent: all pose events, world exit and reset
+PASS PlayerAnimator poses: 5 clips, per-player IDs, stable loop, 4-tick release, ownership, expiry, exit and logout
+PASS FireBreathProjectile: continuous native visual, sound, turn, upgrades, peer, stop, timeout, failure fallback
+PASS FireBreathProjectile: continuous native visual, sound, turn, upgrades, peer, stop, timeout, failure fallback
+Fire mage offline checks passed.

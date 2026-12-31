@@ -1,0 +1,22 @@
+Forge 1.20.1 / EmberCrypt 3.3.0
+Offline Java checks using simulated Minecraft APIs. No live game, FPS or network measurements.
+
+dist/EmberCrypt-3.2.0-TideRise-Forge-1.20.1.jar: OK
+Binary hooks: 23 changed classes
+PASS baked island round-trip: 54176 blocks, 43 materials
+PASS archive integrity, full base retained, Java 17 overlay, no fixtures
+cdf07351928b3f300f158f494a32f445d83a4d05420c20c30b68f11554360b70 EmberCrypt-3.3.0-Forge-1.20.1.jar
+PASS. Ground layer y=0. Walk component: 2952 tiles. 39x39 clear. Radius 19 foot markers, approach, and 135/38 projection OK.
+Total cells 163670. Palette 43.
+PASS 54176 island blocks in 59 bounded batches
+PASS server fixtures: two voters, refusal/timeout/roster, stale range, 5 guards + captain, 2 cloud barriers each way, personal loot once, mainland checkpoint
+OK: odds, manual draft and fourth choice, sticky free refresh, save/resume, incense, progress, gaze and reforge exclusivity.
+Harbor UI checks passed: events, votes, combat bounds, 36 orthographic views, J/click, four-card packet and five GUI sizes
+PASS report protocol, effective damage, per-room/level/endless, currency and save, shrine exclusion, scoped native and fallback criticals
+PASS ledger: freeze/revisit, pirates + island, save/wire, incense, 80% global incl failed wave, legacy, replay, 5000 waves
+PASS HUD: compact + expanded, 4 sizes, 180 receipt switches, title-only hits, 4 floors, sailing input, 5000 distributions
+3.2.0 integration PASS | 400 runs, 9200 upgrades, markets, legendary recipes, promotion, reforge, migration, replay and wire
+3.2.0 flow PASS | deferred hand, XP, elite order, shop, reconnect, combat queue, replacement, player preference and dimension-scoped food hook
+[null, Spot[x=-46, z=4086, u=-46, v=4087], Spot[x=31, z=4050, u=32, v=4050], Spot[x=43, z=4070, u=43, v=4071], Spot[x=-46, z=4046, u=-45, v=4046], Spot[x=44, z=4085, u=43, v=4085], Spot[x=-14, z=4068, u=-13, v=4068], Spot[x=-34, z=4024, u=-34, v=4025], Spot[x=33, z=4095, u=33, v=4094]] z origin 4061 pier Spot[x=39, z=4097, u=39, v=4096]
+Valid 401 ports, dock & hidden cache: [58, 174, 80, 89][0, 0, 0, 0, 189, 212]
+EmberCrypt 3.3.0 offline checks passed.

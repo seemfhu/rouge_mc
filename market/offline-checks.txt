@@ -1,0 +1,41 @@
+dist/EmberCrypt-3.3.0-Daybreak-Forge-1.20.1.jar: OK
+PASS protocol 46, three version checks
+PASS archive integrity, full base retained, Java 17 overlay, no fixtures
+07ba1b80e0a44ea261ab924ea30faad1bc0a3dc4fde7a9deea7ff628f0689dbb EmberCrypt-3.4.0-Forge-1.20.1.jar
+SkyCheck passed: class verification, HP, menu, steam, dry onset, 4.8 s light, later waves, re-entry and reset.
+PASS. Ground layer y=0. Walk component: 2952 tiles. 39x39 clear. Radius 19 foot markers, approach, and 135/38 projection OK.
+Total cells 163670. Palette 43.
+PASS 54176 island blocks in 59 bounded batches
+PASS server fixtures: two voters, refusal/timeout/roster, stale range, 5 guards + captain, 2 cloud barriers each way, personal loot once, mainland checkpoint
+OK: odds, manual draft and fourth choice, sticky free refresh, save/resume, incense, progress, gaze and reforge exclusivity.
+Harbor UI checks passed: events, votes, combat bounds, 36 orthographic views, J/click, four-card packet and five GUI sizes
+PASS report protocol, effective damage, per-room/level/endless, currency and save, shrine exclusion, scoped native and fallback criticals
+PASS ledger: freeze/revisit, pirates + island, save/wire, incense, 80% global incl failed wave, legacy, replay, 5000 waves
+PASS HUD: compact + expanded, 4 sizes, 180 receipt switches, title-only hits, 4 floors, sailing input, 5000 distributions
+3.2.0 integration PASS | 400 runs, 9200 upgrades, markets, legendary recipes, promotion, reforge, migration, replay and wire
+3.2.0 flow PASS | deferred hand, XP, elite order, shop, reconnect, combat queue, replacement, player preference and dimension-scoped food hook
+Five card families, 504 drafts, 4 compact/wide layouts and 418 flame positions verified.
+Market UI checks passed: J and click previews, merchant actions, seven lockable attributes, grouped inscriptions, altar isolation, route warnings and free elite refresh controls across three GUI sizes.
+PASS market stock, single station for all five marks, replay guards, saves, shields, elite reroll, 448 guided draws
+PASS multiplayer market routes, all 30 sites, stable station keys, tower signal, personal rewards and stale requests
+PracticeCheck OK: five forms, full and empty pools, cached mana and untouched live state
+Coast: 30-tick telegraphs, watchtower, breakwater, 192 arrivals and first aid OK
+Tide choices passed: purple lock, countdown, safe lane, both gate orders and unmodified ordinary casts.
+Gate lessons: 320 city and gate states, fixed 30-tick vortex, cooldown, particle budget OK
+[null, Spot[x=-46, z=4086, u=-46, v=4087], Spot[x=31, z=4050, u=32, v=4050], Spot[x=43, z=4070, u=43, v=4071], Spot[x=-46, z=4046, u=-45, v=4046], Spot[x=44, z=4085, u=43, v=4085], Spot[x=-14, z=4068, u=-13, v=4068], Spot[x=-34, z=4024, u=-34, v=4025], Spot[x=33, z=4095, u=33, v=4094]] z origin 4061 pier Spot[x=39, z=4097, u=39, v=4096]
+Valid 401 ports, dock & hidden cache: [58, 174, 80, 89][0, 0, 0, 0, 189, 212]
+Floor 2 [Site[id=2a, x=-35, z=-275, u=-34, v=-275, node=5], Site[id=2b, x=25, z=-220, u=25, v=-221, node=2], Site[id=2c, x=26, z=-283, u=27, v=-283, node=-1], Site[id=2d, x=-32, z=-247, u=-31, v=-247, node=-1], Site[id=2e, x=-6, z=-281, u=-5, v=-281, node=4], Site[id=2f, x=30, z=-302, u=29, v=-302, node=-1], Site[id=2g, x=34, z=-246, u=33, v=-246, node=3], Site[id=2h, x=-32, z=-302, u=-31, v=-302, node=-1], Site[id=2i, x=30, z=-221, u=30, v=-220, node=2], Site[id=2j, x=3, z=-301, u=4, v=-301, node=6], Site[id=2k, x=-25, z=-275, u=-24, v=-275, node=5]]
+Floor 3 [Site[id=3a, x=-42, z=-509, u=-41, v=-509, node=2], Site[id=3b, x=-6, z=-483, u=-5, v=-483, node=3], Site[id=3c, x=41, z=-463, u=40, v=-463, node=5], Site[id=3d, x=-6, z=-456, u=-5, v=-456, node=0], Site[id=3e, x=-41, z=-471, u=-40, v=-471, node=1], Site[id=3f, x=42, z=-510, u=41, v=-510, node=4], Site[id=3g, x=6, z=-529, u=5, v=-529, node=6], Site[id=3h, x=6, z=-491, u=5, v=-491, node=3], Site[id=3i, x=-5, z=-524, u=-4, v=-524, node=6], Site[id=3j, x=29, z=-507, u=30, v=-507, node=4]]
+Floor 4 [Site[id=4a, x=-4, z=-734, u=-3, v=-734, node=3], Site[id=4c, x=-1, z=-744, u=-1, v=-743, node=3], Site[id=4d, x=8, z=-744, u=8, v=-743, node=3], Site[id=4e, x=-10, z=-745, u=-10, v=-744, node=3], Site[id=4f, x=16, z=-744, u=16, v=-743, node=3], Site[id=4g, x=3, z=-735, u=3, v=-736, node=3], Site[id=4h, x=-41, z=-682, u=-40, v=-682, node=-1], Site[id=4i, x=33, z=-681, u=34, v=-681, node=-1]]
+Floor 5 [Site[id=5a, x=-5, z=-898, u=-4, v=-898, node=-1]]
+401 seeds, 12030 reachable sites. Complete roll counts over 65536 seeds [49209, 49130, 65268, 22766]
+EmberCrypt 3.4.0 offline checks passed.
+llvmpipe (LLVM 19.1.7, 256 bits) / 3.2 (Core Profile) Mesa 25.0.7-2+deb13u1 / 1.50
+Linked: world, vista, depthcue, lagoon, storm, squall
+Mean RGB byte, synthetic terrain. Columns: center / edge / sea / floor / lagoon / rain / splash / bolt / lens
+opening  73.976  31.661  17.912   0.640   9.450   1.495   0.080   1.306   0.078
+storm   68.944   9.781   1.580   2.218   6.673   3.143   0.532   1.725   0.125
+flash  109.156 140.514  66.338   2.728  14.421   3.143   0.532   1.725   0.125
+break  147.045  79.673  36.839   2.307  13.117   0.000   0.000   0.000   0.000
+sun    176.280 161.278  55.293   1.216  16.997   0.000   0.000   0.000   0.000
+Dawn pixel probes passed.
