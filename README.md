@@ -1,4 +1,12 @@
-# 烬石地牢 3.2.0 · 聚聚爆
+# 烬石地牢 3.3.0 · 海岛奇兵
+
+[下载完整测试包](dist/EmberCrypt-3.3.0-Forge-1.20.1.jar) · [花港事件与构建说明](voyage/) · [离线检查](voyage/offline-checks.txt) · [SHA-256](dist/SHA256SUMS) · [上一版 TideRise](dist/EmberCrypt-3.2.0-TideRise-Forge-1.20.1.jar)
+
+Java 版 1.20.1，Forge 47.x。备份世界后替换旧包，客户端和服务端一起升级。存档沿用全局死亡保留物品。建议新开一局测试。
+
+在花港左上悬赏所按 **J** 接取「海岛奇兵」，击败河畔海盗后前往东岸船标。全队确认登岛，挑战黑帆船长，再从码头返港。沿途可在鱼市外码头找渔夫、找巫女求签、进小屋供奉或摸猫问路。右侧战报清场后保留上一战，返航结算合并普通和无尽伤害。
+
+## 3.2.0 · 聚聚爆
 
 [下载 3.2.0 测试包](dist/EmberCrypt-3.2.0-Forge-1.20.1.jar) · [玩法与构建](firemage/README.md) · [离线验证](firemage/offline-test-results.txt) · [校验值](dist/SHA256SUMS) · [旧版 render.4](dist/EmberCrypt-3.1.0-render.4-Forge-1.20.1.jar)
 
