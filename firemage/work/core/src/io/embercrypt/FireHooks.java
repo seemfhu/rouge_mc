@@ -37,6 +37,7 @@ final class FireHooks {
     }
     static void prepare(Dive d,ServerPlayer p,Journey r){
         var b=(FireBuild)d.kit.blessings;
+        b.preferences(p,false);
         b.wounded=p.m_21223_()<p.m_21233_();
         if(b.shopping&&!eligible(r))b.act(5,b.ticket(),false,p,ThreadLocalRandom.current());
         if(r.phase()!=COMBAT&&b.fighting){
@@ -46,10 +47,15 @@ final class FireHooks {
     static void action(Dive d,ServerPlayer p,VaultNet.Action msg){
         if(msg.key()==VaultNet.EQUIP||msg.key()==VaultNet.HUNT){d.legacyAction(p,msg);return;}
         int code=msg.key()-FireView.ACTION;
-        if(code<0||code>14||d.kit.offer<0)return;
+        if(code<0||code>17||d.kit.offer<0)return;
         var r=EmberCrypt.current(p.m_284548_());
-        if(r==null||r.inEndless()||r.phase()==COMBAT||r.phase()==COMPLETE)return;
+        if(r==null||r.inEndless()||r.phase()==COMPLETE)return;
         var b=(FireBuild)d.kit.blessings;
+        if(r.phase()==COMBAT){
+            if(code==16)b.queue(msg.argument());
+            if(code==17)b.act(code,msg.argument(),false,p,ThreadLocalRandom.current());
+            return;
+        }
         if(b.act(code,msg.argument(),eligible(r),p,ThreadLocalRandom.current())){
             d.kit.offer=b.token();d.panel=null;
         }
@@ -103,7 +109,9 @@ final class FireHooks {
         int place=r.id()*32+2*r.node()+(near?1:0);
         if(b.lastOffer==offer&&b.lastToken==b.ticket()&&b.lastPlace==place&&b.ticked%(r.phase()==COMBAT?3:10)!=0)return;
         if(offer!=0)stats(p,b,mp);
-        new FireView(r.origin,offer,b,mp,near).send(p);
+        FireView view=new FireView(r.origin,offer,b,mp,near);
+        if(r.inEndless()||r.phase()==COMPLETE){view.waiting=0;view.queued=view.deferred=false;}
+        view.send(p);
         b.lastOffer=offer;b.lastToken=b.ticket();b.lastPlace=place;
     }
 }

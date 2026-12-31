@@ -5,6 +5,10 @@ import io.embercrypt.VaultNet.Frame;
 import io.embercrypt.VaultNet.Water;
 import java.util.*;
 import net.minecraft.client.gui.*;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.item.ItemStack;
 import static io.embercrypt.FireCard.*;
 
@@ -53,6 +57,9 @@ public final class HudCheck extends GuiGraphics {
         reset();screen.m_88315_(this,-1,-1,0);
         if(mode!=Tactics.BOOK){check(labels.containsKey("出征准备"),"prep");return;}
         check(labels.containsKey("法强")&&labels.containsKey("咏速"),"stats");
+        int[] toggle=labels.get("祝福 · 自动弹出 开");
+        check(toggle!=null,"E preference");
+        screen.m_6375_(toggle[0],toggle[1],0);cmd(17);
         for(int tab=1;tab<=4;tab++){
             screen.m_7933_(49+tab,0,0);
             int count=FireHud.rows(v,tab).size();
@@ -62,6 +69,74 @@ public final class HudCheck extends GuiGraphics {
                 screen.m_7933_(264,0,0);
             }
         }
+    }
+    void schedule()throws Exception{
+        scene(0);
+        v.waiting=2;v.deferred=true;v.hand=new int[]{0,2,4};
+        draw();click("待选 ×2  K",16);WaterHud.key(75,f);cmd(16);
+        draw();click("Lv.3",16);
+        v.near=v.canOpen=true;draw();click("集市 J",4);
+        v.near=v.canOpen=false;
+        f=new Frame(0,Journey.Phase.COMBAT.ordinal(),97,0,0,0,0,0,0,0,0,1,42,0,0);
+        set("latest",f);
+        draw();click("战后选 ×2  K",16);
+        v.queued=true;draw();click("已预约 ×2  K",16);
+        v.queued=false;v.deferred=false;v.autoDraft=false;v.hand=new int[0];
+        draw();click("战后选 ×2  K",16);
+        scene(76);
+        v.hand=new int[]{0,2,4};v.waiting=5;
+        draw();click("稍后 K",15);click("自动弹出 开",17);WaterHud.key(75,f);cmd(15);
+        v.autoDraft=false;draw();click("自动弹出 关",17);
+        v.levels[14]=v.levels[15]=v.levels[16]=2;v.pending=18;
+        draw();click("稍后 K",15);click("返回选牌",14);WaterHud.key(75,f);cmd(15);
+        v.shopping=true;draw();WaterHud.key(75,f);cmd(-1);WaterHud.key(74,f);cmd(5);
+    }
+    void harvest()throws Exception{
+        Minecraft mc=Minecraft.m_91087_();
+        mc.f_91073_=new ClientLevel(){
+            final BlockState air=new BlockState(){public boolean m_60795_(){return true;}};
+            public BlockState m_8055_(net.minecraft.core.BlockPos p){return air;}
+        };mc.f_91074_=new LocalPlayer();
+        scene(0);
+        int seed=Moon.EXPEDITION+529;
+        f=f.route(seed,0,0);set("latest",f);
+        var queue=VaultNet.class.getDeclaredField("harvests");queue.setAccessible(true);
+        @SuppressWarnings("unchecked")
+        var events=(ArrayDeque<VaultNet.HarvestCue>)queue.get(null);
+        events.add(new VaultNet.HarvestCue(0,0,0,42,seed,0,3,2));
+        events.add(new VaultNet.HarvestCue(0,0,0,42,seed,0,7,1));
+        events.add(new VaultNet.HarvestCue(0,0,0,42,seed,0,11,5));
+        events.add(new VaultNet.HarvestCue(0,0,0,43,seed,0,99,100));
+        var camera=new Navigation.Camera(0,1.5,0,12,w/(double)h);
+        int[] first=null;
+        for(int tick=0;tick<=57;tick++){
+            Harvest.tick(true);
+            reset();Harvest.draw(this,camera,.5f);
+            if(tick==0){
+                var field=Harvest.class.getDeclaredField("motes");field.setAccessible(true);
+                check(!((Collection<?>)field.get(null)).isEmpty(),"motes");
+            }
+            check(!labels.containsKey("+99")&&!labels.containsKey("+100"),"wrong world");
+            if(tick<16)check(labels.isEmpty(),"before arrival");
+            if(tick==16){first=labels.get("+3");check(first!=null,"first gold");}
+            if(tick<20)check(!labels.containsKey("+2"),"experience delay");
+            if(tick==20){
+                check(labels.get("+3")[1]<first[1],"rises");
+                int[] xp=labels.get("+2");
+                check(xp!=null&&xp[0]>first[0]&&xp[1]!=first[1],"distinct paths");
+            }
+            if(tick==32)check(labels.size()==6,"individual values");
+            if(tick>=50)check(labels.isEmpty(),"expiry");
+            reset();Harvest.deal(this);
+            for(var pos:labels.values())check(pos[1]<17,"outside card panel");
+        }
+        events.add(new VaultNet.HarvestCue(0,0,0,42,seed,0,31,20));
+        Harvest.tick(true);Harvest.tick(false);
+        for(int tick=0;tick<30;tick++){
+            Harvest.tick(true);reset();Harvest.draw(this,camera,.5f);
+            check(labels.isEmpty(),"reset");
+        }
+        Harvest.tick(false);mc.f_91073_=null;mc.f_91074_=null;
     }
     void run()throws Exception{
         scene(0);
@@ -105,6 +180,7 @@ public final class HudCheck extends GuiGraphics {
         draw();click("灼烧",0);
         v.pending=18;draw();click("引雷",11);click("焰涌",12);click("引燃",13);click("返回选牌",14);
         v.offer++;draw();WaterHud.key(49,f);cmd(-1);
+        schedule();harvest();
     }
     public static void main(String[] argv)throws Exception{
         for(int[] dims:new int[][]{{320,180},{360,200},{400,240},{640,360}})new HudCheck(dims[0],dims[1]).run();

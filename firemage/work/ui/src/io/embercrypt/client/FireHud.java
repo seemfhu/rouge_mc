@@ -18,7 +18,7 @@ final class FireHud {
     private FireHud(){}
     static final int INK=0xff0b1828, BASE=0xff122538, FOCUS=0xff1b3b50, EDGE=0xff39566d,
         HEAT=0xffffa36b, VIOLET=0xffcfb0ff, SKY=0xff88d7ff, BLAZE=0xffff7660;
-    static final int SHOP=74; // J
+    static final int SHOP=74, DRAFT=75; // J and K
     static final int[] EMBLEMS={12,6,1,26,4,11,34,8,2,23,7,15,36,5,3,38,23,36,40,5,45,47};
     static final int[] FORMS={23,44,40,38,42};
     static int color(int id){
@@ -139,6 +139,30 @@ final class FireHud {
         }
     }
 
+    static boolean onLevel(int x,int y){return in(x,y,7,23,146,13);}
+    static boolean onResume(int x,int y){return in(x,y,69,74,84,18);}
+    static boolean canReview(Frame f,FireView v){
+        return v!=null&&v.waiting>0&&v.offer==0&&f.endless()==0&&f.phase()!=Journey.Phase.COMPLETE.ordinal()
+                &&(v.deferred||v.queued||!v.autoDraft||f.phase()!=Journey.Phase.COMBAT.ordinal());
+    }
+    static String policy(FireView v){return v.autoDraft?"自动弹出 开":"自动弹出 关";}
+    static void resume(GuiGraphics g,Frame f,FireView v,int x,int y){
+        if(v.waiting<=0||f.endless()>0)return;
+        boolean combat=f.phase()==Journey.Phase.COMBAT.ordinal();
+        boolean over=onLevel(x,y)||onResume(x,y),manual=canReview(f,v);
+        int tone=v.queued?MINT:GOLD;
+        if(over){
+            box(g,10,24,140,1,tone);
+            box(g,10,35,140,1,tone);
+        }else box(g,8,25,2,9,tone);
+        String state=v.queued?"已预约":combat?"战后选":"待选";
+        button(g,69,74,84,18,state+" ×"+v.waiting+(manual?"  K":""),tone,over,true);
+        if(over){
+            String hint=!manual?"战后自动弹出，按 E 可设置":v.queued?"再按 K 取消战后选牌":combat?"按 K 预约，战后自动打开":"点击等级或按 K 继续选牌";
+            frame(g,7,95,146,17,INK,EDGE);
+            center(g,80,100,fit(hint,136),WHITE);
+        }
+    }
     static int viewport;
     static String badge(Atlas atlas,int seen,int node){
         String base=VoyageBar.prior$badge(atlas,seen,node);
@@ -167,8 +191,10 @@ final class FireHud {
             return;
         }
         prior$render(g,w,h,f);
-        if(v!=null&&f.offer()==0&&f.phase()!=Journey.Phase.COMPLETE.ordinal())
-            strip(g,w,sx(w,VaultView.u),sy(h,VaultView.v),v);
+        if(v!=null&&f.offer()==0&&f.phase()!=Journey.Phase.COMPLETE.ordinal()){
+            int px=sx(w,VaultView.u),py=sy(h,VaultView.v);
+            strip(g,w,px,py,v);resume(g,f,v,px,py);
+        }
     }
     static boolean click(int w,int h,Frame f){
         FireView v=match(f);
@@ -181,6 +207,7 @@ final class FireHud {
             return true;
         }
         if(v!=null&&v.offer==0){
+            if(v.waiting>0&&(onLevel(px,py)||onResume(px,py))){if(canReview(f,v))v.act(16);return true;}
             if(v.near&&in(px,py,156,31,46,18)){if(v.canOpen)v.act(4);return true;}
             if(in(px,py,7,49,146,23)||in(px,py,7,74,v.resonances().length*20,18))return true;
         }
@@ -197,6 +224,7 @@ final class FireHud {
                 else if(key==257||key==335)buy(v);
                 return;
             }
+            if(key==DRAFT&&v.hand.length>0){v.act(15);return;}
             if(v.pending>=0){
                 if(key>=49&&key<=51)v.act(key-49+11);
                 else if(key==259)v.act(14);
@@ -206,6 +234,7 @@ final class FireHud {
             else if(key==VaultKeys.REROLL&&v.price>0&&v.coins>=v.price)v.act(3);
             return;
         }
+        if(canReview(f,v)&&key==DRAFT){v.act(16);return;}
         if(v!=null&&v.canOpen&&key==SHOP){v.act(4);return;}
         prior$key(key,f);
     }
@@ -223,8 +252,8 @@ final class FireHud {
             frame(g,left+2,y,span-4,18,INK,EDGE);
             String title=swap?"将获得「"+name(v.form,v.pending)+"」  ·  选择替换的共鸣":
                     v.premium?"精英祝福  ·  最多升两级":"选择祝福  ·  "+form(v.form,v.awake);
-            label(g,left+9,y+5,fit(title,span-96),swap?VIOLET:v.premium?GOLD:WHITE);
-            String res="共鸣  "+v.resonances().length+"/3";
+            String res=(v.waiting>1?"待选 "+v.waiting+"   ·   ":"")+"共鸣  "+v.resonances().length+"/3";
+            label(g,left+9,y+5,fit(title,span-24-width(res)),swap?VIOLET:v.premium?GOLD:WHITE);
             label(g,left+span-9-width(res),y+5,res,VIOLET);
         }
         for(int i=0;i<n;i++){
@@ -253,15 +282,21 @@ final class FireHud {
         }
         boolean hot=in(px,py,rx,bottom,98,21);
         boolean enabled=swap||v.price>0&&v.coins>=v.price;
-        if(g==null){if(hot&&enabled)v.act(swap?14:3);return;}
-        frame(g,left+2,bottom,rx-left-6,21,INK,EDGE);
+        int defer=rx-63,pref=defer-78;
+        boolean later=in(px,py,defer,bottom,59,21),toggle=in(px,py,pref,bottom,74,21);
+        if(g==null){
+            if(hot&&enabled)v.act(swap?14:3);
+            else if(later)v.act(15);
+            else if(toggle)v.act(17);
+            return;
+        }
+        frame(g,left+2,bottom,pref-left-6,21,INK,EDGE);
         PickupHud.coin(g,left+13,bottom+10,.21,255);
-        label(g,left+22,bottom+7,""+v.coins,GOLD);
-        String note=(n==1?"1":n==2?"1 / 2":"1 / 2 / 3")+(swap?"  替换":"  选牌");
-        if(!swap&&hot&&v.price>v.coins)note="还差 "+(v.price-v.coins)+" 金";
-        int a=left+30+width(""+v.coins);
-        center(g,(a+rx-5)/2,bottom+7,fit(note,rx-a-10),DIM);
+        label(g,left+22,bottom+7,fit(""+v.coins,pref-left-30),GOLD);
+        button(g,pref,bottom,74,21,policy(v),v.autoDraft?MINT:WHITE,toggle,true);
+        button(g,defer,bottom,59,21,"稍后 K",SKY,later,true);
         String action=swap?"返回选牌":v.price<=0?"暂无新牌":VaultKeys.REROLL_NAME+"  刷新 "+v.price+" 金";
+        if(!swap&&hot&&v.price>v.coins)action="还差 "+(v.price-v.coins)+" 金";
         button(g,rx,bottom,98,21,action,swap?MINT:GOLD,hot,enabled);
     }
 
@@ -364,9 +399,15 @@ final class FireHud {
         center(g,cx,cy+6,fit(form(v.form,v.awake),mid-6),v.awake?GOLD:HEAT);
         center(g,cx,cy+18,fit((v.nativeMana?"铁魔法":"本局法力")+"  "+mana(v),mid-6),SKY);
         String help=v.form==0?"到集市进阶  ·  30 金":v.form==2?"回到 25 法力后蓄力":"回蓝至 30% 继续施法";
-        center(g,cx,cy+ch-13,fit(help,mid-6),MINT);
-        if(ch>=54)center(g,cx,cy+30,fit("共鸣  "+v.resonances().length+"/3  ·  通用法强 "+pct(v.power),mid-6),WHITE);
-        if(ch>=68)center(g,cx,cy+42,fit("缺蓝时使用免费火焰箭",mid-6),DIM);
+        if(ch>=60)center(g,cx,cy+30,fit(help,mid-6),MINT);
+        if(ch>=72)center(g,cx,cy+42,fit("共鸣  "+v.resonances().length+"/3  ·  通用法强 "+pct(v.power),mid-6),WHITE);
+        if(ch>=84)center(g,cx,cy+54,fit("缺蓝时使用免费火焰箭",mid-6),DIM);
+        if(VaultNet.frame().endless()==0)
+            s.button(g,a+4,cy+ch-19,mid-8,16,"祝福 · "+policy(v),v.autoDraft?MINT:WHITE,false,()->{
+                var current=match(VaultNet.frame());
+                if(current!=null&&current.offer==0&&current.origin==v.origin)current.act(17);
+            });
+        else center(g,cx,cy+ch-13,"无尽 · 构筑锁定",DIM);
     }
     // IDs 27–31 are glossary entries. The server still owns precisely 21 cards.
     static String[] tabs(String[] old){

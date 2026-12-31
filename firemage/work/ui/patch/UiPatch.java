@@ -19,7 +19,8 @@ public final class UiPatch {
         c.methods.add(out);
         return out;
     }
-    static void hook(ClassNode c,String n,boolean keep){
+    static void hook(ClassNode c,String n,boolean keep){hook(c,n,keep,"FireHud");}
+    static void hook(ClassNode c,String n,boolean keep,String target){
         MethodNode m=replace(c,n,keep);
         boolean instance=(m.access&ACC_STATIC)==0;
         int slot=0;
@@ -27,7 +28,7 @@ public final class UiPatch {
         for(Type t:Type.getArgumentTypes(m.desc)){
             m.visitVarInsn(t.getOpcode(ILOAD),slot); slot+=t.getSize();
         }
-        m.visitMethodInsn(INVOKESTATIC,CLIENT+"FireHud",n,instance?"(L"+c.name+";"+m.desc.substring(1):m.desc,false);
+        m.visitMethodInsn(INVOKESTATIC,CLIENT+target,n,instance?"(L"+c.name+";"+m.desc.substring(1):m.desc,false);
         m.visitInsn(Type.getReturnType(m.desc).getOpcode(IRETURN));
     }
     static void constant(ClassNode c,String n,String text){
@@ -41,6 +42,25 @@ public final class UiPatch {
                 .replace("奥术共鸣","火焰法师");
     }
     public static void patch(Map<String,ClassNode> classes){
+        // Observe each validated cue before the old mixer groups its sounds and motes.
+        // The old note only drew text. Keep the entire scatter / pickup glow path.
+        var harvest=classes.get(CLIENT+"Harvest");
+        for(var f:harvest.fields)if(Set.of("hero","clock","x","y","z","x0","y0","z0").contains(f.name))f.access&=~ACC_PRIVATE;
+        method(harvest,"hidden").access&=~ACC_PRIVATE;
+        var scatter=method(harvest,"scatter");
+        var record=new InsnList();
+        record.add(new VarInsnNode(ALOAD,0));
+        record.add(new MethodInsnNode(INVOKESTATIC,CLIENT+"FirePickups","receive",scatter.desc,false));
+        scatter.instructions.insert(record);
+        var tick=method(harvest,"tick");
+        int hooks=0;
+        for(var i:tick.instructions.toArray())if(i instanceof MethodInsnNode call&&call.owner.equals("java/util/ArrayDeque")&&call.name.equals("clear")){
+            tick.instructions.insert(i,new MethodInsnNode(INVOKESTATIC,CLIENT+"FirePickups","reset","()V",false));
+            hooks++;
+        }
+        if(hooks!=1)throw new IllegalStateException("Harvest reset hook changed");
+        replace(harvest,"note",false).visitInsn(RETURN);
+        hook(harvest,"draw",true,"FirePickups");hook(harvest,"deal",false,"FirePickups");
         var water=classes.get(CLIENT+"WaterHud");
         var book=classes.get(CLIENT+"TacticalScreen");
         var voyage=classes.get(CLIENT+"VoyageBar");

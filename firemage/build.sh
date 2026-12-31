@@ -19,6 +19,7 @@ fi
 )
 bash compile.sh
 python3 package.py
-bash check.sh output/EmberCrypt-3.0.0-Forge-1.20.1.jar
-for part in mana combat ui; do bash "work/$part/test/check-$part.sh"; done
+bash check.sh output/EmberCrypt-3.0.1-Forge-1.20.1.jar
+for part in mana combat ui gloss; do bash "work/$part/test/check-$part.sh"; done
+bash work/voyage/test/check-voyage.sh output/EmberCrypt-3.0.1-Forge-1.20.1.jar
 echo "Fire mage offline checks passed."

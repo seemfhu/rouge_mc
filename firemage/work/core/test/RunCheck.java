@@ -112,7 +112,7 @@ public class RunCheck {
         }
     }
     public static void main(String[] args)throws Exception{
-        for(String c:List.of("Dive","Raid","FireHooks","FireCombat","FireMana","FireView","VaultNet","client.WaterHud","client.FireHud","client.TacticalScreen")){
+        for(String c:List.of("Dive","Raid","FireHooks","FireCombat","FireMana","FireView","VaultNet","client.WaterHud","client.FireHud","client.TacticalScreen","client.FirePickups","client.VoyageScreen","VoyageHold","client.FireGloss","client.DepthCue","client.FloorTide","client.Harvest","client.ShadeField","mixin.FireFood")){
             Class.forName("io.embercrypt."+c,false,RunCheck.class.getClassLoader()).getDeclaredMethods();
         }
         VaultNet.register();

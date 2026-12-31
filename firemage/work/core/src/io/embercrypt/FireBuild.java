@@ -17,6 +17,8 @@ public final class FireBuild extends Blessings {
     int[] cards={};
     int pending=-1;
     boolean shopping,wounded,fighting;
+    boolean autoDraft=true,deferred,queued,chain,preferencesLoaded;
+    private static final String MUTE="embercrypt_manual_draft";
     private int nonce=ThreadLocalRandom.current().nextInt(1,1<<30);
     float bookBonus;
     int lastOffer=Integer.MIN_VALUE,lastToken,lastPlace=-1;
@@ -34,7 +36,28 @@ public final class FireBuild extends Blessings {
     @Override float power(){return 1;}
     @Override void equip(Weapon type,int slots){activate(type);book(slots);}
     @Override void focus(float factor,Skill unused){bookBonus=Math.max(0,factor-1);}
-    @Override int token(){return shopping||cards.length>0?nonce:0;}
+    @Override int token(){return shopping||cards.length>0&&!deferred?nonce:0;}
+    @Override int level(){return picks+1+Math.max(0,clears)+Math.max(0,xp)/GOAL;}
+    int waiting(){return Math.max(0,refund)+Math.max(0,clears)+Math.max(0,xp)/GOAL;}
+    void preferences(ServerPlayer player,boolean write){
+        if(player==null||(!write&&preferencesLoaded))return;
+        CompoundTag root=player.getPersistentData();
+        if(root==null)return;
+        CompoundTag persistent=root.m_128469_("PlayerPersisted");
+        if(write){
+            persistent.m_128405_(MUTE,autoDraft?0:1);
+            root.m_128365_("PlayerPersisted",persistent);
+        }else if(persistent.m_128441_(MUTE)){
+            autoDraft=persistent.m_128451_(MUTE)==0;
+        }
+        preferencesLoaded=true;
+    }
+    // A request from a live encounter is honoured before the next room starts.
+    // No card ever interrupts an active fight or freezes another player's attack.
+    boolean queue(int key){
+        if(key!=nonce||shopping||waiting()==0||token()!=0)return false;
+        queued=!queued;commit();return true;
+    }
     int ticket(){return nonce;}
     private void commit(){
         nonce=nonce>=Integer.MAX_VALUE-1?1:nonce+1;
@@ -77,10 +100,16 @@ public final class FireBuild extends Blessings {
         return out;
     }
     @Override void draft(RandomGenerator rng){
-        if(token()!=0||weapon()!=Weapon.SPELL||(refund<=0&&clears<=0&&xp<GOAL))return;
+        if(shopping||weapon()!=Weapon.SPELL||waiting()==0)return;
+        if(queued){
+            queued=false;deferred=false;chain=true;
+            if(cards.length>0){commit();return;}
+        }
+        if(cards.length!=0)return;
         cards=draw(rng);
         if(cards.length==0)return;
         premium=refund==0&&clears>0;
+        deferred=!autoDraft&&!chain;
         pending=-1;refreshes=0;commit();
     }
     @Override int refreshPrice(){
@@ -102,10 +131,16 @@ public final class FireBuild extends Blessings {
         if(full){if(p!=null)p.m_5634_(p.m_21233_());}
         else levels[id]=Math.min(FireCard.cap(id),lv(id)+(premium?2:1));
         if(refund>0)refund--;else{if(premium)clears--;else xp-=GOAL;picks++;}
-        pending=-1;cards=new int[0];premium=false;refreshes=0;commit();return true;
+        if(waiting()==0)chain=false;
+        deferred=false;pending=-1;cards=new int[0];premium=false;refreshes=0;commit();return true;
     }
     boolean act(int code,int ticket,boolean near,ServerPlayer p,RandomGenerator random){
         if(ticket!=nonce||weapon()!=Weapon.SPELL)return false;
+        if(code==17&&!shopping){
+            autoDraft=!autoDraft;
+            if(!autoDraft)chain=false;
+            preferences(p,true);commit();return true;
+        }
         if(shopping){
             if(code==5){shopping=false;commit();return true;}
             if(!near)return false;
@@ -120,7 +155,15 @@ public final class FireBuild extends Blessings {
             }else return false;
             commit();return true;
         }
-        if(cards.length==0){
+        if(code==15&&cards.length>0&&!deferred){
+            deferred=true;chain=false;queued=false;commit();return true;
+        }
+        if(code==16&&waiting()>0&&(deferred||cards.length==0)){
+            queued=false;deferred=false;chain=true;
+            if(cards.length==0)draft(random);else commit();
+            return true;
+        }
+        if(cards.length==0||deferred){
             if(code!=4||!near)return false;
             shopping=true;commit();return true;
         }
@@ -170,7 +213,16 @@ public final class FireBuild extends Blessings {
             if(refund>0||clears>0||xp>=GOAL)cards=Arrays.copyOf(restored,good);
         }
         Arrays.fill(ranks,0);
-        hand=0;offers=List.of();premium=cards.length>0&&refund==0&&clears>0;
+        hand=0;offers=List.of();
+        autoDraft=readFire("manual")==0;
+        deferred=cards.length!=0&&readFire("defer")==1;
+        queued=waiting()>0&&readFire("queued")==1;
+        chain=waiting()>0&&!deferred&&readFire("chain")==1;
+        // An elite clear earned while a normal draft was parked belongs to the NEXT hand.
+        premium=cards.length>0&&refund==0&&clears>0&&(premium||xp<GOAL);
+        int replacement=readFire("swap")-1;
+        pending=FireCard.resonance(replacement)&&lv(replacement)==0&&contains(cards,replacement)
+            &&resonanceIds(levels).length==3?replacement:-1;
         save();
     }
     void checkpoint(){
@@ -184,6 +236,9 @@ public final class FireBuild extends Blessings {
         super.save();writeFire("schema",1);writeFire("form",form);writeFire("awake",awake?1:0);
         for(int i=0;i<levels.length;i++)writeFire("lv"+i,lv(i));
         writeFire("n",cards.length);
+        writeFire("manual",autoDraft?0:1);writeFire("defer",deferred?1:0);
+        writeFire("queued",queued?1:0);writeFire("chain",chain?1:0);
+        writeFire("swap",pending+1);
         for(int i=0;i<cards.length;i++)writeFire("card"+i,cards[i]);
         checkpoint();
     }

@@ -13,6 +13,8 @@ public final class FireView {
     private static SimpleChannel network;
     private static volatile FireView last;
     public int origin,offer,form,charge,token,coins,price,level,xp,pending;
+    public int waiting;
+    public boolean autoDraft,deferred,queued;
     public boolean awake,shopping,near,canOpen,nativeMana,recovering,premium;
     public float mana,max,power,regen,cdr,speed,crit,critDmg;
     public int[] levels,hand,timers;
@@ -21,7 +23,7 @@ public final class FireView {
     public static FireView current(){return last;}
     static void reset(){last=null;}
     public void act(int code){
-        if(code>=0&&code<=14&&this==last&&VaultNet.online())VaultNet.act(ACTION+code,token);
+        if(code>=0&&code<=17&&this==last&&VaultNet.online())VaultNet.act(ACTION+code,token);
     }
     static void register(SimpleChannel channel){
         network=channel;
@@ -38,7 +40,8 @@ public final class FireView {
     FireView(int origin,int offer,FireBuild b,FireMana mp,boolean eligible){
         this.origin=origin;this.offer=offer;token=b.ticket();form=b.form;charge=b.charge;
         awake=b.awake;shopping=b.shopping;pending=b.pending;
-        coins=b.coins();price=b.refreshPrice();level=b.level();xp=b.xp();premium=b.premium();
+        coins=b.coins();price=b.refreshPrice();level=b.level();xp=b.xp()%Blessings.GOAL;premium=b.premium();
+        waiting=b.waiting();autoDraft=b.autoDraft;deferred=b.deferred;queued=b.queued;
         near=eligible;canOpen=eligible&&offer==0&&!shopping;
         mana=mp.mana();max=mp.max();power=mp.power();regen=mp.regen();cdr=mp.cdr();speed=mp.speed();
         nativeMana=mp.nativeMana();recovering=b.recovering;crit=b.crit;critDmg=b.critDmg;
@@ -46,7 +49,8 @@ public final class FireView {
     }
     void encode(FriendlyByteBuf buf){
         int flags=(awake?1:0)|(shopping?2:0)|(near?4:0)|(canOpen?8:0)|(nativeMana?16:0)|(recovering?32:0)|(premium?64:0);
-        for(int i:new int[]{origin,offer,form,charge,token,coins,price,level,xp,pending+1,flags})buf.m_130130_(i);
+        flags|=(autoDraft?128:0)|(deferred?256:0)|(queued?512:0);
+        for(int i:new int[]{origin,offer,form,charge,token,coins,price,level,xp,pending+1,flags,waiting})buf.m_130130_(i);
         for(float f:new float[]{mana,max,power,regen,cdr,speed,crit,critDmg})buf.m_130130_(Float.floatToIntBits(f));
         for(int i:levels)buf.m_130130_(i);
         for(int i:timers)buf.m_130130_(i);
@@ -61,6 +65,7 @@ public final class FireView {
         int flags=buf.m_130242_();
         v.awake=(flags&1)!=0;v.shopping=(flags&2)!=0;v.near=(flags&4)!=0;v.canOpen=(flags&8)!=0;
         v.nativeMana=(flags&16)!=0;v.recovering=(flags&32)!=0;v.premium=(flags&64)!=0;
+        v.autoDraft=(flags&128)!=0;v.deferred=(flags&256)!=0;v.queued=(flags&512)!=0;v.waiting=buf.m_130242_();
         v.mana=number(buf);v.max=number(buf);v.power=number(buf);v.regen=number(buf);
         v.cdr=number(buf);v.speed=number(buf);v.crit=number(buf);v.critDmg=number(buf);
         v.levels=ints(buf,FireCard.COUNT);v.timers=ints(buf,6);

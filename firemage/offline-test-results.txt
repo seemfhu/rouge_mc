@@ -5,20 +5,30 @@ warning: [options] system modules path not set in conjunction with -source 17
 1 warning
 Linked io/embercrypt/Kit
 Linked io/embercrypt/Loadout
+Linked io/embercrypt/Passage
 Linked io/embercrypt/client/TacticalScreen
+Linked io/embercrypt/Departure
 Linked io/embercrypt/client/VoyageBar
+Linked io/embercrypt/client/ShadeField
 Linked io/embercrypt/Dive
 Linked io/embercrypt/Blessings
+Linked io/embercrypt/client/FloorTide$Clip
+Linked io/embercrypt/Passage$Wait
+Linked io/embercrypt/client/TacticalFlow
 Linked io/embercrypt/client/WaterHud
+Linked io/embercrypt/client/DepthCue
+Linked io/embercrypt/client/FloorTide
 Linked io/embercrypt/VaultNet
+Linked io/embercrypt/client/Harvest
 Linked io/embercrypt/Raid
 warning: [options] system modules path not set in conjunction with -source 17
 1 warning
-Verified 771 entries
-514b5e76f9b0f0640ade2306adbe8d4c3f602592b20de3bac501e39dfc0572ff EmberCrypt-3.0.0-Forge-1.20.1.jar
+Verified 779 entries
+aecdfd684b7ff643152bd9c93d569534ac8ea7e4a4fb8c63fc81b46c6dfacc2f EmberCrypt-3.0.1-Forge-1.20.1.jar
 warning: [options] system modules path not set in conjunction with -source 17
 1 warning
 3.0 integration PASS | 400 randomized builds, all markets, reforge, awakening, ranks, save and packet round-trip
+3.0.1 PASS | deferred hand, XP, elite order, shop, reconnect, combat queue, replacement, player preference and dimension-scoped food hook
 PASS absent
 PASS incompatible
 PASS native
@@ -33,8 +43,15 @@ Linked io/embercrypt/Dive
 Linked io/embercrypt/Blessings
 Linked io/embercrypt/client/WaterHud
 Linked io/embercrypt/VaultNet
+Linked io/embercrypt/client/Harvest
 Linked io/embercrypt/Raid
 warning: [options] system modules path not set in conjunction with -source 17
 1 warning
-1040 fire GUI checks passed
+1664 fire GUI checks passed
+PASS five floors: 1357835 samples, 426685 silhouettes, 22426 amber / 25479 cold lights
+PASS real OpenGL shader compile/link: llvmpipe (LLVM 19.1.7, 256 bits)
+warning: [options] system modules path not set in conjunction with -source 17
+1 warning
+PASS Voyage server: separate frozen scores, long wait, peer and stale token refused, actual ACK released
+PASS Voyage client: 12 menu/curtain/arrival/receipt paths, no early click, actual controls, endless vote
 Fire mage offline checks passed.
