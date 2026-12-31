@@ -26,7 +26,7 @@ def compare(before,after,out):
             sheet.paste(pic,(x,88))
             color='#97acc5' if not i else '#74ebdf'
             d.rectangle((x+26,28,x+31,61),fill=color)
-            d.text((x+50,43),'render.1    /    更新前' if not i else 'render.2    /    更新后',
+            d.text((x+50,43),'更新前' if not i else '更新后',
                 fill=color,font=font(31,True),anchor='lm')
             d.text((x+w-28,43),f'{tier:02}     {title}',font=font(30),anchor='rm',fill='#edf5fc')
         d.text((28,h+120),topic,font=font(25),fill='#dbe8fa',anchor='lm')

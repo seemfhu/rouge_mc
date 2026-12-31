@@ -41,6 +41,8 @@ public final class Patch {
     }
     static void change(ClassNode c,String type){
         boolean floor=type.equals("ShadeField");
+        boolean surface=type.equals("DepthCue") || type.equals("Lagoon");
+        if(surface)c.fields.add(new FieldNode(ACC_PRIVATE,"styleLoc","I",null,null));
         int edits=0;
         if(floor||type.equals("LagoonMap"))
             c.fields.add(new FieldNode(ACC_PRIVATE,"stillLife",PLAN,null,null));
@@ -61,6 +63,15 @@ public final class Patch {
                 m.instructions.insert(l);edits++;
             }
             for(var n:m.instructions.toArray()){
+                // Replace only the two Moon district colours. Preserve the
+                // fog toggle, transition guard and the native Forge mixture.
+                if(type.equals("VaultAir") && m.name.equals("fog")
+                        && n instanceof LdcInsnNode color && color.cst instanceof Integer rgb
+                        && (rgb==1197921 || rgb==1057353)){
+                    m.instructions.insertBefore(n,new VarInsnNode(ILOAD,2));
+                    m.instructions.set(n,new MethodInsnNode(INVOKESTATIC,PKG+"Look","fog","(I)I",false));
+                    edits++;
+                }
                 if(floor&&m.name.equals("build")&&n.getOpcode()==ARETURN){
                     InsnList l=new InsnList();
                     field(l,c,"stillLife",PLAN);field(l,c,"floors","[F");field(l,c,"water","[B");
@@ -80,6 +91,24 @@ public final class Patch {
                     if(type.equals("Lagoon")){m.instructions.set(n,call("side","()I"));edits++;}
                 }
                 if(n instanceof MethodInsnNode a){
+                    if(surface && a.owner.equals("org/lwjgl/opengl/GL33C") && a.name.equals("glUseProgram")){
+                        var l=new InsnList();
+                        if(m.name.equals("prepare")){
+                            // Cache per linked program, including resource reload.
+                            l.add(new VarInsnNode(ALOAD,0));
+                            field(l,c,"program","I");
+                            l.add(new LdcInsnNode("Style"));
+                            l.add(new MethodInsnNode(INVOKESTATIC,a.owner,"glGetUniformLocation","(ILjava/lang/CharSequence;)I",false));
+                            l.add(new FieldInsnNode(PUTFIELD,c.name,"styleLoc","I"));
+                        }else if(m.name.equals("draw")){
+                            field(l,c,"styleLoc","I");
+                            l.add(new VarInsnNode(ALOAD,6));
+                            String key=type.equals("DepthCue")?PKG+"ShadeField$Key":"io/embercrypt/Atlas";
+                            l.add(new MethodInsnNode(INVOKEVIRTUAL,key,"tier","()I",false));
+                            l.add(new MethodInsnNode(INVOKESTATIC,PKG+"Look","apply","(II)V",false));
+                        }else throw new IllegalStateException("Unexpected program bind in "+m.name);
+                        m.instructions.insert(n,l);edits++;
+                    }
                     if(type.equals("DepthCue")&&m.name.equals("draw")&&a.name.equals("glUseProgram")){
                         m.instructions.insertBefore(n,grade(c));edits++;
                     }
@@ -114,7 +143,7 @@ public final class Patch {
                 }
             }
         }
-        int expected=switch(type){case "DepthCue" -> 4;case "LagoonMap","ShadeField" -> 3;default -> 1;};
+        int expected=switch(type){case "VaultAir" -> 2;case "DepthCue" -> 6;case "Lagoon","LagoonMap","ShadeField" -> 3;default -> 1;};
         if(edits!=expected)throw new IllegalStateException(type+" changed layout: "+edits);
     }
     // The client mappings are identical to the pinned DepthCue.save tail.
@@ -139,7 +168,7 @@ public final class Patch {
     }
     public static void main(String[] args)throws Exception{
         try(var z=new ZipFile(args[0])){
-            for(String type:List.of("Lagoon","LagoonMap","RiverLights","DepthCue","ShadeField","VaultView")){
+            for(String type:List.of("Lagoon","LagoonMap","RiverLights","DepthCue","ShadeField","VaultView","VaultAir")){
                 String path=PKG+type+".class";
                 var r=new ClassReader(z.getInputStream(z.getEntry(path)));var c=new ClassNode();r.accept(c,0);
                 if(type.equals("DepthCue"))notice(c,Path.of(args[1],PKG+"Look.class"));

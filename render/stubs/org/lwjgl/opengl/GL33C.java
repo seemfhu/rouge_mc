@@ -30,6 +30,7 @@ public final class GL33C {
     public static native void glDeleteProgram(int program);
     public static native int glGetUniformLocation(int program,CharSequence name);
     public static native void glUniform1i(int id,int value);
+    public static native void glUniform4f(int id,float x,float y,float z,float w);
     public static native void glUniform3f(int id,float x,float y,float z);
     public static native void glUniformMatrix4fv(int id,boolean transpose,float[] data);
     public static native void glDisable(int flag);

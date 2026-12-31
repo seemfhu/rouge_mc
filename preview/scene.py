@@ -27,14 +27,14 @@ def _atlas(g, path):
     return g.upload(data.reshape(side, side, 4))
 
 
-def _surfaces(g, root, folder, cam, tier, quality, strength, irradiance=None):
+def _surfaces(g, root, folder, cam, tier, quality, strength, irradiance, style):
     def program(name):
         return g.program((root / (name + '.vert')).read_text(),
                          (root / (name + '.frag')).read_text())
 
     # Positions are local to the centre of the exported court, at the same
     # frozen wave phase and with no combat lights or walking puppet.
-    shared = dict(Camera=cam, Time=11.875, LightCount=0)
+    shared = dict(Camera=cam, Time=11.875, LightCount=0, Style=style)
     surface = program('depthcue')
     maps = {'Shade': _atlas(g, folder/'shade.rgba'),
             'Irradiance': irradiance or _atlas(g, folder/'irradiance.rgba')}
@@ -90,19 +90,32 @@ def _bloom(g, root):
     return Image.fromarray(result[::-1].astype(np.uint8))
 
 
+MODES = ('auto','A','B','C','D')
+
+
+def resolve(root, tier, style):
+    if not (root/'styles.txt').is_file():
+        if style != 'auto':
+            raise ValueError("Style selection requires a render.3 export")
+        return (0.,0.,0.,1.)  # ignored by old shaders
+    weights = np.loadtxt(root/'styles.txt', dtype=np.float32).reshape(5,5,4)
+    return weights[int(tier)-1, MODES.index(style)]
+
+
 def render(root, tier, center, span, width=1280, height=800, quality=2, strength=1.27,
-           world=True):
+           world=True, style="auto"):
     """Return a PIL RGB image. Tier is 1..5, center is xyz, span is horizontal blocks."""
     root = Path(root)
     folder = root / str(tier)
+    weights = resolve(root, tier, style)
     cam = camera(width, height, center, span)
     with GL(width, height) as g:
         g.clear((.017, .05, .1, 1.))
         draw(g, folder, cam)
         irradiance = _atlas(g, folder/'irradiance.rgba')
         if world:
-            world_pass(g, root, cam, tier, quality, irradiance)
-        _surfaces(g, root, folder, cam, tier, quality, strength, irradiance)
+            world_pass(g, root, cam, tier, quality, irradiance, weights)
+        _surfaces(g, root, folder, cam, tier, quality, strength, irradiance, weights)
         return _bloom(g, root)
 
 
@@ -113,6 +126,7 @@ if __name__ == '__main__':
     args.add_argument('output', type=Path)
     args.add_argument('--center', type=float, nargs=3, default=(4., 2., -22.))
     args.add_argument('--span', type=float, default=37.)
+    args.add_argument('--style', choices=MODES, default='auto')
     args.add_argument('--width', type=int, default=1280)
     args.add_argument('--height', type=int, default=800)
     args.add_argument('--quality', type=int, choices=(0,1,2), default=2)

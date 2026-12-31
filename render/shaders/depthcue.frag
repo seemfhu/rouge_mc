@@ -1,6 +1,7 @@
 #version 150
 // @moonGrade
 uniform int Kind;
+uniform vec4 Style; // A moon, B sunset, C storm, D twilight
 uniform vec3 Feet;
 uniform vec2 Moon;
 uniform vec4 Walker; // lateral axis, signed limb swing, player height
@@ -17,6 +18,15 @@ flat in int mask;
 in vec3 local;
 out vec4 colour;
 
+// Reuse all baked channels. Keep navigation marks, walker shadows and
+// spell radiance independent of the chosen environment palette.
+vec3 surfacePalette(vec3 a,vec3 b,vec3 c,vec3 d){
+    return a*Style.x+b*Style.y+c*Style.z+d*Style.w;
+}
+vec3 shadowInk(){
+    return surfacePalette(vec3(.015,.048,.13),vec3(.108,.071,.149),
+                          vec3(.045,.015,.082),vec3(.034,.062,.143));
+}
 // Intersect two refracted wave fronts to form narrow, moving caustics.
 // Every phase repeats at the existing 128 second clock boundary.
 float glints(vec2 p){
@@ -45,19 +55,25 @@ vec3 light(out float shore,out vec3 reflected){ reflected=vec3(0.);
         // Glow follows the receiving surface. A wide pool remains tinted;
         // reserve the hot core for the actual lamp on top.
         float cool=smoothstep(.03,.44,baked.b-baked.r);
-        value=baked.rgb*vec3(1.085,.929,.94)*(.27+.29*peak+.265*amber)
-             *(Kind==3?wallGain*.91:1.)*(1.-.21*cool);
+        vec3 gold=surfacePalette(vec3(.98,.93,1.02),vec3(.91,.9,.80),
+                                 vec3(1.24,.47,.28),vec3(1.24,.89,.76));
+        vec3 blue=surfacePalette(vec3(.61,.97,1.22),vec3(.71,.81,.76),
+                                 vec3(.71,.50,.93),vec3(.61,1.,1.08));
+        value=baked.rgb*mix(gold,blue,cool)*(.25+.27*peak+.245*amber)
+             *(Kind==3?wallGain*.91:1.)*(1.-.24*cool);
         if(baked.a>.003 && local.y<2.8){
             shore=baked.a*(1.-smoothstep(.3,2.8,local.y));
             vec2 p=local.xz+normal.xz*local.y*1.3;
             float web=glints(p)*(.74+.26*sin(dot(p,vec2(.67,-1.18))));
             if(Kind==3)web*=1.-smoothstep(.31,1.56,local.y);
-            value+=vec3(.065,.287,.312)*shore*web*(Kind==3?.54:.41);
+            vec3 net=surfacePalette(vec3(.091,.253,.41),vec3(.139,.315,.28),
+                                    vec3(.099,.107,.27),vec3(.036,.301,.323));
+            value+=net*shore*web*(Kind==3?.54:.41);
             if(Kind==3){
                 // The waterline and the wet part of a wall follow the
                 // section, not the camera. Keep the glancing crest narrow.
                 float lip=1.-smoothstep(.014,.075,abs(local.y+.046-.043*web));
-                value+=vec3(.079,.199,.26)*shore*lip*(.53+web*.47);
+                value+=net*.79*shore*lip*(.53+web*.47);
             }
         }
     }
@@ -143,7 +159,7 @@ void main(){
         // the reflected light along the waterline and the warm lamp pools.
         float shade=normal.x*.27+normal.z*.085+.17*(1.-smoothstep(.08,1.9,local.y));
         glow+=vec3(.014,.029,.056)*normal.z+vec3(.009,.041,.066)*shore;
-        compose(vec3(.026,.052,.119),shade,glow);
+        compose(shadowInk(),shade*dot(Style,vec4(1.,.77,1.13,.92)),glow);
         return;
     }
     // Filter within one receiver. Raised and lower bridge tiles never bleed.
@@ -170,7 +186,9 @@ void main(){
         vec4 mat=texture(Irradiance,st+vec2(0.,.5));
         float rough=mat.r;
         float ao=mat.b;
-        float wet=mat.g;
+        // Keep shore moisture even at sunset. The storm covers more of
+        // the existing wet receivers without changing their silhouettes.
+        float wet=mat.g*mix(dot(Style,vec4(1.09,.58,1.20,.93)),1.,shore);
         // Vary the film across large slabs without outlining an entire square.
         vec2 r=local.xz;
         float grain=sin(r.x*8.7+3.2*sin(r.y*3.4))+sin(dot(r,vec2(-7.,13.)));
@@ -183,7 +201,8 @@ void main(){
         float film=1.-smoothstep(.38,.5,shade.b);
         float sky=direct*(1.-shade.g)*(1.-ao*.78);
         shadow+=(1.-shadow)*clamp(.068+.39*ao+.13*wet+.078*seam,0.,.75);
-        vec3 horizon=vec3(.018,.041,.078);
+        vec3 horizon=surfacePalette(vec3(.019,.063,.14),vec3(.143,.077,.025),
+                                     vec3(.036,.024,.073),vec3(.056,.052,.086));
         glow+=horizon*sky*(.82+.68*sheen+bevel*.75);
         float puddle=film*min(.88,sheen*(.16+.56*pool+.18*shore)+.12*pool);
         if(puddle>.017){
@@ -204,8 +223,10 @@ void main(){
             float weight=puddle*(.62+.38*direct);
             shadow+=(1.-shadow)*weight*(.69+.18*walker);
             glow*=1.-.63*weight;
-            bounced*=mix(vec3(.9,.96,1.04),vec3(1.28),lamp);
-            bounced+=vec3(.017,.047,.091)*openSky*direct;
+            vec3 silver=surfacePalette(vec3(.67,.89,1.19),vec3(1.12,1.,.78),
+                                       vec3(.81,.66,1.02),vec3(.81,.96,1.09));
+            bounced*=mix(silver,vec3(1.22),lamp);
+            bounced+=horizon*openSky*direct;
             glow+=weight*streak*(1.-walker)*(
                 bounced+.84*reflected/(1.+reflected));
         }
@@ -214,7 +235,7 @@ void main(){
     float contact=(1.-smoothstep(.18,.60+.08*max(0.,height),d))
                     *(1.-smoothstep(.04,1.95,abs(height)))*.52;
     float opacity=1.-(1.-shadow)*(1.-contact);
-    vec3 ink=vec3(.022,.041,.094);
+    vec3 ink=Quality>0?shadowInk():vec3(.022,.041,.094);
     // Only near the player: amber continuous at a solid obstruction.
     // A cyan broken line marks a covered but walkable threshold.
     float nearFeet=1.-smoothstep(2.05,3.65,d);

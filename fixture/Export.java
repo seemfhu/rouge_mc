@@ -75,8 +75,38 @@ public final class Export {
         System.out.println("PASS  four gate states, return to original bake, LOW receivers");
     }
 
+    // Export the real Java settings, not a second copy of the palette in Python.
+    // Reflection keeps this fixture usable against earlier test packages.
+    static void styles(Path root) throws Exception {
+        Path file=root.resolve("styles.txt");
+        Class<?> dusk;
+        try {
+            dusk=Class.forName("io.embercrypt.client.Dusk");
+        } catch(ClassNotFoundException baseline) {
+            Files.deleteIfExists(file);
+            return;
+        }
+        var resolve=dusk.getDeclaredMethod("resolve",int.class,int.class);
+        try(var out=Files.newBufferedWriter(file)){
+            for(int tier=0;tier<5;tier++)for(int mode=0;mode<5;mode++){
+                Object p=resolve.invoke(null,tier,mode);
+                if(p!=resolve.invoke(null,tier,mode)) throw new AssertionError("per-draw allocation");
+                float sum=0;
+                for(String channel:List.of("a","b","c","d")){
+                    float value=dusk.getDeclaredField(channel).getFloat(p);
+                    if(!(value>=0 && value<=1))throw new AssertionError("bad weight");
+                    sum+=value;
+                    out.write(value+" ");
+                }
+                if(Math.abs(sum-1)>.00001f)throw new AssertionError("unnormalized style");
+                out.newLine();
+            }
+        }
+    }
+
     public static void main(String[] args) throws Exception {
         var root = Files.createDirectories(Path.of(args[0]));
+        styles(root);
         int runs = args.length>1 ? Integer.parseInt(args[1]) : 1;
         int opened = args.length>2 ? Integer.parseInt(args[2]) : 0;
         if(runs<1 || (opened&~20)!=0) throw new IllegalArgumentException("Use runs >= 1, gate state 0, 4, 16, or 20");

@@ -7,7 +7,7 @@ from pathlib import Path
 import ctypes as ct
 import numpy as np
 from gl import GL, gl, P, I, U, _declare, _check_gl
-from scene import _atlas, camera, draw
+from scene import _atlas, camera, draw, resolve
 
 for name, result, args in [
     ('Scissor', None, (I,I,I,I)),
@@ -64,7 +64,8 @@ def verify(root,w,h,quality):
         base=np.array([11.,-12.,-22.],np.float32)
         cam=local.copy()
         cam[:3,3]-=cam[:3,:3]@base
-        g.draw(shader,uniforms=dict(Camera=cam,Base=base,Tier=0,Quality=quality),
+        g.draw(shader,uniforms=dict(Camera=cam,Base=base,Tier=0,Quality=quality,
+                                    Style=resolve(root,1,"auto")),
                textures=dict(Scene=scene,Irradiance=atlas,Depth=depth),
                depth=False,depth_write=False)
         graded=g.read(flip=False)

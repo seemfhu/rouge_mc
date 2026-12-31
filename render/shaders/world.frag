@@ -4,19 +4,27 @@ uniform sampler2D Depth;
 uniform sampler2D Irradiance;
 uniform int Tier;
 uniform int Quality;
+uniform vec4 Style; // moon, storybook, storm, twilight
 in vec3 nearPoint;
 in vec3 direction;
 out vec4 color;
 
-// The atlas contains sky access and two families of local lights at each
-// voxel. Keep world-space sampling independent of zoom and screen resolution.
+// Two alpha pages per voxel. The RGB planes still belong to DepthCue.
 ivec2 page(ivec3 c){
     return c.xz+ivec2(64,576)+128*ivec2(c.y&3,c.y>>2);
 }
 float luminance(vec3 c){return dot(c,vec3(.236,.683,.081));}
-float sampleAO(ivec2 p,float z,float scale){
-    ivec2 size=textureSize(Depth,0);
-    float dz=(z-texelFetch(Depth,clamp(p,ivec2(0),size-1),0).r)*scale;
+vec3 palette(vec3 a,vec3 b,vec3 c,vec3 d){
+    return a*Style.x+b*Style.y+c*Style.z+d*Style.w;
+}
+// Share the four contact probes with a small, depth-limited focus kernel.
+// Neither sky nor the far side of a silhouette can leak into a foreground edge.
+float probe(ivec2 pixel,float z,float units,bool soften,vec3 center,inout vec3 offset){
+    ivec2 p=clamp(pixel,ivec2(0),textureSize(Depth,0)-1);
+    float dz=(z-texelFetch(Depth,p,0).r)*units;
+    if(soften && abs(dz)<.43){
+        offset+=(texelFetch(Scene,p,0).rgb-center)*(1.-smoothstep(.21,.43,abs(dz)));
+    }
     return smoothstep(.10,.45,dz)*(1.-smoothstep(1.,2.75,dz));
 }
 void main(){
@@ -31,6 +39,7 @@ void main(){
     normal=normal/max(.000001,normal.x+normal.y+normal.z);
     color=inputColor;
     if(z>=.999999 || max(abs(pos.x),abs(pos.z))>63.95 || pos.y< -2.1 || pos.y>20.3)return;
+    if(dot(Style,vec4(1.))<.5)return;
     // All the near-facing orthographic normals are positive in this district.
     ivec3 cell=ivec3(floor(pos-.035*normal));
     bool volume=cell.y>=0 && cell.y<16 && all(lessThan(abs(vec2(cell.xz)+.5),vec2(64.)));
@@ -38,87 +47,101 @@ void main(){
     int info=volume?int(texelFetch(Irradiance,q,0).a*255.+.5):0;
     int lamp=volume?int(texelFetch(Irradiance,q+ivec2(512,0),0).a*255.+.5):0;
     int mat=info>>4;
-    float sun=mat==0?1.:float(info&15)/15.;
+    float sun=(mat==0 || mat==6)?1.:float(info&15)/15.;
     float warm=float(lamp>>4)/15.;
     float ice=float(lamp&15)/15.;
     float top=normal.y;
     float upper=smoothstep(1.1,3.8,pos.y);
-    // Key light strengthens on roofs, leaving walking shadows to DepthCue.
-    float access=mix(1.,.48+.52*sun,upper);
-    float key=(.29*normal.z+.065*normal.x+.96*top)*access;
-    float ao=0.;
-    if(Quality>=2){
-        int d=clamp(int(.145/max(.001,span)+.5),2,9);
-        float units=length(direction);
-        ao=sampleAO(pixel+ivec2(0,d),z,units)+sampleAO(pixel-ivec2(0,d),z,units)
-          +sampleAO(pixel+ivec2(d,0),z,units)+sampleAO(pixel-ivec2(d,0),z,units);
-        ao=min(1.,ao*.48);
-    }
-    // A warm western sun in the harbour, cooler jade and indigo offshore.
-    float garden=Tier==0?1.:0.;
-    float storm=Tier>=4?1.:0.;
-    float fleet=Tier==2?1.:0.;
-    vec3 albedo=inputColor.rgb;
-    float grey=luminance(albedo);
-    float bright=max(albedo.r,max(albedo.g,albedo.b));
-    float chroma=bright-min(albedo.r,min(albedo.g,albedo.b));
-    float neutral=1.-smoothstep(.025,.32,chroma);
-    float leaf=mat==3?1.:0.;
-    float cloth=mat==9?1.:0.;
-    vec3 ambient=mix(vec3(.391,.504,.695),vec3(.312,.414,.586),storm);
-    vec3 moon=mix(vec3(.46,.525,.49),vec3(.76,.57,.37),garden);
-    moon+=fleet*vec3(.035,.015,-.025);
-    vec3 source=mix(vec3(grey),albedo,.83+.16*leaf-.12*cloth);
-    // Lower exposure on bright decorative paving and reserve white for spells.
-    source*=1.-.11*neutral*smoothstep(.46,.94,grey);
-    vec3 c=source*(ambient+moon*key);
-    // Softer transmitted light in foliage, without losing dark branches.
-    c+=leaf*source*vec3(.174,.114,.083)*(.46+.54*sun);
-    // Reflected sky along frame and roof edges. Maintain a mild fill
-    // on dark vanilla faces that have already received block shading.
-    c+=vec3(.027,.043,.051)*(1.-top)*upper*(1.-smoothstep(.16,.56,grey));
-    vec3 dim=vec3(.017,.038,.083)+garden*vec3(.016,.003,.0);
-    c+=dim*(1.-grey)*(.89-.23*key);
-    c*=1.-.32*ao;
-    // A grazing line of light on the exposed top lip. Avoid outlining every
-    // individual block on level paving.
-    float lip=(1.-smoothstep(.0,.11,1.-fract(pos.y)))*(1.-top)*sun*upper;
-    c+=vec3(.078,.109,.13)*lip;
-    // Offset the existing floor lighting at roofs and on vertical façades.
-    float lift=mix(.07,1.,max(upper,1.-top));
-    c+=lift*(.45+.55*grey)*(warm*vec3(.50,.225,.052)+ice*vec3(.032,.131,.162));
-    // Distinct lamp materials remain visible even if the vanilla light map
-    // has pushed their texture close to white.
-    if(mat==6){
-        float hot=smoothstep(.45,1.,grey);
-        vec3 copper=vec3(1.,.56,.167)+vec3(0.,.31,.34)*hot;
-
-        // The spectrum of luminous blocks is encoded in the sky nibble.
-        int family=info&15;
-        vec3 light=family==1?copper:(family==2?
-                    mix(vec3(1.,.54,.73),vec3(1.,.865,.893),hot):vec3(.48,.903,1.));
-        light+=vec3(.25,.11,.07)*hot;
-        float buried=1.-smoothstep(.1,2.25,pos.y);
-        float outputGain=(.73+.35*hot)*(1.-.26*buried);
-        c=mix(c,light*outputGain,.60+.12*hot);
-    }else{
-        c*=1.-.115*storm;
-        float high=max(c.r,max(c.g,c.b));
-        c/=1.+.87*max(0.,high-.72);
-    }
-    // World-anchored shafts of warm light in the garden and low blue haze
-    // in the outer districts. Keep the central walkable surface unobscured.
-    float band=sin(dot(pos.xz,vec2(.32,-.63))+.13*pos.y);
-    float mist=smoothstep(1.95,12.,pos.y)*(.038+.065*storm);
-    c=mix(c,vec3(.38,.60,.775),mist);
-    c+=vec3(.13,.075,.021)*garden*key*smoothstep(.1,.98,band)*(.55+.45*leaf);
-    // Sparse pools of skylight make plain upper decks less uniform.
-    float scatter=smoothstep(.18,.96,band+.27*sin(dot(pos.xz,vec2(.77,.29))));
-    c+=vec3(.043,.077,.099)*scatter*access*upper*(.15+.85*top)*(1.-garden);
-    float y0=luminance(c);
-    c=mix(c,vec3(.017,.043,.089)+.87*c,smoothstep(.4,0.9,1.-y0)*.52);
     vec2 ndc=gl_FragCoord.xy/vec2(size)*2.-1.;
     float radius=dot(ndc,ndc);
-    c*=1.-.167*smoothstep(.36,1.91,radius);
-    color=vec4(c,inputColor.a);
+    float ao=0.;
+    vec3 texel=inputColor.rgb;
+    if(Quality>=2){
+        int d=clamp(int(.13/max(.001,span)+.5),1,7);
+        float units=length(direction);
+        float focus=(Style.y+.45*Style.w)*smoothstep(3.,8.,pos.y)*smoothstep(.23,1.,radius);
+        bool soften=focus>.01 && mat!=6;
+        vec3 offset=vec3(0.);
+        ao+=probe(pixel+ivec2(0,d),z,units,soften,texel,offset);
+        ao+=probe(pixel-ivec2(0,d),z,units,soften,texel,offset);
+        ao+=probe(pixel+ivec2(d,0),z,units,soften,texel,offset);
+        ao+=probe(pixel-ivec2(d,0),z,units,soften,texel,offset);
+        ao=min(1.,ao*.48);
+        texel+=offset*(.174*focus);
+    }
+    // Project gaps in the cloud layer along Terrace's shadow rays. Same
+    // world-space pattern across roofs and walls regardless of camera motion.
+    vec2 plane=pos.xz+pos.y*vec2(1.1,.48);
+    float beam=dot(plane,vec2(.259,.648));
+    float strand=.63*sin(beam)+.153*sin(3.43*beam-.25)+.127*sin(6.53*beam-.17);
+    float wave=smoothstep(-.32,.82,strand);
+    float gap=smoothstep(-.69,.64,strand+.5*sin(dot(plane,vec2(.91,-.31))));
+    float clouds=mix(.75+.25*wave,(.44+.84*wave)*(.31+.79*gap),Style.y+Style.w);
+    // The later floor pass owns sharp shadows and most of the local light at
+    // walking height. Let more of the directional key reach the ground here.
+    float lift=mix(.07,1.,max(upper,1.-top));
+    float access=mix(1.,.13+.87*sun,lift);
+    float key=(.24*normal.z+.065*normal.x+.96*top)*access*mix(.85,clouds,.54+.46*lift);
+    float air=.42+.39*top+.085*normal.x+.185*normal.z;
+    vec3 sky=palette(vec3(.057,.12,.263),vec3(.448,.56,.794),vec3(.098,.062,.163),vec3(.16,.208,.409));
+    vec3 direct=palette(vec3(.252,.456,.863),vec3(1.72,1.11,.537),vec3(.16,.172,.33),vec3(1.22,.723,.431));
+    // At blue hour the sun fades before the lanterns. A straight mix of
+    // warm and cool keys would turn neutral white on the pale stone paths.
+    float blueHour=4.*Style.x*Style.w;
+    direct*=mix(vec3(1.),vec3(.44,.73,1.),blueHour);
+    sky*=mix(vec3(1.),vec3(.58,.85,1.04),blueHour);
+    vec3 amber=palette(vec3(1.,.42,.11),vec3(1.,.55,.24),vec3(1.,.153,.02),vec3(1.,.41,.097));
+    vec3 marine=palette(vec3(.19,.75,1.),vec3(.32,1.,.86),vec3(.235,.30,1.),vec3(.05,.82,1.));
+    vec3 flux=lift*(amber*warm*dot(Style,vec4(1.19,1.62,2.43,2.71))
+                   +marine*ice*dot(Style,vec4(.44,.31,.39,.49)));
+    // Scene already has vanilla block lighting. Approximate linear albedo and
+    // leave some fill in the dark faces instead of applying shading twice.
+    float grey=luminance(texel);
+    vec3 albedo=texel*mix(texel,vec3(1.),.13+.13*(1.-top));
+    albedo=mix(vec3(luminance(albedo)),albedo,dot(Style,vec4(.86,.95,.72,.86)));
+    float chroma=max(texel.r,max(texel.g,texel.b))-min(texel.r,min(texel.g,texel.b));
+    float pale=smoothstep(.54,.92,grey)*(1.-smoothstep(.025,.32,chroma));
+    albedo*=1.-pale*dot(Style,vec4(.34,.16,.47,.34));
+    vec3 c=albedo*(sky*air+direct*key+flux)+.026*flux;
+    if(mat==3)c+=.17*(.4+.6*sun)*albedo*(direct+flux);
+    if(mat==4 || mat==5)c+=.13*albedo*sky;
+    float lip=smoothstep(.91,.996,fract(pos.y-.001))*(1.-top)*upper;
+    c+=lip*(.022+.09*sun)*(sky+.43*direct);
+    c*=1.-.40*ao;
+    if(mat==6){
+        // The skylight nibble is a spectrum id on emissive blocks. Reserve
+        // the brightest cores for elevated lamps and the arch.
+        int family=info&15;
+        vec3 pearl=palette(vec3(.969,.565,.346),vec3(1.,.387,.312),vec3(1.,.118,.015),vec3(1.,.296,.068));
+        vec3 bulb=family==1?amber:(family==2?pearl:marine);
+        float power=family==1?3.55:(family==2?2.81:1.15);
+        power*=mix(.38,1.,smoothstep(.65,3.5,pos.y));
+        float core=smoothstep(.29,.94,grey);
+        core*=core;
+        c=c*.19+power*(bulb*(.082+.918*core)*(.78+.22*top)+.037*core*core);
+    }
+    // Veil only elevated architecture, never the clear central combat plane.
+    float storm=Tier>=4?1.:0.;
+    float farEdge=smoothstep(.23,1.,ndc.y);
+    float aerial=smoothstep(2.5,13.,pos.y)*(.55+.45*smoothstep(.04,1.,radius));
+    // Light catches the far edge of the orthographic scene. Keep the
+    // navigable centre clear and avoid veiling the emissive lamp cores.
+    aerial+=farEdge*farEdge*(mat==6?.08:.38)*(.2+.8*upper);
+    vec3 veil=palette(vec3(.075,.197,.42),vec3(1.,.657,.314),vec3(.11,.045,.19),vec3(.71,.414,.441));
+    c=mix(c,veil,aerial*(dot(Style,vec4(.054,.178,.056,.079))+.025*storm));
+    vec3 rays=palette(vec3(.015,.046,.089),vec3(.35,.229,.080),vec3(0.),vec3(.14,.092,.056));
+    c+=rays*wave*wave*(.027+.40*aerial)*(.42+.58*access);
+    vec3 airlight=palette(vec3(.01,.034,.12),vec3(.35,.172,.087),
+                          vec3(.047,.014,.09),vec3(.115,.062,.136));
+    c+=airlight*farEdge*farEdge*(.11+.29*upper);
+    c*=1.-smoothstep(.23,2.,radius)*dot(Style,vec4(.42,.31,.64,.42));
+    c*=dot(Style,vec4(.92,1.08,.95,1.08));
+    // Filmic shoulder and split-tone toe from the market study. Preserve
+    // source alpha so modded transparent layers can still composite normally.
+    c=sqrt(clamp(c*(2.51*c+.03)/(c*(2.43*c+.59)+.14),0.,1.));
+    float luma=luminance(c);
+    c=mix(vec3(luma),c,dot(Style,vec4(.92,.97,1.01,1.)));
+    vec3 toe=palette(vec3(.011,.024,.041),vec3(.076,.05,.117),vec3(.022,.009,.048),vec3(.018,.042,.078));
+    float shadow=1.-luma;
+    color=vec4(c+shadow*shadow*shadow*toe,inputColor.a);
 }

@@ -5,12 +5,35 @@ package io.embercrypt.client;
 final class Look {
     private static boolean enabled=true;
     static boolean split;
+    private static int override;
+    private static final String[] NAMES={"自动 · 随楼层","A · 月夜写实","B · 微缩童话","C · 暗黑奇幻","D · 暮色融合"};
+
+    static int fog(int tier){
+        return Dusk.resolve(tier,override).fog;
+    }
+
+    static void apply(int location,int tier){
+        Dusk p=Dusk.resolve(tier,override);
+        org.lwjgl.opengl.GL33C.glUniform4f(location,p.a,p.b,p.c,p.d);
+    }
 
     // At build time Patch wires this to the same action bar as DepthCue.
     private static void tip(String text){}
 
     static int key(int key,int mods){
-        if(key==296 && (mods & 14)==0){
+        // GLFW: Ctrl + F7 cycles; Ctrl + Shift + F7 jumps straight to Auto.
+        if(key==296 && (mods & 14)==2){
+            override=(mods&1)==0?(override+1)%NAMES.length:0;
+            String state="沉月光影  ·  "+NAMES[override];
+            System.getLogger("embercrypt.grade").log(System.Logger.Level.INFO,"Ctrl+F7 "+state);
+            tip(state);
+        }else if(key==296 && (mods & 14)==0){
+            if(WorldGrade.retry()){
+                enabled=true;
+                split=false;
+                tip("正在重试建筑光照 · 可在日志中检查启用状态");
+                return key;
+            }
             if(WorldGrade.blocked()){
                 tip("建筑光照不可用 · 请检查 embercrypt.grade 日志或启动参数");
                 return key;

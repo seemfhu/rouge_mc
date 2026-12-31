@@ -21,11 +21,18 @@ final class WorldGrade {
     private static final ByteBuffer MASK=ByteBuffer.allocateDirect(4);
     private static int shader, array, output, target, w, h;
     private static int checkedMain, checkedScene, checkedDepth;
-    private static int cameraLoc, baseLoc, tierLoc, qualityLoc;
+    private static int cameraLoc, baseLoc, tierLoc, qualityLoc, styleLoc;
     private static boolean failed, samplers;
 
     private static boolean activeReported, skippedReported;
     static boolean blocked(){return SKIP || failed;}
+    // A driver or pack can fail during reload. Retry on explicit input
+    // only, never compile a broken program on every frame.
+    static boolean retry(){
+        if(SKIP || !failed)return false;
+        skippedReported=failed=false;
+        return true;
+    }
     private static void skip(String reason){
         if(skippedReported)return;
         skippedReported=true;
@@ -77,6 +84,7 @@ final class WorldGrade {
         baseLoc=uniform("Base");
         tierLoc=uniform("Tier");
         qualityLoc=uniform("Quality");
+        styleLoc=uniform("Style");
     }
 
     private static void check() throws IOException {
@@ -92,7 +100,7 @@ final class WorldGrade {
         if(scene<=0 || depth<=0 || scene==depth || scene==output || depth==output){skip("missing scene or depth texture");return;}
         glGetBooleanv(0x0C23,MASK);
         if(MASK.get(0)==0 || MASK.get(1)==0 || MASK.get(2)==0 || MASK.get(3)==0){skip("masked channels");return;}
-        if(glGetError()!=0) return; // A stale error must not disable the pass for this session.
+        if(glGetError()!=0){skip("pre-existing OpenGL error");return;}
         if(shader==0) prepare();
 
         // DepthCue restores its own samplers. We borrow unit 0 from its shade map,
@@ -149,6 +157,7 @@ final class WorldGrade {
             glUniform3f(baseLoc,bx,by,bz);
             glUniform1i(tierLoc,tier);
             glUniform1i(qualityLoc,quality);
+            Look.apply(styleLoc,tier);
             glDrawArrays(4,0,3);
             check(); // Never replace the scene with an invalid temporary image.
             glBindFramebuffer(DRAW,main);

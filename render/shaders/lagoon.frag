@@ -4,6 +4,7 @@ uniform sampler2D Mirror;
 uniform float Time;
 uniform float Strength;
 uniform vec3 Weather; // storm, gust, sheet lightning
+uniform vec4 Style; // moonlight, storybook, dark fantasy, twilight
 uniform int LightCount;
 uniform vec4 Sources[3];
 uniform vec4 Radiance[3];
@@ -68,6 +69,21 @@ void main(){
     // pixel into the first wet texel. Reserve this subpixel edge for stone.
     if(d<.0005)discard;
 
+    // Blend the material parameters before shading. The bake, wave field
+    // and reflection taps are shared, even between two districts.
+    vec4 s=Style;
+    if(dot(s,vec4(1.))<.001)s=vec4(0.,0.,0.,1.);
+    // The live framebuffer is display-referred, unlike the HDR proofs.
+    vec3 deep=mat4x3(vec3(.038,.086,.142),vec3(.114,.519,.590),
+                     vec3(.074,.034,.134),vec3(.027,.149,.285))*s;
+    vec3 shallow=mat4x3(vec3(.047,.286,.351),vec3(.343,.861,.749),
+                        vec3(.139,.091,.337),vec3(.044,.474,.526))*s;
+    vec3 marine=mat4x3(vec3(.19,.75,1.),vec3(.32,1.,.86),
+                       vec3(.235,.30,1.),vec3(.05,.82,1.))*s;
+    vec3 saffron=mat4x3(vec3(1.,.42,.11),vec3(1.,.55,.24),
+                        vec3(1.,.153,.020),vec3(1.,.41,.097))*s;
+    float silver=dot(s,vec4(.91,.52,.48,.91));
+
     // The two wave trains run at different angles. Integer harmonics keep
     // the 128-second clock continuous. Facets align to the orthographic view.
     float t=Time*.049087385;
@@ -79,8 +95,8 @@ void main(){
     float ripple=sin(dot(p,vec2(-1.36,7.36))+t*51.+1.19*swell-.95*curl);
     float glint=sin(facet.y*1.36+facet.x*.57-t*71.+grain);
     float wave=.56*swell+.29*ripple+.15*glint;
-    float lane=sin(p.x*.186+p.y*.037+.098*swell+.054*curl);
-    float path=smoothstep(.56,.985,lane)*moon;
+    float lane=sin(p.x*.95+p.y*.077+.43*wave);
+    float path=smoothstep(.14,1.,lane)*moon;
     float crest=smoothstep(.46,.94,.61*ripple+.29*swell+.10*curl);
     float flash=crest*smoothstep(.54,.97,grain)*(.65+.35*glint);
     float shimmer=smoothstep(.83,.998,.59*ripple+.24*swell+.17*glint);
@@ -88,7 +104,7 @@ void main(){
     // Water plane stays anchored. Only reflected radiance refracts.
     // Calm banks, crisp nearby shapes, stormier open water.
     float calm=smoothstep(0.,2.9,d);
-    float windScale=.36+.56*calm+.68*Weather.x;
+    float windScale=(.36+.56*calm)*dot(s,vec4(1.04,.66,1.15,.93))+.68*Weather.x;
     vec2 offset=(vec2(.115*wave)+vec2(1.,-1.)*(.067*ripple+.051*glint))*windScale;
     vec2 reflected=uv+offset/128.;
     vec4 ref=texture(Mirror,reflected);
@@ -102,39 +118,47 @@ void main(){
     float shoal=1.-smoothstep(.04,2.85,d+.12*wave);
     float bend=sin(dot(water,vec2(4.51,-2.95))+t*19.+swell);
     float net=1.-smoothstep(.03,.24,abs(bend+.66*ripple));
-    vec3 bed=mix(vec3(.024,.066,.156),vec3(.033,.238,.361),.41+.17*wave+.22*lane);
-    bed=mix(bed,vec3(.029,.54,.531),.92*shoal);
-    bed+=vec3(.052,.214,.155)*net*shoal*(.63+.37*swell);
+    float skyband=.5+.5*sin(.39*p.x+.108*p.y+.34*curl+.21*swell);
+    float k=clamp(.17+.66*shoal+.13*wave+.16*skyband+.12*moon-.21*path,0.,1.);
+    vec3 bed=mix(deep,shallow,k*k);
+    bed+=marine*net*shoal*(.045+.116*moon)*(.63+.37*swell);
     // Moon shadow falls on the bed. Keep the reflected building's own
     // lighting separate to avoid darkening the same occlusion twice.
-    bed*=.54+.46*moon;
-    vec3 sky=vec3(.035,.107,.183)*(.71+.29*wave);
-    vec3 surface=bed+sky*(.49+.5*path);
-    vec3 mirror=ref.rgb*vec3(.91,.993,1.06)*(.955+.077*wave);
-    float visibility=mix(.77,.88,smoothstep(.78,1.27,Strength));
+    bed*=.59+.41*moon;
+    vec3 surface=bed+marine*(.008+.026*skyband)*(.71+.29*wave);
+    vec3 mirrorTint=mat4x3(vec3(.63,.75,.84),vec3(1.02,1.11,1.04),
+                           vec3(.73,.44,.74),vec3(.87,.99,1.06))*s;
+    vec3 mirror=ref.rgb*mirrorTint*(.955+.077*wave);
+    float visibility=dot(s,vec4(.86,.46,.78,.81))*(.91+.14*smoothstep(.78,1.27,Strength));
     visibility*=1.-.20*Weather.x;
     surface=mix(surface,mirror,wall*visibility*(.975-.18*shoal));
     surface+=bed*.13*wall;
-    surface=mix(surface,ref.rgb*(.83+.16*crest+.09*glint),hot);
-    // Taper reflected light along the wind direction.
+    // Tint only the baked lamp images. Keep the cool and warm light
+    // families distinct, and leave real-time spell colours alone.
+    vec3 lamp=mix(marine,saffron,smoothstep(-.22,.18,ref.r-ref.b));
+    surface=mix(surface,mix(ref.rgb,lamp*max(ref.r,ref.b),.43)*(.94+.16*crest+.09*glint),hot);
+    // Taper reflected light along the wind direction, reusing the same
+    // three taps for the coloured streaks in all four palettes.
     float run=.37+.49*grain+.14*glint;
     vec4 tail=texture(Mirror,reflected-vec2((1.22+.42*swell+.29*glint)/128.));
     trail+=tail.rgb*smoothstep(.74,.97,tail.a)*.57*run;
-    surface+=trail*(.145+.49*crest+.125*glint)*run;
-    surface+=vec3(.058,.144,.19)*path*(1.-.76*wall);
+    vec3 streak=mix(marine,saffron,smoothstep(-.14,.14,trail.r-trail.b));
+    trail=mix(trail,streak*max(trail.r,trail.b),.55);
+    surface+=trail*(.18+.52*crest+.14*glint)*run;
+    surface+=marine*(.09+.062*grain)*silver*path*(1.-.76*wall);
     // A broken ribbon of skylight on the open channel. Keep the lit
     // strokes short, with an unbroken darker band below façades.
-    float skyband=.5+.5*sin(.39*p.x+.108*p.y+.34*curl+.21*swell);
     float opening=(1.-.9*wall)*(1.-shoal)*(.41+.59*moon);
     float flank=smoothstep(.42,.94,skyband);
-    surface+=opening*(vec3(.016,.089,.108)*flank*(.58+.42*wave)
-             +vec3(.37,.68,.87)*crest*flank*(.19+.36*grain));
-    surface+=vec3(.73,.97,1.)*(flash*(.085+.22*moon+.74*path)
-              +shimmer*(.32+.52*path)*moon)*(1.-.57*wall);
+    vec3 skyLight=mix(marine,vec3(.78,.95,1.),.68);
+    surface+=opening*silver*flank*(marine*.059*(.58+.42*wave)
+             +skyLight*crest*(.16+.31*grain));
+    surface+=skyLight*(1.-.76*wall)*(silver*flash*(.085+.22*moon+.74*path)
+              +dot(s,vec4(.45,.79,.16,.74))*shimmer*(.31+.68*path)*moon);
     float edge=1.-smoothstep(.021,.085,d+.02*wave);
     float wash=1.-smoothstep(.018,.107,abs(d-.26-.11*swell-.057*ripple));
     float foam=(edge*.58+wash*.35*smoothstep(-.49,.62,bend))*(.46+.54*moon);
-    surface+=vec3(.31,.72,.77)*foam*(.60+.40*grain);
+    surface+=mix(marine,skyLight,.34)*foam*(.52+.36*grain);
     if(Weather.x>0.){
         // A moving swell steepens into foam as it meets the actual shore.
         // Keep the wave crests underneath actors and the solid breakwater.

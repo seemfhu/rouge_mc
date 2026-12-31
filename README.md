@@ -1,19 +1,16 @@
-# 烬石地牢 · 沉月光影 II
+# 烬石地牢 · 沉月光影 III
 
-**3.1.0-render.2 · 独立光影分支 · Minecraft Java 1.20.1 · Forge 47.x**
+**3.1.0-render.3 · 独立光影分支 · Minecraft Java 1.20.1 · Forge 47.x · Java 17**
 
-[新版测试包](dist/EmberCrypt-3.1.0-render.2-Forge-1.20.1.jar) · [上一版 render.1](dist/EmberCrypt-3.1.0-render.1-Forge-1.20.1.jar) · [六组对比图](docs/rendering-v2/) · [渲染源码与测试方法](render/) · [SHA-256](dist/SHA256SUMS)
+[下载 render.3 测试包](dist/EmberCrypt-3.1.0-render.3-Forge-1.20.1.jar) · [渲染源码、性能与验收](render/) · [SHA-256](dist/SHA256SUMS) · [render.2](dist/EmberCrypt-3.1.0-render.2-Forge-1.20.1.jar) · [render.1](dist/EmberCrypt-3.1.0-render.1-Forge-1.20.1.jar) · [上一版对比图](docs/rendering-v2/)
 
-这一版给树冠、屋檐、船帆和高墙补上方向光、遮蔽与灯光。花港保留夕阳色，风暴战场压暗远处的墙面。收窄水面碎光，减轻岸边的亮线与铺地过曝。沿用 3.1.0 的玩法、五张地图和全存档死亡保留物品规则。
+先备份存档。将 mods 中原有的 EmberCrypt 替换为上方测试包，只保留一个版本，联机时同步替换服务端。保留 3.1.0 的玩法、五层地图和全存档死亡保留物品规则。无需另装光影包。
 
-进地牢后按 **Ctrl + F8** 选均衡或精致，**Shift + F7** 进入同屏对比。左侧关建筑光照，右侧开，再按恢复全屏。**F7** 单独开关建筑光照。两侧都保留本版的水面与地面效果。若关闭了地形光影，先用 Shift + F8 打开。
+默认随楼层从黄昏走入深夜。第一层花港映着暖阳，第二层长堤渐暗，第三层船队点灯，第四层水城保留暖色摊灯和偏蓝的月光，第五层在深夜暴雨中开战。
 
-下图左侧为 render.1，右侧为 render.2。两版在同一镜头下离线绘制，使用包内地图生成器、光照数据和着色器。方块材质为示意，Forge 客户端实拍与帧率待验证。
-
-![樱津花港](docs/rendering-v2/Garden.jpg)
-![铜灯船队](docs/rendering-v2/Fleet.jpg)
-
-[白鹭长堤](docs/rendering-v2/Causeway.jpg) · [铜灯集市](docs/rendering-v2/Market.jpg) · [湖心王庭](docs/rendering-v2/Mooncourt.jpg) · [风暴之眼](docs/rendering-v2/Storm.jpg) · [render.1 和 3.1.0 的旧版对比](docs/rendering/)
+- 地牢内按 **Ctrl + F7** 循环切换自动、A 月夜写实、B 微缩童话、C 暗黑奇幻、D 暮色融合。**Ctrl + Shift + F7** 立即回到自动。第四层的蓝调 D 只在自动模式下出现，手动 D 可作对照。
+- **Ctrl + F8** 推荐先选均衡。若地形光影已关闭，按 **Shift + F8** 打开。**F7** 开关建筑光照，**Shift + F7** 左关右开同屏对比，双方共用地面和水反。**F9** 调泛光，**Shift + F9** 调水反。
+- 新旧版五层烘焙数据与水域边界已比对，着色器和切换已完成离屏及接口测试。真实 Forge 客户端和显卡帧率仍待验证。
 
 ---
 
