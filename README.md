@@ -1,8 +1,10 @@
-# 烬石地牢 3.0.3 · 火焰法师测试分支
+# 烬石地牢 3.0.4 · 火焰法师测试分支
 
-[下载 3.0.3 测试包](dist/EmberCrypt-3.0.3-Forge-1.20.1.jar) · [3.0.2](dist/EmberCrypt-3.0.2-Forge-1.20.1.jar) · [3.0.1](dist/EmberCrypt-3.0.1-Forge-1.20.1.jar) · [3.0.0](dist/EmberCrypt-3.0.0-Forge-1.20.1.jar) · [玩法、安装和构建说明](firemage/README.md) · [校验值](dist/SHA256SUMS) · [2.9.1 构建底包](firemage/reference/base.jar)
+[下载 3.0.4 测试包](dist/EmberCrypt-3.0.4-Forge-1.20.1.jar) · [3.0.3](dist/EmberCrypt-3.0.3-Forge-1.20.1.jar) · [3.0.2](dist/EmberCrypt-3.0.2-Forge-1.20.1.jar) · [3.0.1](dist/EmberCrypt-3.0.1-Forge-1.20.1.jar) · [3.0.0](dist/EmberCrypt-3.0.0-Forge-1.20.1.jar) · [玩法、安装和构建说明](firemage/README.md) · [校验值](dist/SHA256SUMS) · [2.9.1 构建底包](firemage/reference/base.jar)
 
-Minecraft Java 1.20.1 · Forge 47.x · Java 17。两端都升级到 3.0.3，同一个 mods 文件夹只保留一份 EmberCrypt。请先备份世界。
+Minecraft Java 1.20.1 · Forge 47.x · Java 17。两端都升级到 3.0.4，同一个 mods 文件夹只保留一份 EmberCrypt。请先备份世界。
+
+3.0.4 将火焰箭、追踪小火球、大火球与连锁闪电等表现接到已安装的铁魔法，地牢继续负责命中和伤害。迅咏缩短火球蓄力、降低持续施法耗蓝，怒火提高攻速并承担相应耗蓝，回响只缩短共鸣冷却。按 E 打开「形态」查看主击、法力与续航。修复水城远景仍在画面内就下沉、停下后又升起的问题。
 
 3.0.3「夜航归途」把无尽选择留在战场。正常返航或无尽落败后，才在船上结算，选择再战或结束。公开包调用已安装的 Skywake 0.10.0，需同时安装其依赖许愿喷泉。没有 Skywake 时只播放云雾。旧船景已经移除。金币和经验从头顶依次上浮，烈焰吐息接入铁魔法原生喷流和音效。
 

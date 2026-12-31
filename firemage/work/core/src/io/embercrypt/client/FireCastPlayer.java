@@ -69,6 +69,7 @@ final class FireCastPlayer {
         casts.clear();
     }
     static void reset(){
+        FireTrailPlayer.reset();
         stopAll();
         while(FireCasting.poll()!=null){}
         clock=waiting=0;
@@ -85,6 +86,7 @@ final class FireCastPlayer {
             return;
         }
         if(mc.m_91104_())return;
+        FireTrailPlayer.tick(f);
         waiting=0;
         clock++;
         for(var msg=FireCasting.poll();msg!=null;msg=FireCasting.poll()){

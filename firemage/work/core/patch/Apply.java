@@ -29,7 +29,7 @@ public class Apply {
         if(changed!=2)throw new IllegalStateException("Kit constructor mismatch");
         var vault=c.get(ROOT+"VaultNet");
         int protocol=0;
-        for(var m:vault.methods)for(var n:m.instructions)if(n instanceof LdcInsnNode l&&"37".equals(l.cst)){l.cst="41";protocol++;}
+        for(var m:vault.methods)for(var n:m.instructions)if(n instanceof LdcInsnNode l&&"37".equals(l.cst)){l.cst="42";protocol++;}
         if(protocol!=3)throw new IllegalStateException("Unexpected protocol "+protocol);
         // Show the XP remaining within this level, while preserving unspent awards in the ledger.
         for(var m:c.get(ROOT+"client/WaterHud").methods)for(var n:m.instructions.toArray())

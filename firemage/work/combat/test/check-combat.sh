@@ -13,6 +13,9 @@ import net.minecraft.world.entity.ai.attributes.*;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.level.Level;
 import net.minecraft.core.particles.*;
+import net.minecraft.network.FriendlyByteBuf;
+import net.minecraftforge.network.simple.SimpleChannel;
+import net.minecraftforge.network.PacketDistributor;
 
 class Combat {static void face(ServerPlayer p,Mob m){}}
 class FireCasting {
@@ -43,8 +46,8 @@ class FireBuild {
     int form,charge;
     boolean awake,recovering;
     Object combatCache;
-    int[] timers=new int[6],ranks=new int[21];
-    int lv(int i){return ranks[i];}
+    int[] timers=new int[6],levels=new int[21];
+    int lv(int i){return levels[i];}
 }
 class FireMana {
     float value=100,speed=1,power=1,cdr=0;
@@ -85,8 +88,7 @@ class Elements {
 }
 enum Skill { FIRE,LIGHTNING }
 class SkillBook {
-    static SkillBook provider(){return null;}
-    boolean impactParticles(ServerPlayer p,Skill k,double x,double y,double z,int n){return false;}
+    static MagicSchool provider(){return null;}
 }
 class ArcPacket{
     static int arcs;
@@ -129,6 +131,7 @@ class FireFightTest {
     }
     int particles;
     final ServerLevel world=new ServerLevel(){
+        public List<ServerPlayer> m_6907_(){return List.of(p);}
         public <T extends ParticleOptions> int m_8767_(T type,double a,double b,double c,int n,double g,double h,double i,double j){
             require(Double.isFinite(a+b+c));particles++;return 0;
         }
@@ -142,7 +145,7 @@ class FireFightTest {
     static void require(boolean v){if(!v)throw new AssertionError();}
     static void eq(double a,double b){if(Math.abs(a-b)>1e-3)throw new AssertionError("actual "+a+", expected "+b);}
     FireFightTest(int form){b.form=form;}
-    FireFightTest card(int id,int n){b.ranks[id]=n;return this;}
+    FireFightTest card(int id,int n){b.levels[id]=n;return this;}
     void step(int n){
         while(n-->0){
             particles=0;
@@ -180,7 +183,114 @@ class FireFightTest {
         eq(basic.cast.starts,0);eq(basic.cast.releases,0);eq(basic.cast.reports,30);
         System.out.println("PASS casting: channel continuity, one update per tick, free fallback, target loss, mana veto, orb release and clear");
     }
-    public static void main(String[] args){
+    static void rates()throws ReflectiveOperationException{
+        // Observe releases from the scheduler, not hits: rage can legitimately miss.
+        for(int form=0;form<=4;form++)for(float speed:new float[]{1,1.5f})for(int rage=0;rage<=1;rage++){
+            var f=new FireFightTest(form).card(20,rage);
+            f.mp.speed=speed;
+            double cost=0;
+            for(int i=0;i<300;i++){
+                f.mp.value=100;f.step(1);cost+=100-f.mp.value;
+            }
+            var r=FireRates.of(form,f.b.levels,f.mp.speed,FireCombat.streak(f.b));
+            double mult=rage>0?1.6:1;
+            double expected=switch(form){
+                case 1->20*mult/speed;
+                case 2->25*20./(speed==1?30:20);
+                case 3->18*mult/speed;
+                case 4->24*mult/speed;
+                default->0;
+            };
+            eq(expected,cost/15);eq(expected,r.costPerSecond());
+            eq(r.attack(),mult);
+            if(form==0){eq(r.rate(),20*mult/13);require(Double.isInfinite(r.sustain(0,0)));continue;}
+            if(form==2){eq(f.cast.releases,r.rate()*15);eq(r.windupTicks(),speed==1?30:20);}
+            else {
+                var state=f.b.combatCache;
+                var count=state.getClass().getDeclaredField("shotCount");
+                count.setAccessible(true);
+                eq(count.getInt(state),r.rate()*15);
+                eq(r.rate(),mult*(form==1?20./3:form==3?4:10));
+            }
+            eq(r.sustain(100,2),100/(expected-2));
+            require(Double.isInfinite(r.sustain(100,100)));
+            eq(r.sustain(0,2),0);
+        }
+        var warm=new FireFightTest(1).card(10,3);
+        warm.step(41);eq(FireCombat.streak(warm.b),41);
+        var hot=FireRates.of(1,warm.b.levels,1,41);
+        eq(hot.costPerSecond(),29);
+        warm.first.live=false;warm.step(1);eq(FireCombat.streak(warm.b),0);
+        var dense=new FireFightTest(4).card(9,3).card(20,1);
+        dense.step(20);eq(dense.mp.value,100-24*1.6);
+        eq(FireRates.of(4,dense.b.levels,1,1).rate(),19*1.6);
+        var heavy=new FireFightTest(2).card(13,3).card(20,1);
+        heavy.mp.speed=1.5f;heavy.step(28);eq(heavy.cast.releases,0);
+        heavy.step(1);eq(heavy.cast.releases,1);
+        var echo=new FireFightTest(3).card(14,1).card(16,1);
+        echo.mp.cdr=.3f;echo.step(1);eq(echo.b.timers[0],42);eq(echo.b.timers[2],28);
+        for(int form:new int[]{1,3,4}){
+            var fallback=new FireFightTest(form);
+            fallback.mp.value=0;fallback.step(1);fallback.mp.value=31;
+            fallback.step(12);eq(fallback.mp.value,31);eq(fallback.cast.active,0);
+            fallback.step(1);require(fallback.mp.value<31);eq(fallback.cast.active,form);
+        }
+        System.out.println("PASS FireRates: 20 controlled 15s trials, haste, rage, costs, effective ICDs, warm-up and free-arrow recovery");
+    }
+    static class Wire extends FriendlyByteBuf{
+        final ArrayDeque<Integer> values=new ArrayDeque<>();
+        public FriendlyByteBuf m_130130_(int n){values.add(n);return this;}
+        public int m_130242_(){return values.remove();}
+    }
+    static class Visuals extends SimpleChannel{
+        int packets;
+        int[] counts=new int[5];
+        @Override public <M> void send(PacketDistributor.PacketTarget t,M payload){
+            var packet=(FireTrails.Batch)payload;
+            Wire wire=new Wire();
+            packet.write(wire);
+            var copy=FireTrails.Batch.read(wire);
+            require(wire.values.isEmpty()&&copy.room()==2&&copy.traces().size()==packet.traces().size());
+            packets++;
+            for(int i=0;i<copy.traces().size();i++){
+                var u=packet.traces().get(i);var v=copy.traces().get(i);
+                require(u.id()==v.id()&&u.kind()==v.kind());
+                double max=.5/256;
+                require(Math.abs(u.x0()-v.x0())<=max&&Math.abs(u.y0()-v.y0())<=max&&Math.abs(u.z0()-v.z0())<=max);
+                require(Math.abs(u.x()-v.x())<=max&&Math.abs(u.y()-v.y())<=max&&Math.abs(u.z()-v.z())<=max);
+                counts[v.kind()]++;
+            }
+        }
+    }
+    static void effects(){
+        var wire=new Visuals();
+        FireTrails.register(wire);
+        for(int form:new int[]{0,1,2,3,4}){
+            var f=new FireFightTest(form);
+            int start=wire.packets;Arrays.fill(wire.counts,0);
+            f.step(38);
+            require(wire.packets-start<=38);
+            if(form==0||form==4)require(wire.counts[0]>0&&wire.counts[1]==0);
+            if(form==1)require(wire.counts[1]>0&&wire.counts[0]==0);
+            if(form==2)require(wire.counts[2]>0&&wire.counts[4]==1);
+            if(form==3)require(wire.counts[3]>0&&wire.counts[1]==0);
+        }
+        var f=new FireFightTest(0).card(14,1);
+        f.step(3);eq(f.first.hits,2);eq(f.first.total,12);
+        var packed=new FireTrails(-20,55,24999990);
+        for(int n=1;n<=105;n++)packed.add(n,0,-20.1,55.349,24999990.75,-22.971,54.56,24999989.493);
+        int before=wire.counts[0];packed.send(f.p,EmberCrypt.journey);eq(wire.counts[0]-before,96);
+        for(int count:new int[]{-1,0,97}){
+            var buf=new Wire();
+            for(int k=0;k<6;k++)buf.m_130130_(0);
+            buf.m_130130_(count);
+            try{FireTrails.Batch.read(buf);throw new AssertionError("oversize");}
+            catch(IllegalArgumentException expected){}
+        }
+        System.out.println("PASS visual transport: same-tick batching, packed negative and large coordinates, caps, model selection and single damage path");
+    }
+    public static void main(String[] args)throws Exception{
+        rates();
         casting();
         FireFightTest breath=new FireFightTest(3).card(9,3).card(10,3);
         breath.b.awake=true;breath.step(1);
@@ -233,9 +343,13 @@ class FireFightTest {
             FireCombat.clear(f.p,f.b);
             for(Mob m:f.guards)eq(((Guard)m).armor.amount(),0);
         }
+        effects();
         System.out.println("PASS FireCombat: mana switching, attack timings, effects, armor, crit, chain caps, cancellation, four awakened stress cases");
     }
 }
 JAVA
-java -XX:TieredStopAtLevel=1 -m jdk.compiler/com.sun.tools.javac.Main -encoding UTF-8 -proc:none -source 17 -target 17 -cp reference/base.jar:source/build/api -d "$dir" "$dir/FireFightTest.java" work/combat/src/io/embercrypt/*.java
-java -Xverify:all -cp "$dir":reference/base.jar:source/build/api io.embercrypt.FireFightTest
+src=()
+if [ -z "${1:-}" ];then src+=(work/combat/src/io/embercrypt/*.java); fi
+cp="${1:-reference/base.jar}:source/build/api"
+java -XX:TieredStopAtLevel=1 -m jdk.compiler/com.sun.tools.javac.Main -encoding UTF-8 -proc:none -source 17 -target 17 -cp "$cp" -d "$dir" "$dir/FireFightTest.java" "${src[@]}"
+java -Xverify:all -cp "$dir:$cp" io.embercrypt.FireFightTest

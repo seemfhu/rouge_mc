@@ -13,7 +13,7 @@ public final class FireView {
     private static SimpleChannel network;
     private static volatile FireView last;
     public int origin,offer,form,charge,token,coins,price,level,xp,pending;
-    public int waiting;
+    public int waiting,streak;
     public boolean autoDraft,deferred,queued;
     public boolean awake,shopping,near,canOpen,nativeMana,recovering,premium;
     public float mana,max,power,regen,cdr,speed,crit,critDmg;
@@ -21,13 +21,14 @@ public final class FireView {
     public int lv(int id){return id>=0&&id<levels.length?levels[id]:0;}
     public int[] resonances(){return FireBuild.resonanceIds(levels);}
     public static FireView current(){return last;}
-    static void reset(){last=null;FireCasting.reset();}
+    static void reset(){last=null;FireCasting.reset();FireTrails.clear();}
     public void act(int code){
         if(code>=0&&code<=17&&this==last&&VaultNet.online())VaultNet.act(ACTION+code,token);
     }
     static void register(SimpleChannel channel){
         network=channel;
         FireCasting.register(channel);
+        FireTrails.register(channel);
         channel.registerMessage(13,FireView.class,FireView::encode,FireView::read,(msg,handle)->{
             var ctx=handle.get();
             ctx.enqueueWork(()->{last=msg;});
@@ -42,7 +43,7 @@ public final class FireView {
         this.origin=origin;this.offer=offer;token=b.ticket();form=b.form;charge=b.charge;
         awake=b.awake;shopping=b.shopping;pending=b.pending;
         coins=b.coins();price=b.refreshPrice();level=b.level();xp=b.xp()%Blessings.GOAL;premium=b.premium();
-        waiting=b.waiting();autoDraft=b.autoDraft;deferred=b.deferred;queued=b.queued;
+        streak=FireCombat.streak(b);waiting=b.waiting();autoDraft=b.autoDraft;deferred=b.deferred;queued=b.queued;
         near=eligible;canOpen=eligible&&offer==0&&!shopping;
         mana=mp.mana();max=mp.max();power=mp.power();regen=mp.regen();cdr=mp.cdr();speed=mp.speed();
         nativeMana=mp.nativeMana();recovering=b.recovering;crit=b.crit;critDmg=b.critDmg;
@@ -57,6 +58,7 @@ public final class FireView {
         for(int i:timers)buf.m_130130_(i);
         buf.m_130130_(hand.length);
         for(int i:hand)buf.m_130130_(i);
+        buf.m_130130_(streak);
     }
     static FireView read(FriendlyByteBuf buf){
         FireView v=new FireView();
@@ -72,7 +74,7 @@ public final class FireView {
         v.levels=ints(buf,FireCard.COUNT);v.timers=ints(buf,6);
         int n=buf.m_130242_();
         if(n<0||n>3||v.form<0||v.form>4)throw new IllegalArgumentException("Invalid fire hand");
-        v.hand=ints(buf,n);
+        v.hand=ints(buf,n);v.streak=buf.m_130242_();
         for(int id:v.hand)if(id<0||id>=FireCard.COUNT)throw new IllegalArgumentException("Invalid card");
         return v;
     }

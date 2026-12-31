@@ -2,7 +2,7 @@
 # Invoke from firemage/ after building the normal integration.
 set -euo pipefail
 src="${1:?Supply the local Skywake 0.10.0 jar}"
-jar="output/EmberCrypt-3.0.3-Forge-1.20.1.jar"
+jar="output/EmberCrypt-3.0.4-Forge-1.20.1.jar"
 target="${jar%.jar}-LocalSkywake.jar"
 d=$(mktemp -d build/ship-kit.XXXXXXXX)
 trap 'rm -rf "$d"' EXIT

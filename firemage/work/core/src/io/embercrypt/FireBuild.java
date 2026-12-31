@@ -25,7 +25,7 @@ public final class FireBuild extends Blessings {
     long ticked=Long.MIN_VALUE;
     private static final Card[] PASS={Card.CHANCE,Card.CRIT,Card.HEART,Card.MEND};
     public int lv(int index){return index>=0&&index<levels.length?levels[index]:0;}
-    public int range(){return recovering?16:switch(form){case 1,4->18;case 2->20;case 3->9+2*lv(10);default->16;};}
+    public int range(){return FireRates.reach(recovering?0:form,levels);}
     @Override int rank(Card card){
         if(data==null)return super.rank(card);
         for(int i=0;i<PASS.length;i++)if(PASS[i]==card)return lv(i);
@@ -72,7 +72,8 @@ public final class FireBuild extends Blessings {
         if(id<0||id>=levels.length)return false;
         if(id==3&&lv(3)==3)return wounded;
         if(lv(id)>=FireCard.cap(id))return false;
-        if(id>=9&&id<=13)return form!=0;
+        if(id==7)return resonanceIds(levels).length>0;
+        if(id>=8&&id<=13)return form!=0;
         if(id==20)return awake&&lv(0)==5;
         return true;
     }

@@ -117,9 +117,9 @@ public final class FireMana {
     public float cdr() {
         float raw = (linked?stat(API.cooldown,1):1) + .06f*build.lv(7);
         // Iron's 1.20.1 soft cap starts at 75%. Leave an actual cooldown even on extreme gear.
-        return Math.min(.9f,raw<=1.75f ? raw-1 : 1-.0625f/(raw-1.5f));
+        return Math.max(-1,Math.min(.9f,raw<=1.75f ? raw-1 : 1-.0625f/(raw-1.5f)));
     }
-    public float speed() { return Math.max(.1f,(linked?stat(API.haste,1):1) + .1f*build.lv(8)); }
+    public float speed() { return Math.min(4,Math.max(.1f,(linked?stat(API.haste,1):1) + .1f*build.lv(8))); }
 
     public float mana() {
         if (!linked) return Math.min(max(),Math.max(0,build.reserve));

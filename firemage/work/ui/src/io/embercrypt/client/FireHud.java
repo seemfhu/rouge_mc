@@ -45,9 +45,13 @@ final class FireHud {
         int tenth=round(value*10);
         return tenth%10==0?""+tenth/10:""+(tenth/10f);
     }
+    static String value(double value){
+        long cents=round(value*100);
+        return cents%100==0?Long.toString(cents/100):Double.toString(cents/100.);
+    }
     static String time(FireView v,int id){
         int t=v.timers[id-14];
-        return t>0?decimal(((t+1)/2)/10f)+" 秒":"就绪";
+        return t>0?value(t/20.)+" 秒":"就绪";
     }
     static String rank(FireView v,int id){
         return v.lv(id)+"/"+cap(id);
@@ -399,12 +403,14 @@ final class FireHud {
         frame(g,a,cy,mid,ch,BASE,EDGE);
         var v=match(VaultNet.frame());
         if(v==null){center(g,cx,cy+ch/2-4,"同步构筑中",SKY);return;}
-        center(g,cx,cy+6,fit(form(v.form,v.awake),mid-6),v.awake?GOLD:HEAT);
-        center(g,cx,cy+18,fit((v.nativeMana?"铁魔法":"本局法力")+"  "+mana(v),mid-6),SKY);
-        String help=v.form==0?"到集市进阶  ·  30 金":v.form==2?"回到 25 法力后蓄力":"回蓝至 30% 继续施法";
-        if(ch>=60)center(g,cx,cy+30,fit(help,mid-6),MINT);
-        if(ch>=72)center(g,cx,cy+42,fit("共鸣  "+v.resonances().length+"/3  ·  通用法强 "+pct(v.power),mid-6),WHITE);
-        if(ch>=84)center(g,cx,cy+54,fit("缺蓝时使用免费火焰箭",mid-6),DIM);
+        int active=v.recovering?0:v.form;
+        var live=FireRates.of(active,v.levels,v.speed,v.streak);
+        String title=v.recovering?"火焰箭 · 回蓝":form(active,v.awake);
+        String summary=active==2?"蓄力 "+value(live.windupTicks()/20.)+"秒":value(live.rate())+" 次/秒";
+        center(g,cx,cy+5,fit(title+"  "+mana(v),mid-6),v.awake?GOLD:HEAT);
+        center(g,cx,cy+16,fit(summary+"  "+(active==0?"免费":value(live.costPerSecond())+" 蓝/秒"),mid-6),SKY);
+        if(ch>=57)center(g,cx,cy+27,fit("攻速 "+(active==2?"蓄力独立":pct((float)live.attack()))+"  ·  形态页详情",mid-6),MINT);
+        if(ch>=68)center(g,cx,cy+38,fit((v.nativeMana?"铁魔法":"本局法力")+"  ·  共鸣 "+v.resonances().length+"/3",mid-6),WHITE);
         if(VaultNet.frame().endless()==0)
             s.button(g,a+4,cy+ch-19,mid-8,16,"祝福 · "+policy(v),v.autoDraft?MINT:WHITE,false,()->{
                 var current=match(VaultNet.frame());
@@ -428,10 +434,15 @@ final class FireHud {
     };
     static final String[] SOURCES={"所有主击、灼烧共鸣","焚地共鸣、部分形态天赋","焰涌共鸣、吐息天赋","引燃共鸣","高温共鸣"};
     static String effect(FireView v,int id,int rank){
+        if(v.form==1&&id==20&&v.lv(11)>0)return desc(v.form,id,rank).replace("±12°","±"+(12-3*v.lv(11))+"°");
+        if(v.form==1&&v.lv(20)>0){
+            if(id==11)return "怒火中烧生效时不追踪，转为收束弹道。偏移降至±"+(12-3*rank)+"°";
+            if(id==21)return "背后环绕两枚火种，每4发协同射出两枚4伤散射弹";
+        }
         String text=desc(v.form,id,rank);
         if(!resonance(id))return text;
         int base=FireText.seconds(id);
-        int ticks=max(1,round(base*20*(1-v.cdr)));
+        int ticks=FireRates.cooldownTicks(id,v.cdr);
         String seconds=ticks%20==0?Integer.toString(ticks/20):Float.toString(ticks/20f);
         return text.replace("冷却"+base+"秒","冷却"+seconds+"秒");
     }
@@ -479,6 +490,49 @@ final class FireHud {
         }
         return v.lv(id)==0?"预览  ·  尚未获得":"本局生效  ·  "+rank(v,id);
     }
+    // The active form gets a live ledger instead of the shop's base-value text.
+    // Always list primary shots only: bonus missiles, splits and crit refunds
+    // depend on the next target and are never part of the advertised cost.
+    static String[][] liveRows(FireView v){
+        var r=FireRates.of(v.form,v.levels,v.speed,v.streak);
+        String cost=value(r.costPerSecond())+" /秒";
+        if(r.costPerCast()>0)cost=value(r.costPerCast())+" /发  ·  "+cost;
+        double duration=r.sustain(v.mana,v.regen);
+        String estimate=Double.isInfinite(duration)?"可持续":"约 "+value(duration)+" 秒";
+        String unit=switch(v.form){case 3 -> " 次";case 4 -> " 支";default -> " 发";};
+        List<String[]> rows=new ArrayList<>();
+        rows.add(new String[]{"主击频率",value(r.rate())+unit+"/秒"});
+        if(v.form==2){
+            rows.add(new String[]{"实际蓄力",value(r.windupTicks()/20.)+" 秒"});
+            rows.add(new String[]{"咏速",pct((float)r.cast())+" · 攻速不加成"});
+        }else{
+            rows.add(new String[]{"攻速倍率",pct((float)r.attack())});
+            if(v.form>0)rows.add(new String[]{"咏速",pct((float)r.cast())+" · 降低耗蓝"});
+        }
+        rows.add(new String[]{"施法耗蓝",v.form==0?"免费":cost});
+        rows.add(new String[]{"法力回复",value(v.regen)+" /秒"});
+        if(v.form>0)rows.add(new String[]{"当前续航",v.recovering?"回蓝中":estimate});
+        rows.add(new String[]{"主击火伤",value(FireRates.primary(v.form,v.levels)*v.power)+"  ·  "+FireRates.reach(v.form,v.levels)+"格"});
+        rows.add(new String[]{"共鸣冷缩",pct(v.cdr)});
+        return rows.toArray(String[][]::new);
+    }
+    static void ledger(GuiGraphics g,FireView v,int x,int y,int w,int h){
+        String[][] rows=liveRows(v);
+        int cx=x+w/2;
+        center(g,cx,y+6,fit(form(v.form,v.awake)+"  ·  "+(v.recovering?"待恢复":"实战属性"),w-10),HEAT);
+        int pitch=min(17,(h-33)/rows.length);
+        int top=y+17+max(0,(h-33-rows.length*pitch)/2);
+        for(int i=0;i<rows.length;i++){
+            int line=top+pitch*i+(pitch-8)/2;
+            if((i&1)==0)box(g,x+3,line-1,w-6,10,0xff152f46);
+            label(g,x+7,line,rows[i][0],DIM);
+            String val=fit(rows[i][1],w-width(rows[i][0])-18);
+            label(g,x+w-7-width(val),line,val,i==0?HEAT:i==5?MINT:WHITE);
+        }
+        String note=v.recovering?"火焰箭  "+value(FireRates.of(0,v.levels,v.speed,0).rate())+" 发/秒 · 免费":
+            v.form==0?"每击叠1层灼烧 · 不计暴击":"不计暴击、易伤和触发回蓝";
+        center(g,cx,y+h-13,fit(note,w-8),MINT);
+    }
     static void cards(TacticalScreen s,GuiGraphics g,int x,int y,int w,int h){
         var v=match(VaultNet.frame());
         if(v==null){center(g,x+w/2,y+h/2-4,"同步构筑中",SKY);return;}
@@ -504,6 +558,7 @@ final class FireHud {
         int id=list.get(s.row),tone=color(id),size=h>=142?27:18;
         frame(g,a,y,right,h,BASE,EDGE);
         box(g,a+3,y+1,right-6,1,tone);
+        if(id==22+v.form){ledger(g,v,a,y,right,h);return;}
         seal(g,cx-size/2,y+6,size,emblem(id),tone);
         String tag=id>=27?"火法 · 异常":id>=22?id==22?"火法 · 基础":"火法 · 进阶":tags(v.form,id);
         String detail=id>=27?NOTES[id-27]:id>=22?basic(id-22):effect(v,id,max(1,level(v,id)));

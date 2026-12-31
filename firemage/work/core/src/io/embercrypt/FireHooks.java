@@ -80,8 +80,9 @@ final class FireHooks {
     }
     private static CombatStats stats(ServerPlayer p,FireBuild b,FireMana mp){
         int id=b.recovering?0:b.form;
-        int base=switch(id){case 1->4;case 2->45;case 3,4->5;default->6;};
-        int interval=switch(id){case 1->3;case 2->30;case 3->5;case 4->2;default->13;};
+        float base=FireRates.primary(id,b.levels);
+        var rates=FireRates.of(id,b.levels,mp.speed(),FireCombat.streak(b));
+        int interval=Math.max(1,(int)Math.round(20/rates.rate()));
         var result=Criticals.totals(p,new CombatStats(Weapon.SPELL,Doctrine.NONE,
             Math.round(100*base*mp.power()),b.range()*100,interval,b.critChance(),150+b.critDamage(),
             0,0,0,0,true,false));

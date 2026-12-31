@@ -20,6 +20,9 @@ import static java.lang.Math.*;
  */
 public final class FireCombat {
     private FireCombat(){}
+    static int streak(FireBuild b){
+        return b.form==1&&b.combatCache instanceof State s&&s.casting==1?s.streak:0;
+    }
     public static void tick(ServerPlayer p,FireBuild b,FireMana mana,List<Mob> guards){
         Journey run=EmberCrypt.current(p.m_284548_());
         if(run==null||run.phase()!=Journey.Phase.COMBAT||!Encounter.inCourt(run,p)||!Raid.valid(p)){
@@ -85,6 +88,7 @@ public final class FireCombat {
     private enum KindOf { SPARK, BURST, EXTRA, SPLINTER, ORB, DROP, ALSO, METEOR }
     private static final class Flight {
         final KindOf type;
+        final int visual=FireTrails.nextId();
         final double speed;
         final float damage;
         double x,y,z,tx,ty,tz;
@@ -112,19 +116,24 @@ public final class FireCombat {
         final FireMana mana;
         final State state;
         final List<Mob> guards;
-        final double x,y,z,speed;
+        final double x,y,z;
         final boolean rage;
+        final FireTrails visuals;
         final ThreadLocalRandom random=ThreadLocalRandom.current();
         int particles=22,flashes=5,bursts=2;
         Frame(ServerPlayer p,Journey r,FireBuild b,FireMana mp,State s,List<Mob> guards){
             player=p;run=r;build=b;mana=mp;state=s;this.guards=guards;
             x=p.m_20185_();y=p.m_20186_();z=p.m_20189_();
             rage=b.lv(20)>0;
-            speed=max(.1,min(4,mp.speed()*(rage?1.6:1)));
+            visuals=new FireTrails(x,y,z);
         }
         int rank(int id){return build.lv(id);}
         Mark mark(Mob m){return state.marks.computeIfAbsent(m,key->new Mark());}
-        double jitter(){return rage?toRadians(random.nextDouble(-12,12)):0;}
+        double jitter(){
+            if(!rage)return 0;
+            int angle=build.form==1&&!build.recovering?12-3*rank(11):12;
+            return toRadians(random.nextDouble(-angle,angle));
+        }
         boolean alive(Mob m){return m!=null&&m.m_6084_()&&m.m_9236_()==player.m_284548_();}
         boolean visible(Mob m){return alive(m)&&guards.contains(m);}
         Mob near(double cx,double cz,double radius,Mob skip){
@@ -148,7 +157,7 @@ public final class FireCombat {
             return best;
         }
         void spark(double a,double b,double c,int count,double width){
-            if(particles--<=0)return;
+            if(particles--<=0||visuals.embers(a,b,c,count,width))return;
             player.m_284548_().m_8767_(ParticleTypes.f_123744_,a,b,c,count,width,width*.65,width,.012);
         }
         void ring(double a,double b,double c,double radius,int points){
@@ -195,6 +204,7 @@ public final class FireCombat {
             if(next==ORB_RELEASE)FireCasting.release(player,2);
             else if(next==3)FireCasting.update(player,3,FireCasting.cone(state.breathYaw,halfAngle(),breathRange()));
             else FireCasting.update(player,state.casting);
+            visuals.send(player,run);
         }
 
         private static final int ORB_RELEASE=-1;
@@ -203,22 +213,30 @@ public final class FireCombat {
          * never consumes the reservation, and no bolt can slip into a cast. */
         int attack(){
             int form=build.form;
-            float cost=switch(form){case 1->3;case 2->25;case 3->.9f;case 4->1.2f;default->0;};
-            if(form==0||form==2)build.recovering=mana.mana()+1e-5<cost;
-            else if(mana.mana()+1e-5<cost)build.recovering=true;
-            else if(mana.mana()+1e-5>=mana.max()*.3)build.recovering=false;
-            if(build.recovering)form=0;
+            float cast=mana.speed(),available=mana.mana();
+            FireRates rates=FireRates.of(form,build.levels,cast,state.streak+1);
+            float cost=rates.debit();
+            if(form==0||form==2)build.recovering=available+1e-5<cost;
+            else if(available+1e-5<cost)build.recovering=true;
+            else if(available+1e-5>=mana.max()*.3)build.recovering=false;
+            if(build.recovering){
+                form=0;
+                rates=FireRates.of(0,build.levels,cast,0);
+            }
             if(form!=2){state.windup=0;build.charge=0;}
-            double reach=switch(form){case 1,4->18;case 2->20;case 3->breathRange();default->16;};
+            double reach=FireRates.reach(form,build.levels);
             Mob target=null;
             for(Mob m:guards)if(alive(m)&&player.m_20280_(m)<=sq(reach)){target=m;break;}
-            state.delay=max(-.999,state.delay-1);
+            state.delay=max(-1,state.delay-1);
             if(target==null){
                 state.streak=0;state.windup=0;build.charge=0;state.anchor=null;
-                state.delay=max(0,state.delay);
+                state.delay=max(1,state.delay);
                 return 0;
             }
             Combat.face(player,target);
+            // A pending free bolt's recovery is not channel time. Do not charge
+            // for it or warm up the barrage before the first paid attack.
+            if(form!=0&&state.casting==0&&state.delay>1e-5)return 0;
             if(form==3){
                 if(state.casting!=3)state.breathYaw=player.m_146908_();
                 else{player.m_146922_(state.breathYaw);player.m_5616_(state.breathYaw);}
@@ -230,7 +248,7 @@ public final class FireCombat {
                 for(int side=-1;side<=1;side+=2)spark(x-cos(a)-side*sin(a)*.9,y+1.5+side*sin(state.age*.25)*.45,z-sin(a)+side*cos(a)*.9,2,.08);
             }
             if(form==3||form==4){
-                if(!mana.spend(cost)){build.recovering=true;return 0;}
+                if(!mana.spend(cost)){state.streak=0;build.recovering=true;return 0;}
                 state.streak++;
             }
             // Breath/rain have already paid this tick. Barrage holds the pose
@@ -242,45 +260,44 @@ public final class FireCombat {
                 Combat.face(player,target);
             }
             if(form==0){
-                launch(KindOf.SPARK,target,6,0);
-                state.delay+=13/speed;
+                launch(KindOf.SPARK,target,FireRates.primary(0,build.levels),0);
+                state.delay+=20/rates.rate();
             }else if(form==1){
                 if(state.streak==1)state.shotCount=0;
-                double bonus=1+.15*rank(10)*min(1,(state.streak-1)/40.);
                 do{
-                    if(!mana.spend(cost)){build.recovering=true;state.delay=1;return 0;}
+                    if(!mana.spend(cost)){state.streak=0;build.recovering=true;state.delay=1;return 0;}
                     ++state.shotCount;
-                    launch(KindOf.BURST,target,4,0);
+                    launch(KindOf.BURST,target,FireRates.primary(1,build.levels),0);
                     if(rank(9)>0)launch(KindOf.EXTRA,target,rank(9),.52);
                     if(build.awake&&state.shotCount%4==0){
                         launch(KindOf.EXTRA,target,4,-1.1);
                         launch(KindOf.EXTRA,target,4,1.1);
                     }
-                    state.delay+=max(.5,3/(speed*bonus));
+                    state.delay+=20/rates.rate();
                 }while(state.delay<=1e-6);
             }else if(form==2){
                 state.delay=0;
-                double total=30*(1+.15*rank(13));
-                state.windup+=speed;
-                build.charge=(int)min(100,100*state.windup/total);
+                if(state.windup==0)FireIronEffects.charge(player);
+                state.windup+=1./rates.windupTicks();
+                build.charge=(int)min(100,100*state.windup+1e-6);
                 if((state.age&1)==0)ring(x,y+.13,z,.5+build.charge*.009,7);
                 spark(x,y+1.85,z,3,.1+build.charge*.002);
-                if(state.windup+1e-6>=total){
+                if(state.windup+1e-6>=1){
                     boolean released=mana.spend(cost);
-                    if(released)launch(KindOf.ORB,target,45*(1+.35*rank(13)),0);
+                    if(released)launch(KindOf.ORB,target,FireRates.primary(2,build.levels),0);
                     else build.recovering=true;
                     build.charge=0;state.windup=0;
                     return released?ORB_RELEASE:0;
                 }
             }else if(form==3){
                 breathe(reach,target);
-                state.delay+=5/speed;
+                state.delay+=20/rates.rate();
             }else{
-                // At high cast speeds the rain may generate several arrows
+                // At high attack speeds the rain may generate several arrows
                 // per tick. Keep the fractional interval instead of rounding.
                 do{
                     shower(target);
-                    state.delay+=20./((10+3*rank(9))*speed);
+                    state.delay+=20/rates.rate();
                 }while(state.delay<=1e-6);
             }
             return form;
@@ -295,7 +312,7 @@ public final class FireCombat {
             state.shots.add(new Flight(kind,startX,startY,startZ,startX+dx*cos(theta)-dz*sin(theta),mid(target),
                     startZ+dz*cos(theta)+dx*sin(theta),v,rage?null:target,(float)damage));
             if(kind!=KindOf.EXTRA&&!rage)SpellFlash.cast(player,run,target,Skill.FIRE,startX,startY,startZ,v);
-            spark(startX,startY,startZ,kind==KindOf.ORB?10:2,.09);
+
         }
 
         boolean move(Flight f){
@@ -313,13 +330,19 @@ public final class FireCombat {
             double dx=f.tx-f.x,dy=f.ty-f.y,dz=f.tz-f.z;
             double dist=sqrt(dx*dx+dy*dy+dz*dz);
             double t=dist<=f.speed?1:f.speed/dist;
-            if(f.heavy())spark(f.x+dx*t*.5,f.y+dy*t*.5,f.z+dz*t*.5,7,.24);
+            double ox=f.x,oy=f.y,oz=f.z;
             f.x+=dx*t;f.y+=dy*t;f.z+=dz*t;
-            spark(f.x,f.y,f.z,f.heavy()?8:f.fall()?2:3,f.heavy()?.27:.09);
+            int model=switch(f.type){
+                case ORB,METEOR -> FireTrails.LARGE;
+                case BURST,EXTRA,SPLINTER -> FireTrails.SMALL;
+                default -> FireTrails.ARROW;
+            };
+            visuals.add(f.visual,model,ox,oy,oz,f.x,f.y,f.z);
             if(t<1)return false;
             Mob m=f.target!=null?f.target:near(f.x,f.z,f.fall()?.8:.68,null);
             if(f.type==KindOf.ORB){
                 double radius=4+rank(9);
+                visuals.add((int)radius,FireTrails.BLAST,f.x,f.y,f.z,f.x,f.y-.6,f.z);
                 burst(Kind.BLAST,f.x,f.y-.6,f.z,radius);
                 nova(f.x,f.z,radius,f.damage,true);
                 if(rank(10)>0)state.blasts.add(new Blast(f.x,f.y-.8,f.z,radius,state.age+10,f.damage*.2f*rank(10)));
@@ -329,6 +352,7 @@ public final class FireCombat {
                     state.blasts.add(new Blast(f.x+cos(theta)*2.95,f.y-.8,f.z+sin(theta)*2.95,2,state.age+8+i%3,12));
                 }
             }else if(f.type==KindOf.METEOR){
+                visuals.add(4,FireTrails.BLAST,f.x,f.y,f.z,f.x,f.y-.6,f.z);
                 burst(Kind.BLAST,f.x,f.y-.6,f.z,4);
                 nova(f.x,f.z,4,30,false);
             }else if(f.type==KindOf.DROP){
@@ -355,7 +379,7 @@ public final class FireCombat {
             }
         }
 
-        int breathRange(){return 9+2*rank(10);}
+        int breathRange(){return FireRates.reach(3,build.levels);}
         int halfAngle(){return 30+10*rank(9)+(build.awake?15:0);}
         void breathe(double reach,Mob first){
             double half=toRadians(halfAngle());
@@ -391,7 +415,7 @@ public final class FireCombat {
             for(Mob m:guards)if(alive(m)&&d2(m,x,z)<=sq(reach)
                     &&abs(turn(atan2(m.m_20189_()-z,m.m_20185_()-x)-best))<=half){
                 Mark e=mark(m);
-                if(hit(m,5*(1+.05f*rank(11)*e.baked),true)){
+                if(hit(m,FireRates.primary(3,build.levels)*(1+.05f*rank(11)*e.baked),true)){
                     e.baked=min(5,e.baked+1);e.roast=20;
                     if(rank(12)>0&&alive(m)){
                         e.armorHeat=60;
@@ -433,7 +457,7 @@ public final class FireCombat {
             double theta=jitter(),dx=cx-x,dz=cz-z;
             double tx=x+dx*cos(theta)-dz*sin(theta),tz=z+dz*cos(theta)+dx*sin(theta);
             if(type==KindOf.METEOR)ring(tx,cy-.75,tz,4,8);
-            state.shots.add(new Flight(type,tx-1,cy+7,tz-.5,tx,cy,tz,1.55,rage?null:follow,5));
+            state.shots.add(new Flight(type,tx-1,cy+7,tz-.5,tx,cy,tz,1.55,rage?null:follow,FireRates.primary(4,build.levels)));
         }
 
         /** Damage events, not attempted shots, are the only triggers. No area,
@@ -468,7 +492,7 @@ public final class FireCombat {
             for(int i=0;i<6;i++){
                 int id=14+i,n=rank(id);
                 if(n<=0||build.timers[i]>0)continue;
-                build.timers[i]=max(1,round(FireText.seconds(id)*20*(1-mana.cdr())));
+                build.timers[i]=FireRates.cooldownTicks(id,mana.cdr());
                 switch(id){
                     case 14 -> chain(center,n);
                     case 15 -> {
@@ -510,9 +534,11 @@ public final class FireCombat {
                 seen.add(to);
                 float damage=(3+3*n)*mana.power();
                 if(damage>0&&to.m_6469_(Elements.source(player,Skill.LIGHTNING),damage)){
-                    ArcPacket.landed(player,run,from,to,i);
+                    if(!FireIronEffects.lightning(player,from,to,i)){
+                        ArcPacket.landed(player,run,from,to,i);
+                        player.m_284548_().m_8767_(ParticleTypes.f_175830_,to.m_20185_(),mid(to),to.m_20189_(),5,.27,.4,.27,.03);
+                    }
                     SpellFlash.impact(player,run,to,Skill.LIGHTNING);
-                    player.m_284548_().m_8767_(ParticleTypes.f_175830_,to.m_20185_(),mid(to),to.m_20189_(),5,.27,.4,.27,.03);
                 }
                 from=to;to=null;
                 double best=7*7;

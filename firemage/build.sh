@@ -19,9 +19,13 @@ fi
 )
 bash compile.sh
 python3 package.py
-jar=output/EmberCrypt-3.0.3-Forge-1.20.1.jar
+jar=output/EmberCrypt-3.0.4-Forge-1.20.1.jar
 bash check.sh "$jar"
-for part in mana combat ui gloss; do bash "work/$part/test/check-$part.sh"; done
+bash work/combat/test/check-combat.sh "$jar"
+bash work/nativefx/test/check-nativefx.sh "$jar"
+bash work/nativefx/test/check-effects.sh "$jar"
+bash work/terrain/test/check-terrain.sh "$jar"
+for part in mana ui gloss; do bash "work/$part/test/check-$part.sh"; done
 bash work/voyage/test/check-voyage.sh "$jar"
 bash work/core/test/check-poses.sh "$jar"
 echo "Fire mage offline checks passed."

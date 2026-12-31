@@ -68,6 +68,11 @@ public class FireManaTest {
         if(nativeTest){
             eq(200,m.max());eq(27.5,m.mana());eq(9,m.regen());eq(1.44,m.power());
             eq(.37,m.cdr());eq(1.4,m.speed());
+            Live cast=p.attrs.get(ids.get("irons_spellbooks:cast_time_reduction"));
+            Live cd=p.attrs.get(ids.get("irons_spellbooks:cooldown_reduction"));
+            cast.base=100;cd.base=100;eq(4,m.speed());eq(.9,m.cdr());
+            cast.base=-100;cd.base=-100;eq(.1,m.speed());eq(-1,m.cdr());
+            cast.base=1.2;cd.base=1.25;
             check(m.spend(25));eq(2.5,p.value);eq(1,p.packets);
             check(!m.spend(3));eq(2.5,p.value);eq(1,p.packets);
             step(m,20);eq(6.5,p.value);eq(3,p.packets);

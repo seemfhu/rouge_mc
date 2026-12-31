@@ -73,9 +73,9 @@ public class RunCheck {
         b.focus(FireHooks.book(p,new Weapon.BookView(6,Skill.FIRE,10)),Skill.FIRE);
         ok(Math.abs(mp.power()-1.1f)<1e-5,"book");
         b.clears=1;b.draft(random);
-        FireView v=new FireView(1024,b.token(),b,mp,true);
+        FireView v=new FireView(1024,b.token(),b,mp,true);v.streak=41;
         Buffer buf=new Buffer();v.encode(buf);var copy=FireView.read(buf);
-        ok(Arrays.equals(copy.hand,v.hand)&&Arrays.equals(copy.levels,v.levels)&&copy.mana==v.mana&&copy.token==v.offer&&copy.premium&&copy.awake&&buf.ints.isEmpty(),"codec");
+        ok(Arrays.equals(copy.hand,v.hand)&&Arrays.equals(copy.levels,v.levels)&&copy.mana==v.mana&&copy.token==v.offer&&copy.streak==41&&copy.premium&&copy.awake&&buf.ints.isEmpty(),"codec");
         b=create(nbt);ok(Arrays.equals(b.cards,v.hand)&&b.premium(),"resume hand");
         int id=b.cards[0],n=b.lv(id);go(b,0);
         ok(b.lv(id)==Math.min(FireCard.cap(id),n+2)&&b.clears==0,"double");
@@ -85,6 +85,21 @@ public class RunCheck {
         FireBuild b=create(t);
         ok(b.lv(2)==2&&b.refund==3&&b.coins==47,"migration");
         b=create(t);ok(b.refund==3&&b.coins==47,"one time");
+    }
+    static void draftRules(){
+        var t=new CompoundTag();
+        FireBuild b=create(t);
+        ok(!b.allowed(7)&&!b.allowed(8),"no idle echo/haste picks");
+        b.levels[14]=1;
+        ok(b.allowed(7)&&!b.allowed(8),"first resonance opens cooldown");
+        b.form=1;
+        ok(b.allowed(7)&&b.allowed(8),"channel opens efficiency");
+        b.form=0;b.levels[14]=0;
+        b.levels[7]=2;b.levels[8]=3;
+        b.cards=new int[]{7,8,5};b.xp=5;b.save();
+        b=create(t);
+        ok(b.lv(7)==2&&b.lv(8)==3,"old ranks preserved");
+        ok(Arrays.equals(b.cards,new int[]{5}),"stale unplayable drafts removed");
     }
     static void runs(){
         for(int run=0;run<400;run++){
@@ -116,7 +131,7 @@ public class RunCheck {
             Class.forName("io.embercrypt."+c,false,RunCheck.class.getClassLoader()).getDeclaredMethods();
         }
         VaultNet.register();
-        market();transfer();migration();runs();
+        market();transfer();migration();draftRules();runs();
         System.out.println("3.0 integration PASS | 400 randomized builds, all markets, reforge, awakening, ranks, save and packet round-trip");
     }
 }

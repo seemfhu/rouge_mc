@@ -66,6 +66,11 @@ public final class HudCheck extends GuiGraphics {
             for(int i=0;i<count;i++){
                 reset();screen.m_88315_(this,-1,-1,0);
                 check(screen.total==count&&screen.row==i,"tab count");
+                if(tab==2&&i==0){
+                    check(labels.containsKey("主击火伤")&&labels.containsKey("主击频率")&&labels.containsKey("施法耗蓝"),"live rates");
+                    if(v.form==2)check(labels.containsKey("实际蓄力"),"effective charge");
+                    if(v.form>0)check(labels.containsKey("当前续航"),"sustain");
+                }
                 screen.m_7933_(264,0,0);
             }
         }
@@ -199,6 +204,11 @@ public final class HudCheck extends GuiGraphics {
             v.levels[14]=v.levels[15]=v.levels[17]=2;
             v.timers[0]=39;
             draw();tactical(Tactics.BOOK);
+            v.recovering=false;v.levels[20]=1;v.speed=1.5f;v.streak=41;v.levels[10]=3;
+            tactical(Tactics.BOOK);
+            if(i==3)check(FireHud.liveRows(v)[3][1].equals("19.2 /秒"),"rage + haste breath");
+            if(i==1)check(FireHud.liveRows(v)[0][1].equals("15.47 发/秒"),"hot barrage");
+            v.levels[20]=v.levels[10]=0;v.speed=1.1f;
         }
         tactical(Tactics.PREP);
         reset();new TacticalScreen(null,f).m_88315_(this,-1,-1,0);

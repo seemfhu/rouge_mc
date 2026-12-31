@@ -11,7 +11,7 @@ java "${exports[@]}" -cp "$tmp/patch" Apply reference/base.jar "$tmp/classes" Ui
 cat > "$tmp/FireView.java" <<'JAVA'
 package io.embercrypt;
 public final class FireView{
- public int waiting,origin,offer,form,charge,token,coins,price,level,xp,pending=-1;
+ public int streak,waiting,origin,offer,form,charge,token,coins,price,level,xp,pending=-1;
  public boolean autoDraft=true,deferred,queued,awake,shopping,near,canOpen,nativeMana,recovering,premium;
  public float mana,max,power,regen,cdr,speed,crit,critDmg;
  public int[] levels=new int[21],hand={},timers=new int[6];
@@ -24,5 +24,5 @@ public final class FireView{
 }
 JAVA
 cp="$tmp/classes:reference/base.jar:source/build/api"
-"${javac[@]}" -source 17 -target 17 -cp "$cp" -d "$tmp/classes" "$tmp/FireView.java" work/combat/src/io/embercrypt/FireText.java work/core/src/io/embercrypt/FireCard.java work/ui/src/io/embercrypt/client/*.java work/ui/test/HudCheck.java
+"${javac[@]}" -source 17 -target 17 -cp "$cp" -d "$tmp/classes" "$tmp/FireView.java" work/combat/src/io/embercrypt/{FireText,FireRates}.java work/core/src/io/embercrypt/FireCard.java work/ui/src/io/embercrypt/client/*.java work/ui/test/HudCheck.java
 java -Xverify:all -cp "$cp" io.embercrypt.client.HudCheck
