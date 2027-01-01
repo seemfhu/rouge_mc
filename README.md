@@ -1,3 +1,15 @@
+# 烬石地牢 3.4.1 · 雨幕安可
+
+[完整测试包](dist/EmberCrypt-3.4.1-Encore-Forge-1.20.1.jar) · [入场与构建说明](encore/) · [离线检查](encore/offline-checks.txt) · [校验值](dist/SHA256SUMS) · [历史下载](dist/)
+
+本光影分支基于主线 3.4.0。Java 版 1.20.1，Forge 47.x。备份存档，客户端和服务端都只保留一个 EmberCrypt。
+
+- 在水城外输入 `/encore`，沿南桥往北进入直径 97 格的黑胶舞台。输入 `/encore leave` 离开。降级前请先离开新增维度。
+- 左键点击或拖动，右键停止，也可用 WASD。V 切换全景，F8 切换雨效。20∶9 近台取景横跨 60 格，正交镜头固定俯角 36°。
+- 中央低台的白鸭 DJ 会打拍和举手。此次开放地图与模型预览，灯光使用本地节拍，尚未接入战斗和歌曲。原有沉月水城仍可正常从原入口进入。
+
+---
+
 # 烬石地牢 3.4.0 · 北市潮音
 
 [下载完整测试包](dist/EmberCrypt-3.4.0-Forge-1.20.1.jar) · [玩法、源码与构建](market/) · [离线检查](market/offline-checks.txt) · [SHA-256](dist/SHA256SUMS) · [所有历史下载](dist/)
