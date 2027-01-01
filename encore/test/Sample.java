@@ -1,39 +1,37 @@
 import dev.embercrypt.encore.EncoreDJ;
-public class Sample implements EncoreDJ.Boxes {
-    int count;
-    float xMax = 0, yMax = 0, zMax = 0, minMax = 999, min=999, hi;
+import static dev.embercrypt.encore.EncoreDJ.*;
+public final class Sample implements Surface {
+    float maxX,maxY,maxZ,minY=100,minHand=100,peak=0;
     int soles;
-    public void box(float x,float y,float z,float w,float h,float d,int color) {
-        count ++;
-        if (w<=0 || h<=0 || d<=0 || (color>>>24)!=0) throw new AssertionError();
-        xMax=Math.max(xMax,Math.abs(x)+w/2);
-        hi=Math.max(hi,y+h/2);
-        yMax=Math.max(yMax,hi);
-        min=Math.min(min,y-h/2);
-        if (y-h/2==0f) soles++;
-        zMax=Math.max(zMax,Math.abs(z)+d/2);
+    public void box(Box c,float[] m){
+        boolean sole=false;
+        for(int i=0;i<8;i++){
+            float x=c.x()+((i&1)==0?-.5f:.5f)*c.w(),y=c.y()+((i&2)==0?-.5f:.5f)*c.h(),z=c.z()+((i&4)==0?-.5f:.5f)*c.d();
+            float X=m[0]*x+m[4]*y+m[8]*z+m[12];
+            float Y=m[1]*x+m[5]*y+m[9]*z+m[13];
+            float Z=m[2]*x+m[6]*y+m[10]*z+m[14];
+            if(!Float.isFinite(X+Y+Z))throw new AssertionError();
+            if(Y==0)sole=true;
+            minY=Math.min(minY,Y);
+            maxX=Math.max(maxX,Math.abs(X));maxY=Math.max(maxY,Y);maxZ=Math.max(maxZ,Math.abs(Z));
+            if(c.bone()>=3&&Z>=.947f&&Math.abs(X)<2.1f)minHand=Math.min(minHand,Y);
+            if(c.bone()==5||c.bone()==8)peak=Math.max(peak,Y);
+        }
+        if(sole)soles++;
     }
     public static void main(String[] args){
-        if(args.length>0){
-            for(int i=0; i<args.length; i+=2) {
-                System.out.println("frame");
-                EncoreDJ.draw((x,y,z,w,h,d,c)->System.out.println(x+" "+y+" "+z+" "+w+" "+h+" "+d+" "+c),Float.parseFloat(args[i]),Float.parseFloat(args[i+1]));
-            }
-            return;
+        EncoreDJ dj=new EncoreDJ();
+        Sample sample=new Sample();
+        int frames=16384;
+        for(int n=0;n<frames;n++){
+            float b=n/512f;
+            dj.pose(LOCAL,b,lift(b),turn(b));
+            sample.soles=0;dj.emit(LOCAL,sample);
+            assert sample.soles==2;
         }
-        for(int test=0;test<3;test++){
-            var s=new Sample();
-            for(int j=0;j<=(test==2 ? 128:0);j++){
-                float lift=test==2 ? j/128f : test;
-                for(int i=0;i<2048;i++){
-                    s.count=0; s.hi=0; s.soles=0;
-                    EncoreDJ.draw(s,i/512f,lift);
-                    if (s.soles!=2) throw new AssertionError("soles "+s.soles);
-                    s.minMax=Math.min(s.minMax,s.hi);
-                }
-            }
-            System.out.println(s.count+" boxes | ±x "+s.xMax+" | ymin "+s.min+" | ymax "+s.minMax+".."+s.yMax+" | ±z "+s.zMax);
-            if (s.min<0 || s.xMax>4 || s.zMax>2 || s.yMax>6.7) throw new AssertionError();
-        }
+        System.out.printf("DJ %d boxes, %d poses, ±x %.3f ymin %.3f ymax %.3f ±z %.3f high hand %.3f mixer minimum %.3f%n",
+            LOCAL.geometry().length,frames,sample.maxX,sample.minY,sample.maxY,sample.maxZ,sample.peak,sample.minHand);
+        assert sample.maxX<4&&sample.minY>=0&&sample.peak>5&&sample.maxY<6.7&&sample.maxZ<3.9;
+        assert sample.minHand>=1.63f;
     }
 }

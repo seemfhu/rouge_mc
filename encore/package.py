@@ -3,11 +3,11 @@ from pathlib import Path
 import json,sys,zipfile,hashlib
 base=Path('dist/EmberCrypt-3.4.0-Forge-1.20.1.jar')
 out=Path("build/encore")
-dest=out/'EmberCrypt-3.4.1-Encore-Forge-1.20.1.jar'
+dest=out/'EmberCrypt-3.4.2-Encore-Forge-1.20.1.jar'
 assert hashlib.sha256(base.read_bytes()).hexdigest()=='07ba1b80e0a44ea261ab924ea30faad1bc0a3dc4fde7a9deea7ff628f0689dbb'
 with zipfile.ZipFile(base) as src:
     payload={n:src.read(n) for n in src.namelist()}
-for root in (out/'classes',Path('encore/res')):
+for root in (out/'classes',out/'generated',Path('encore/res')):
     for f in root.rglob('*'):
         if not f.is_file():continue
         key=f.relative_to(root).as_posix()
@@ -23,9 +23,9 @@ j=json.loads(payload[k])
 j['client']+=['EncoreCamera','EncoreLens','EncoreMouse','EncoreFrustum']
 payload[k]=(json.dumps(j,indent=2)+'\n').encode()
 k='META-INF/mods.toml'
-payload[k]=payload[k].decode().replace('version="3.4.0"','version="3.4.1"').replace('烬石地牢 · 北市潮音','烬石地牢 · 雨幕安可').replace('沉月水城 · 北市潮音。','输入 /encore 参观雨幕安可，/encore leave 返回。V 切换全景。\n沉月水城 · 北市潮音。').encode()
+payload[k]=payload[k].decode().replace('version="3.4.0"','version="3.4.2"').replace('烬石地牢 · 北市潮音','烬石地牢 · 雨幕安可').replace('沉月水城 · 北市潮音。','输入 /encore 参观雨幕安可，/encore leave 返回。V 切换全景。\n沉月水城 · 北市潮音。').encode()
 k='META-INF/MANIFEST.MF'
-payload[k]=payload[k].replace(b'Implementation-Version: 3.4.0',b'Implementation-Version: 3.4.1')
+payload[k]=payload[k].replace(b'Implementation-Version: 3.4.0',b'Implementation-Version: 3.4.2')
 with zipfile.ZipFile(dest,'w',compression=zipfile.ZIP_DEFLATED,compresslevel=9) as jar:
     for key,data in payload.items():
         entry=zipfile.ZipInfo(key,(2026,12,31,0,0,0))

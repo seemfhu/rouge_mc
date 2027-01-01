@@ -240,7 +240,7 @@ def movie(opts,w,h,uni,background):
     import subprocess,math
     n=264
     cp=os.pathsep.join((str(root.parent/'tests'),str(root.parent/'classes'),str(root.parent/'api'),
-                        str(root.parent/'EmberCrypt-3.4.1-Encore-Forge-1.20.1.jar')))
+                        str(root.parent/'EmberCrypt-3.4.2-Encore-Forge-1.20.1.jar')))
     bind('glDeleteVertexArrays',None,I,P)
     bind('glDeleteBuffers',None,I,P)
     bind('glGetIntegerv',None,U,P)
@@ -264,7 +264,12 @@ def movie(opts,w,h,uni,background):
                 glGetIntegerv(0x8894,c.byref(bo))
                 objects.append((vao,bo));batch.append((vao,count))
             # Unblended stage and model, followed by alpha and additive effects
-            rgb=render(w,h,-10-40.1*a,94-52*a,(104-77*a)*20/9,uni,[background,*batch],opts)
+            if opts.dj:
+                # A preview camera, not an extra game control. Keep the console and bun on screen.
+                f=ease((i/24-.08)/1.67)
+                rgb=render(w,h,-57.9-6.0*f,42,42-25.7*f,uni,[background,*batch],opts)
+            else:
+                rgb=render(w,h,-10-40.1*a,94-52*a,(104-77*a)*20/9,uni,[background,*batch],opts)
             ff.stdin.write(rgb)
             for vao,bo in objects:
                 glDeleteVertexArrays(1,c.byref(vao));glDeleteBuffers(1,c.byref(bo))
@@ -276,6 +281,7 @@ def main():
     p=argparse.ArgumentParser()
     p.add_argument('--check',action='store_true')
     p.add_argument('--movie',action='store_true')
+    p.add_argument('--dj',action='store_true',help='Preview-only dolly towards the performer during --movie')
     p.add_argument('--test',action='store_true')
     p.add_argument('--view',choices=['wide','close'])
     p.add_argument('--prefix',default='')

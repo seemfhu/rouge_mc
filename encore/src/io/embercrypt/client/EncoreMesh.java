@@ -56,9 +56,80 @@ final class EncoreMesh {
         v(x-dx,y-dy,z);v(x+dx,y+dy,z);v(X+dx,Y+dy,z);
         v(x-dx,y-dy,z);v(X+dx,Y+dy,z);v(X-dx,Y-dy,z);
     }
-    static float lift(float beat){
-        float bar=beat%32;
-        return (float)EncoreView.ease((bar-5)/2)*(float)EncoreView.ease((13-bar)/2);
+    // Only this dimension and only the DJ use GeckoLib. Keep its types out of the common class.
+    private final EncoreDJ dj=new EncoreDJ();
+    private final EncoreDJ.Surface surface=this::oriented;
+    private EncoreDJ.Rig rig=EncoreDJ.LOCAL;
+    private boolean probe=net.minecraftforge.fml.ModList.get().isLoaded("geckolib");
+    private boolean reported;
+    private final float[] corners=new float[24];
+    private static final int[] FACES={0,4,6,2, 1,3,7,5, 0,1,5,4, 2,6,7,3, 0,2,3,1, 4,5,7,6};
+    private void corner(int i){
+        int k=3*i;
+        v(corners[k],corners[k+1],corners[k+2]);
+    }
+    private void oriented(EncoreDJ.Box c,float[] m){
+        for(int i=0;i<8;i++){
+            float x=c.x()+((i&1)==0?-.5f:.5f)*c.w();
+            float y=c.y()+((i&2)==0?-.5f:.5f)*c.h();
+            float z=c.z()+((i&4)==0?-.5f:.5f)*c.d();
+            int k=3*i;
+            corners[k]=m[0]*x+m[4]*y+m[8]*z+m[12];
+            corners[k+1]=m[1]*x+m[5]*y+m[9]*z+m[13]+5;
+            corners[k+2]=m[2]*x+m[6]*y+m[10]*z+m[14]-54;
+        }
+        for(int f=0;f<6;f++){
+            int k=f*4,q=(f/2)*4;
+            float sign=(f%2==0?-1:1),nx=m[q]*sign,ny=m[q+1]*sign,nz=m[q+2]*sign;
+            float key=Math.max(0,-.46f*nx+.63f*ny+.625f*nz);
+            float rim=Math.max(0,.84f*nx+.39f*ny-.37f*nz);
+            colour(c.rgb(),1,.58f+.64f*key+.32f*rim);
+            r+=.039f*rim+.03f*key;g+=.022f*rim;b+=.05f*Math.max(nx,0);
+            corner(FACES[k]);corner(FACES[k+1]);corner(FACES[k+2]);
+            corner(FACES[k]);corner(FACES[k+2]);corner(FACES[k+3]);
+        }
+    }
+    private void performer(float beat){
+        float up=EncoreDJ.lift(beat),turn=EncoreDJ.turn(beat);
+        if(probe){
+            try {
+                EncoreDJ.Rig next=EncoreGecko.current(rig);
+                dj.pose(next,beat,up,turn);
+                if(!reported||next!=rig){
+                    System.err.println("[EmberCrypt] Encore DJ rig: "+(next==EncoreDJ.LOCAL?"local (waiting for model)":"GeckoLib 4"));
+                    reported=true;
+                }
+                rig=next;
+            } catch(RuntimeException|LinkageError ex){
+                probe=false;rig=EncoreDJ.LOCAL;
+                System.err.println("[EmberCrypt] Encore DJ using local rig for this visit: "+ex);
+            }
+        }
+        if(!probe)dj.pose(rig,beat,up,turn);
+        dj.emit(rig,surface);
+    }
+    private void mixer(float beat,float power){
+        // Dressing sits at the same dimensions as the model. It has no collision in the arena.
+        box(0,5.75f,-52.47f,3.92f,1.5f,1.1f,0x101723);
+        box(0,6.46f,-52.45f,4.08f,.08f,1.17f,0xf29c37);
+        box(0,6.54f,-52.45f,4.13f,.12f,1.2f,0x293140);
+        box(0,5.34f,-51.91f,3.75f,.052f,.026f,0x674125);
+        for(int k=0;k<28;k++){
+            float level=.38f+.23f*sin(beat*PI*2+k*.52f)+.14f*cos(beat*PI+k*2.61f);
+            box((k-13.5f)*.125f,5.48f+level*.5f,-51.895f,.081f,level,.052f,
+                level>.55f?0xffc14c:0xad672a);
+        }
+        for(int s=-1;s<=1;s+=2){
+            float a=beat*2.7f*s;
+            for(int i=0;i<16;i++){
+                float j=(i-7.5f)/8,r=.46f*(float)Math.sqrt(1-j*j);
+                colour(0x090d17,1,1);
+                flat(s*1.14f-r,6.606f,-52.45f+j*.46f-.029f,s*1.14f+r,-52.45f+j*.46f+.029f);
+            }
+            box(s*1.14f,6.619f,-52.45f,.143f,.021f,.143f,0xf48f31);
+            box(s*1.14f+.33f*cos(a),6.62f,-52.45f+.33f*sin(a),.069f,.023f,.058f,0xffd77b);
+            for(int j=0;j<5;j++)box(s*(.08f+j*.12f),6.64f,-52.1f,.071f,.07f,.07f,j%2==0?0x69b9dc:0x10141a);
+        }
     }
     void solid(float beat,float power,boolean north){
         colour(0xffffff,1,1);kind=1;flat(-220,-1.36f,-220,220,220);
@@ -78,7 +149,8 @@ final class EncoreMesh {
                 box(side*8.1f+2.7f*cos(theta),5.07f,-54+2.1f*sin(theta),.26f,.09f,.23f,0xffefad);
                 for(int i=0;i<7;i++)box(side*(2.35f+i*.46f),5.12f,-51.3f,.26f,.23f,.54f,i%3==0?0xffb146:0x576273);
             }
-            EncoreDJ.draw((x,y,z,w,h,d,rgb)->box(x,5+y,-54+z,w,h,d,rgb),beat,lift(beat));
+            mixer(beat,power);
+            performer(beat);
         }
         for(int i=1;i<40;i++){
             if(Math.abs(i-20)<3)continue;
