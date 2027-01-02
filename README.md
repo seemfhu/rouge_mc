@@ -1,4 +1,19 @@
-# 烬石地牢 3.4.0 · 北市潮音
+# 烬石地牢 3.5.0 · 暖灯行旅
+
+[下载 3.5.0 完整安装包](dist/EmberCrypt-3.5.0-Forge-1.20.1.jar) · [使用说明与源码](lantern/) · [离线检查](lantern/offline-checks.txt) · [SHA-256](dist/SHA256SUMS) · [所有历史下载](dist/)
+
+Minecraft Java 版 1.20.1，Forge 47.x，Java 17。备份存档并退出游戏，将旧 EmberCrypt 移出对应实例的 mods 目录，再放入一个新 JAR。联机请双方使用相同版本。模组列表中应显示“烬石地牢 · 暖灯行旅”及 3.5.0。
+
+![暖灯行旅界面 · 渔夫、共鸣商、精英领悟、行旅背包](lantern/preview.jpg)
+
+以上为模组绘制代码的离线预览，采用示例进度和替代字体。游戏内保留 Minecraft 世界与实时特效。
+
+- 合入暖灯 HUD 和免费刷新崩溃修复。右上角点击战报标题收放，展开可看总伤害，光标指向条目时显示分项数值。
+- 按 E 查看行旅背包。祝福、精英领悟和晋升界面先点卡片或按数字预选，再点确认或按回车。K 可继续选牌。
+- 靠近商店、渔夫和设施按 J。第二至第四层探索时点航图或按 M 选路，确认后才出发。B 控制自动探索。
+- 本次从 main 的 3.4.0 北市潮音构建，保留已有存档与协议。32 个设计页面的游戏入口、与原型的差异及待实机确认项目见 [暖灯行旅说明](lantern/)。开发时运行 `bash lantern/build.sh`。
+
+## 烬石地牢 3.4.0 · 北市潮音
 
 [下载完整测试包](dist/EmberCrypt-3.4.0-Forge-1.20.1.jar) · [玩法、源码与构建](market/) · [离线检查](market/offline-checks.txt) · [SHA-256](dist/SHA256SUMS) · [所有历史下载](dist/)
 
@@ -8,7 +23,7 @@ Minecraft Java 1.20.1，Forge 47.x。请备份存档，客户端和服务端同�
 - 靠近摊位按 J。北市五种铭刻共用一台，另有重铸师、共鸣商和免费试法。按 E 查看构筑，按 K 继续选牌。
 - 长堤横浪、登舰支援、水城双闸和各层游商宝箱已接入。第五层入口有 35% 概率出现女神像。保留 Daybreak 的光影、暴雨和无尽放晴。
 
-**开发入口**　3.4.0 已合并 feature/rendering-v2 的 Daybreak 历史。后续工作从 main 最新提交开始。本次增量工程在 [market/](market/)，以原始 Daybreak 包为构建输入。运行 `bash market/build.sh` 可重新打包并执行离线测试。
+**3.4.0 历史构建**　3.4.0 已合并 feature/rendering-v2 的 Daybreak 历史。此版本的增量工程在 [market/](market/)，以原始 Daybreak 包为构建输入。运行 `bash market/build.sh` 可重新打包并执行离线测试。
 
 ## 烬石地牢 3.3.0 Daybreak · 拨云见日
 

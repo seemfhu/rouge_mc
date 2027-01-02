@@ -1,0 +1,46 @@
+dist/EmberCrypt-3.4.0-Forge-1.20.1.jar: OK
+One legacy Water price site adapted; FireBuild/FireView/VaultNet.Water unchanged
+PASS archive integrity: 944 entries, 26 textures, 46 staged classes. Server rules, state and network format retained.
+45817476f112c1f83a99e042c32730d78ff2fc81bd5304d6064009b5cc52a7a6 EmberCrypt-3.5.0-Forge-1.20.1.jar
+Original 3.4.0 and patched 3.5.0
+REPRODUCED java.lang.IllegalArgumentException: Invalid water hand at io.embercrypt.VaultNet$Water.<init>(VaultNet.java:33)
+PASS baseline: 96 drafts (normal, lucky four, elite), 480 accepted Water round trips, 192 expected reproductions, 672 FireView round trips, 3 malformed cases rejected.
+PASS fixed: 96 drafts (normal, lucky four, elite), 672 accepted Water round trips, 0 expected reproductions, 672 FireView round trips, 3 malformed cases rejected.
+PASS mod linkage: 43020 references, 46 changed classes. New external calls: []
+PASS: 48/48 visible icon IDs through CollectionBook.icon
+[EC-REPORT] event=start+hit match=true phase=1 floor=4 sources=4 total=1.0万
+PASS book: 7 scaled drafts, four-card confirmation, stale/duplicate input, free and unaffordable refresh, promotion, 49 catalogue entries
+PASS E screen routing: real TacticalScreen, inventory tabs and catalogue paging
+PASS 170 projected merchant, altar, market, practice and route views with collision and clipping checks
+PASS 32 numbered GUI previews
+PASS departure, settings and mail capture, book selection, no stale confirm, vote, film gate, all report scopes, receipt and action clicks at 14 sizes
+PASS chart pause by click and key
+PASS 5x10 mana, damage and shots
+[EC-REPORT] event=freeze match=true phase=2 floor=4 sources=4 total=1.0万
+PASS Lantern layout: 672 frames, 14 viewports, 3 zoom levels, combat, market, settings, folded/expanded reports, metrics, icons, text and pose balance
+PASS Lantern inputs: 18 size/zoom combinations, movement, K/J/E, vote, automatic play, popover, compact routes, stale data and endless mode
+PASS live Lantern HUD hover and click-through, effects controls, treasure transitions and 5 wave sizes
+PASS 110 market layouts, live hit targets, disabled buttons, exact packet counts, regular-size parity, pose recovery
+Market UI checks passed: J and click previews, merchant actions, seven lockable attributes, grouped inscriptions, altar isolation, route warnings and free elite refresh controls across three GUI sizes.
+Harbor UI checks passed: events, votes, combat bounds, 36 orthographic views, J/click, four-card packet and five GUI sizes
+[EC-REPORT] event=start+hit match=true phase=1 floor=4 sources=9 total=63
+[EC-REPORT] event=freeze match=true phase=2 floor=4 sources=9 total=63
+PASS HUD: compact + expanded, 4 sizes, 180 receipt switches, title-only hits, 4 floors, sailing input, 5000 distributions
+PASS report protocol, effective damage, per-room/level/endless, currency and save, shrine exclusion, scoped native and fallback criticals
+[EC-REPORT] event=mismatch match=false phase=1 floor=3 sources=0 total=0
+[EC-REPORT] event=start match=true phase=1 floor=3 sources=0 total=0
+[EC-REPORT] event=hit match=true phase=1 floor=3 sources=5 total=20
+[EC-REPORT] event=freeze match=true phase=1 floor=3 sources=6 total=70
+PASS live hit/DoT → packet #16 → HUD; mismatch, delayed state, grouped amounts, clock, square gauge, input and logging
+PASS ledger: freeze/revisit, pirates + island, save/wire, incense, 80% global incl failed wave, legacy, replay, 5000 waves
+PASS market stock, single station for all five marks, replay guards, saves, shields, elite reroll, 448 guided draws
+PASS multiplayer market routes, all 30 sites, stable station keys, tower signal, personal rewards and stale requests
+OK: odds, manual draft and fourth choice, sticky free refresh, save/resume, incense, progress, gaze and reforge exclusivity.
+PracticeCheck OK: five forms, full and empty pools, cached mana and untouched live state
+PASS 54176 island blocks in 59 bounded batches
+PASS server fixtures: two voters, refusal/timeout/roster, stale range, 5 guards + captain, 2 cloud barriers each way, personal loot once, mainland checkpoint
+Gameplay integration PASS | 400 runs, 9200 upgrades, markets, legendary recipes, promotion, reforge, migration, replay and wire
+[null, Spot[x=-46, z=4086, u=-46, v=4087], Spot[x=31, z=4050, u=32, v=4050], Spot[x=43, z=4070, u=43, v=4071], Spot[x=-46, z=4046, u=-45, v=4046], Spot[x=44, z=4085, u=43, v=4085], Spot[x=-14, z=4068, u=-13, v=4068], Spot[x=-34, z=4024, u=-34, v=4025], Spot[x=33, z=4095, u=33, v=4094]] z origin 4061 pier Spot[x=39, z=4097, u=39, v=4096]
+Valid 101 ports, dock & hidden cache: [10, 45, 24, 22][0, 0, 0, 0, 49, 52]
+101 seeds, 3030 reachable sites. Complete roll counts over 65536 seeds [49209, 49130, 65268, 22766]
+45817476f112c1f83a99e042c32730d78ff2fc81bd5304d6064009b5cc52a7a6  dist/EmberCrypt-3.5.0-Forge-1.20.1.jar
